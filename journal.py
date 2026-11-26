@@ -716,6 +716,7 @@ class JournalWatcher:
         self.on_foot = False           # Odyssey, from Flags2 - not Flags
         self.low_fuel = False          # Flags bit 19, ship or SRV
         self.fuel_main = None          # Status.json Fuel.FuelMain, tonnes, or None
+        self.fuel_reservoir = None     # Fuel.FuelReservoir: where the Rhino's fuel is written
         self.gliding = False
         self.game_version = ""         # from Fileheader, e.g. "4.4.1.0"
         self.journal_part = 1
@@ -1097,6 +1098,7 @@ class JournalWatcher:
         self.low_fuel = bool(flags & FLAG_LOW_FUEL)
         fuel = data.get("Fuel")
         self.fuel_main = number(fuel.get("FuelMain")) if isinstance(fuel, dict) else None
+        self.fuel_reservoir = number(fuel.get("FuelReservoir")) if isinstance(fuel, dict) else None
         self.in_ship = bool(flags & FLAG_IN_MAIN_SHIP)
         self.gliding = bool(flags2 & FLAG2_GLIDE)
         height = number(data.get("Altitude"))
@@ -1758,7 +1760,9 @@ class JournalWatcher:
         if not stamp or token == self._market_stamp:
             return
         self._market_stamp = token
-        parsed = EDO.parse_market(data)
+        # 1.202: every commodity the Rhino digs, by the survey's own list.
+        # It was the thirteen of 4.4.1.0, and Monazite is not one of them.
+        parsed = EDO.parse_market(data, known=SV.known_commodity)
         if parsed:
             self.pending_market = parsed
         # pending_market is taken and cleared by whoever shares it. A run

@@ -436,7 +436,9 @@ ROWS = [
     price("Alpha Port", "Kaine Hold", 260000, 400, 0.0, "L", "Coriolis", stamp(3600)),
     price("Bravo Outpost", "Open Near", 240000, 50, 24.0, "M", "Outpost", stamp(7200)),
     price("K7Q-1HT", "Kaine Hold", 280000, 900, 0.0, "L", "FleetCarrier", stamp(600)),
-    price("Delta Works", "Torval Near", 250000, 0, 12.0, "L", "Coriolis", stamp(600)),
+    # 1.202: Demand 0 at a station is a price (test_1202_prices.py). The row
+    # that stands for "nobody buying" carries a Community Goal's placeholder.
+    price("Delta Works", "Torval Near", 250000, 999999, 12.0, "L", "Coriolis", stamp(600)),
     price("Echo Base", "Open Far", 230000, 2000, 40.0, "", "CraterPort", stamp(5 * 86400)),
     price("Foxtrot Ring", "Far Away", 300000, 30, 600.0, "L", "Orbis Starport", stamp(3600)),
     price("Golf Hub", "No Record", 200000, 10, None, "S", "Outpost", ""),
@@ -488,10 +490,10 @@ def _filters():
           and FD.parse_number("lots") is None and FD.parse_number("", 7) == 7
           and FD.parse_number("nan") is None and FD.whole_number("2.6") == 3)
     shown, why = narrow(ROWS)
-    check("as the window opens: fleet carriers and Demand 0 are hidden, nothing else",
+    check("as the window opens: fleet carriers and a placeholder demand are hidden, nothing else",
           shown == "ABEFGHIJK" and why == {"carrier": 1, "no_demand": 1}, (shown, why))
     shown, why = narrow(ROWS, no_carriers=False)
-    check("carriers back on: the carrier shows, and Demand 0 still never does",
+    check("carriers back on: the carrier shows, and a placeholder demand still never does",
           shown == "ABCEFGHIJK" and why == {"no_demand": 1}, (shown, why))
     check("nor does the placeholder demand of a community goal",
           narrow([dict(ROWS[0], demand=999999)])[1] == {"no_demand": 1})
@@ -577,7 +579,7 @@ def _best_five():
     check("five nearest per commodity: nearest first, the unplaced one last and out",
           first_letters(near) == "ABEJHK", first_letters(near))
     five = FD.best_five([r for r in ROWS if r["commodity"] == "Platinum"])
-    check("the sell side's best five payers: most expensive first, Demand 0 never",
+    check("the sell side's best five payers: most expensive first, a placeholder demand never",
           first_letters(five["payers"]) == "FCIHA" and "D" not in first_letters(five["payers"]),
           first_letters(five["payers"]))
     check("its five nearest: nearest first, a tie on distance to the better price",
@@ -871,7 +873,7 @@ def _find_window():
     check("the extra columns are there: pad, station type, price age and Powerplay",
           all(h in finder._headers for h in ("Pad", "Station type", "Price age", "Powerplay")),
           finder._headers)
-    check("as it opens: carriers, Demand 0 and the 600 Ly market (Within 500 Ly) are hidden",
+    check("as it opens: carriers, a placeholder demand and the 600 Ly market (Within 500 Ly) are hidden",
           stations() == "ABEGHIJK" and line().startswith("8 of 11 shown - 3 hidden by your filters")
           and "fleet carriers" in line() and "nobody buying (Demand 0)" in line()
           and "outside your distance window" in line(), (stations(), line()))
@@ -917,7 +919,7 @@ def _find_window():
     filters.carriers_off.set(False)
     filters.changed()
     pump(2)
-    check("No fleet carriers unticked: the carrier shows; Demand 0 still does not",
+    check("No fleet carriers unticked: the carrier shows; a placeholder demand still does not",
           "K7Q-1HT" in texts_in(finder.table) and "Delta Works" not in texts_in(finder.table))
     filters.carriers_off.set(True)
     filters.changed()                 # what a click on the box does
@@ -1144,7 +1146,7 @@ def _powerplay_window():
         price("Hold Port", "Kaine Hold", 210000, 500, 0.0, "L", "Coriolis", stamp(600)),
         price("Near Port", "Open Near", 260000, 300, 24.0, "L", "Coriolis", stamp(600)),
         price("Far Port", "Open Far", 300000, 100, 40.0, "L", "Coriolis", stamp(600)),
-        price("Dead Port", "Torval Near", 400000, 0, 12.0, "L", "Coriolis", stamp(600)),
+        price("Dead Port", "Torval Near", 400000, 999999, 12.0, "L", "Coriolis", stamp(600)),
         price("Rich Port", "Kaine Fort", 280000, 50, 100.0, "L", "Ocellus", stamp(600)),
         price("Mid Port", "Kaine Mine", 230000, 80, 50.0, "M", "Outpost", stamp(600)),
         price("Low Port", "Open Fort", 150000, 999, 101.0, "L", "Coriolis", stamp(600))]}}
@@ -1164,7 +1166,7 @@ def _powerplay_window():
     listed = [r[2][0] for r in win.sell_grid.ordered()]
     check("and turned round, still last", listed[0] == "Far Port"
           and listed[5].startswith("no price known"), listed)
-    check("Demand 0 is never listed", "Dead Port" not in listed)
+    check("a placeholder demand is never listed", "Dead Port" not in listed)
     goals = {r[2][0]: r[10][0] for r in win.sell_grid.rows}
     check("each says what selling there does for goods mined in Kaine Hold",
           goals["Near Port"] == "Expand" and goals["Hold Port"] == "Reinforce"

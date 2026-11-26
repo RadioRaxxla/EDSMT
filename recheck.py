@@ -11,6 +11,10 @@ From 1.2 the same for other commanders' finds the app has fetched: asked
 once when you drive onto one with none of yours under you, your answer going
 to the community map, and listed in Due a check saying whose each is.
 
+From 1.202 the question is for coming back to a site, not for working it:
+Stay keeps the deposits dealt with on this visit, and none of them is asked
+about again until you have left.
+
 Pure: it is handed the deposits, the clock and where you are. It opens no
 window and asks nobody for anything.
 """
@@ -29,6 +33,10 @@ CONFIRM_DAYS = 7
 KEY = "visited_not_updated"
 # Another commander's find somebody reported this recently is not asked about.
 THEIRS_FRESH_S = 86400.0
+# Farther than this from a deposit and you have left its site (1.202). A
+# site is worked from the ship to the rigs and back, a few hundred metres at
+# most; the next mining location is kilometres off.
+AWAY_M = 2000.0
 
 
 def left_line(commodity):
@@ -102,6 +110,59 @@ def checked_changes(now=None):
     """What a check writes onto a deposit: when you last confirmed it."""
     import time
     return {"checked_at": RG.stamp(time.time() if now is None else now)}
+
+
+class Stay:
+    """The deposits dealt with on this visit to a site (1.202).
+
+    "Still there?" is for coming back. A deposit asked about, marked,
+    updated or answered on this visit is kept here and not asked about
+    again until you have left it: farther than AWAY_M away, on another
+    body, or in another system. Driving round the site, docking the Rhino
+    and logging out where you stand are not leaving - with no position
+    there is nothing to say you have gone anywhere. Kept in memory only: a
+    new start of the app is a new visit."""
+
+    def __init__(self):
+        self._held = {}
+
+    def note(self, deposit):
+        """A deposit dealt with now."""
+        ident = str((deposit or {}).get("id") or "")
+        if not ident:
+            return
+        try:
+            place = (float(deposit["lat"]), float(deposit["lon"]))
+        except (KeyError, TypeError, ValueError):
+            place = None
+        self._held[ident] = (SV.fold(deposit.get("system")), SV.fold(deposit.get("body")), place)
+
+    def has(self, deposit_id):
+        return str(deposit_id or "") in self._held
+
+    def ids(self):
+        return list(self._held)
+
+    def moved(self, system, body, lat=None, lon=None, radius_m=None):
+        """Where you are now. Every deposit you have left is forgotten; how
+        many were. A blank system or body, or no position, says nothing."""
+        system, body = SV.fold(system), SV.fold(body)
+        try:
+            here = (float(lat), float(lon), float(radius_m))
+        except (TypeError, ValueError):
+            here = None
+        gone = []
+        for ident, (its_system, its_body, place) in self._held.items():
+            if system and its_system and system != its_system:
+                gone.append(ident)
+            elif system and body and its_body and body != its_body:
+                gone.append(ident)
+            elif here and here[2] > 0 and place and SV.surface_range_m(
+                    here[0], here[1], place[0], place[1], here[2]) > AWAY_M:
+                gone.append(ident)
+        for ident in gone:
+            del self._held[ident]
+        return len(gone)
 
 
 class Visits:

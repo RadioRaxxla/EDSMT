@@ -33,6 +33,7 @@ import math
 import os
 import tempfile
 import threading
+import time
 
 import catchup as CU
 import survey as SV
@@ -719,7 +720,15 @@ def hold_merits(rate, aboard, prices, risky=None):
             continue
         price = prices.get(SV.fold(name), 0)
         if price <= 0:
-            out["missing"].append(name)
+            # 1.202: no price known where it is to be sold. What a tonne of
+            # it was paid in the commander's own newest sales says it.
+            each = rate.per_tonne(name) if hasattr(rate, "per_tonne") else None
+            if not each:
+                out["missing"].append(name)
+                continue
+            total += tonnes * each
+            out["lines"].append({"commodity": name, "tonnes": tonnes, "price": 0,
+                                 "merits": int(round(tonnes * each))})
             continue
         per = rate.per_credit(name) or base
         earned = tonnes * price * per
@@ -728,6 +737,15 @@ def hold_merits(rate, aboard, prices, risky=None):
                              "price": price, "merits": int(round(earned))})
     out["merits"] = int(round(total))
     return out
+
+
+def flagged_for(book, hold, most=3):
+    """The newest sales that did not count, of commodities aboard now (1.202):
+    an old sale of bought stock says nothing about a hold of something else."""
+    aboard = {SV.fold(name) for name in dict(hold or {})}
+    found = [sale for sale in book.sale_flags()
+             if not sale["counts"] and SV.fold(sale.get("commodity")) in aboard]
+    return found[-int(most):] if most else found
 
 
 # -- putting it together for the windows -----------------------------------------------
@@ -830,12 +848,64 @@ def assess(book, rate, hold, here, sell=None, prices=None, origin=None):
         out["headline"] = ("%s in %s. Estimated merits appear once you have "
                            "sold a few loads of mined cargo while pledged."
                            % (verdict["goal"], sell))
+    elif not merits["lines"]:
+        # 1.202: nothing could be estimated. That is not "about 0 merits".
+        out["headline"] = ("%s in %s. No estimate yet: no price is known there "
+                           "for %s, and you have no sales of your own of it to "
+                           "go by." % (verdict["goal"], sell,
+                                       ", ".join(merits["missing"]) or "the hold"))
     else:
         out["headline"] = "%s in %s: about %s merits for what counts of the hold." % (
             verdict["goal"], sell, "{:,}".format(merits["merits"]))
     if risk or elsewhere:
         out["headline"] += " " + " ".join(item["text"] for item in risk + elsewhere)
     return out
+
+
+# -- how old a state is (1.202) -------------------------------------------------
+# A system's state is what the journal last saw there, and it moves with the
+# weekly cycle: Thursday, 07:00 UTC.
+CYCLE_WEEKDAY, CYCLE_HOUR = 3, 7
+_WEEK_S = 7 * 86400
+
+
+def cycle_start(now=None):
+    """When this week's Powerplay cycle began, in seconds."""
+    now = time.time() if now is None else float(now)
+    day = time.gmtime(now)
+    since = ((day.tm_wday - CYCLE_WEEKDAY) % 7) * 86400 + (day.tm_hour - CYCLE_HOUR) * 3600 \
+        + day.tm_min * 60 + day.tm_sec
+    if since < 0:
+        since += _WEEK_S
+    return now - since
+
+
+def seen_words(seen, now=None):
+    """When a system's state was seen, in a few words - "seen 12 Nov", "seen
+    Apr 2019" - or "" when that was in this week's cycle, and so current."""
+    now = time.time() if now is None else float(now)
+    at = SV._epoch(seen)
+    if not at:
+        return "seen: not dated"
+    if at >= cycle_start(now):
+        return ""
+    then, today = time.gmtime(at), time.gmtime(now)
+    if then.tm_year == today.tm_year:
+        return "seen %d %s" % (then.tm_mday, time.strftime("%b", then))
+    return "seen %s" % time.strftime("%b %Y", then)
+
+
+def stale_count(rows, now=None):
+    """How many rows have a state seen before this week's cycle."""
+    return sum(1 for row in rows or () if seen_words((row or {}).get("seen"), now))
+
+
+def stale_line(stale, total):
+    """The line under the table, or "" when every state is this week's."""
+    if not stale:
+        return ""
+    return ("%d of %d have a state last seen before this week's cycle: it may "
+            "have changed since. Each says when." % (stale, total))
 
 
 def annotate(book, rows, origin, range_rule=None):

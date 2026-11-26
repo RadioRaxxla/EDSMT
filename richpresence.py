@@ -30,7 +30,7 @@ RETRY_S = 60.0            # after Discord was not there
 MAX_TEXT = 128
 LARGE_IMAGE = "edsmt"
 BUTTONS = (("Get EDSMT", "https://radioraxxla.com/EDSMT/"),
-           ("Join Radio Raxxla", "https://discord.gg/DjH9uZabet"))
+           ("Join Radio Raxxla", "https://discord.gg/vPrqkHY2HX"))
 
 
 def frame(op, payload):

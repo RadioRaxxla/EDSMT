@@ -4,6 +4,21 @@ Every key, window and setting, in the order you meet them on a run. The
 front page of the repository is [README.md](../README.md); what changed in
 each version is in [CHANGELOG.md](../CHANGELOG.md).
 
+## First steps
+
+The welcome window opens with these, in order; each has a button there.
+
+1. **Join the Discord** — the Radio Raxxla Discord: help, finds as they are
+   made, and the patch notes the moment a version is out.
+2. **Open your member page** — https://radioraxxla.com/portal.html#first-steps.
+   Sign in with Discord, then link Twitch and YouTube there. It is for every
+   commander, in the squadron or not.
+3. **Pair EDSMT with it** — on the member page, Tools → Pair an app makes a
+   code. Enter it in EDSMT under Settings → Sharing → Radio Raxxla account.
+4. **Streaming?** — the streamers' guide,
+   https://radioraxxla.com/streamers.html#setup: the bots, the radio in OBS,
+   your live status and the stream kit.
+
 ## Using EDSMT
 
 The keys are **Left Alt and the number row, in the order you work a
@@ -143,9 +158,14 @@ Depleted at the same time: rich, empty today, worth coming back to.
 marked, it writes what the boxes say — the Amount going down as you work
 it, a rig count you now know — onto that deposit instead of adding a second
 copy. A blank box changes nothing, and the note is stamped with when. The
-copy on the community map is updated too. MARK asks first if you already
+copy on the community map is updated too. On another commander's deposit,
+asked or not, UPDATE tells the map it is still there and DEPOSIT DEPLETED
+that it is worked out. MARK asks first if you already
 have that commodity marked within 100 m — press MARK again within a few
-seconds to add it as a separate deposit anyway. And if a **different**
+seconds to add it as a separate deposit anyway. It asks the same when that
+commodity is already on the community map within 100 m under another
+commander's name: one spot is one deposit, and UPDATE is how you say it is
+still there. And if a **different**
 commodity is already marked on the spot you are standing on — the box said
 Monazite, it was Alexandrite — MARK asks too: **AltGr+3** renames the one
 there, keeping its position, history and tonnes, and **Alt+3** again adds
@@ -233,11 +253,26 @@ twice.
 
 The window is four pages, and each shows only its own: **This session** —
 the session you are on as cards (time, tonnes, t/hr, estimated value,
-Cr/hr, merits earned and merits an hour), the hold line, and Start, Pause,
-End and Multi-session; **Where to sell** — what is aboard and where it
+Cr/hr, merits earned, **Est. merits** — what the session is estimated to
+earn once everything mined is sold — merits an hour, and **Rhino full** and
+**Ship full**: when each will be full at the rate you are mining, the Rhino
+of its 72 tonnes), the hold line, and Start, Pause, End and Multi-session; **Where to sell** — what is aboard and where it
 sells best; **Sessions** — every session, with the all-time totals under
 the table; and **System prices** — the last known prices in a system you
 name. The page you leave it on is the one it opens on next time.
+
+**Prices for what the Rhino digs.** A station or a port buys what is in your
+hold at the price it lists even when its board says **Demand 0** - most of
+what the Rhino digs is in demand nowhere - so those prices are in every
+table and every estimate. Only a fleet carrier with Demand 0 is left out:
+its demand is the buy order set on it. System prices also shows your own read
+of a board in that system, and the newer of yours and the map's.
+
+**Sell 1 t first.** Docked with a commodity your own sales have not yet
+priced in merits, EDSMT says to sell one tonne first: the game then writes
+what a tonne is paid there, in credits and merits, and EDSMT says what the
+rest of the hold comes to. It does the same after any sale that leaves more
+of that commodity aboard.
 
 **The big tables** — Sessions, Find, My sites and Where to land — hold every
 row at once, however many there are, and scroll straight through them. Click
@@ -439,6 +474,15 @@ can tell at a glance what is yours and what somebody else logged. Click one
 and it says who shared it and when. A shared find sitting on top of one of
 your own is shown once, as yours.
 
+**A find under your CMDR name is yours.** If the community map holds a find
+under your CMDR name that this PC's records do not — a new PC, a second
+install, a records file put back from an older copy — it is brought back
+into your records when the map answers for that body, dated the day you
+first marked it, with a note saying where it came from. It is then yours to
+update, edit and delete like any other. Deleting a deposit takes it out of
+your records only: the community map keeps its copy, and it is not brought
+back again.
+
 ---
 
 ## Surveying an area
@@ -515,6 +559,12 @@ and its number, so you know before you drop the next one — drop it there
 anyway and EDSMT marks it and says so. Back within a few metres of a rig
 that has been working for two minutes, the boxes say **COLLECT RIG** and
 its number, in cyan.
+
+EDSMT measures that distance from the positions the game gives, which carry no
+height: it is along the ground as if the ground were level. On a slope the
+game's own range to a rig is longer, so from four fifths of the spacing up to
+the spacing the boxes say **CLOSE TO RIG** with the level distance, in amber,
+and to check the game's range; **TOO CLOSE** is kept for nearer than that.
 
 **Rigs survive a restart.** They are written down as they change, so
 closing EDSMT, or a crash, does not lose them. When a Rhino docks in the
@@ -783,7 +833,8 @@ RHODPLUMSITE, SIGNAL 5 LOGGED.
 | **GUIDE** | the step you are on, the key for it and what comes next — moves on by itself as each step is done |
 
 **Three more lines on STATUS.** **SRV fuel** in tonnes while you are in the
-SRV, with LOW beside it when the game says the tank is low; **t/h**, the
+SRV, read from the Rhino's own tank, with LOW beside it when the game says
+the tank is low; **t/h**, the
 tonnes an hour for the session under way, the same figure Earnings shows; and
 **Merits**, what the game has paid this session, only while you are pledged to
 a Power. In the box as it comes they share one short line at the bottom left
@@ -1280,7 +1331,9 @@ community map has measured enough to say. The line above the table says how
 fresh the Powerplay state is.
 
 The **Powerplay** tab has two pages of its own: **Where it counts**, the
-systems where selling counts for your Power, and **Where to sell**. Each
+systems where selling counts for your Power, and **Where to sell**. A
+system's state there is as your own journals last saw it: one seen before
+this week's cycle says when, and the line under the table counts them. Each
 table shows twenty rows a page, with **Previous** and **Next** under it and
 a line such as *Page 2 of 7 - 132 systems*. A search runs without holding
 the window: the page says *Searching* until the answer is in, and

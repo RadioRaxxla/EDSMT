@@ -119,6 +119,7 @@ hiddenimports += ["mapkey"]
 hiddenimports += ["ownmarks", "farguide"]
 # 1.10042: tonnes left for everyone, and keeping the map right (checks).
 hiddenimports += ["tonnesleft", "recheck"]
+hiddenimports += ["ownfinds", "outage", "pricerules"]
 
 a = Analysis([os.path.join(ROOT, "edsmt.py")], pathex=[ROOT],
              binaries=[], datas=datas,

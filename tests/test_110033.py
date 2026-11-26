@@ -474,8 +474,8 @@ def _ov_app(**settings):
 
 
 ova = _ov_app()
-check("only in the Rhino is a switch, off by default (21 Oct 2026)",
-      A.DEFAULT_SETTINGS["overlay_rhino_only"] is False)
+check("only in the Rhino is a switch, on in a new install (25 Nov 2026; off from 21 Oct until then)",
+      A.DEFAULT_SETTINGS["overlay_rhino_only"] is True)
 check("in the ship the boxes stay down", not ova.follow_vehicle_overlay()
       and not ova.overlay.showing)
 ova.game.in_rhino = True
@@ -756,10 +756,10 @@ _ROWS = [
     {"commodity": "Magnesite", "station": "Vonarburg", "sell": 120500, "demand": 40,
      "seen": "2026-10-07T00:00:00Z", "source": "community", "pad": 3,
      "station_type": "Orbis"},
-    {"commodity": "Magnesite", "station": "Black Hide", "sell": 22911, "demand": 0,
+    {"commodity": "Magnesite", "station": "Black Hide", "sell": 22911, "demand": 999999,
      "seen": "2026-10-07T00:41:01.000Z", "source": "index", "pad": 2,
      "station_type": "CraterOutpost"},
-    {"commodity": "Magnesite", "station": "Bokeili", "sell": 41239, "demand": 0,
+    {"commodity": "Magnesite", "station": "Bokeili", "sell": 41239, "demand": 999999,
      "seen": "2026-10-06T22:59:24.000Z", "source": "index", "pad": 3},
     {"commodity": "Bastnäsite", "station": "Black Hide", "sell": 49538, "demand": 3,
      "seen": "2026-10-07T00:41:01.000Z", "source": "index"},
@@ -769,7 +769,9 @@ _best = A.system_price_rows(_ROWS, best_only=True)
 check("best market only: one row a commodity, the best of them",
       [(r["commodity"], r["station"]) for r in _best]
       == [("Magnesite", "Vonarburg"), ("Bastnäsite", "Black Hide")], _best)
-# 1.10035: a market with Demand 0 lists it and buys none - not a market
+# 1.10035: a row that buys none is not a market. 1.202: at a station that is
+# a Community Goal's placeholder demand - Demand 0 there still buys at the
+# price listed (test_1202_prices.py) - so these two rows carry the placeholder.
 # that buys it, and not a row.
 check("each row says how many markets there buy it",
       [r["markets"] for r in _best] == [1, 1], [r["markets"] for r in _best])

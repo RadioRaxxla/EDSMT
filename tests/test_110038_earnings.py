@@ -313,13 +313,15 @@ def _power_window():
     grid = win.count_grid
     shown = [c[0][0] for c in grid.shown()]
     texts = grid.table.texts()
-    check("the Why cell shows the few words: %r" % expand["brief"], expand["brief"] in texts,
+    # 1.202: a state seen before this week's cycle says when, after the words.
+    check("the Why cell shows the few words: %r" % expand["brief"],
+          any(t == expand["brief"] or t.startswith(expand["brief"] + " - seen ") for t in texts),
           sorted(texts)[:16])
     check("not the sentence", expand["why"] not in texts)
     why = grid.headers.index("Why")
+    cell = grid.table.cell_text(shown.index("Open Near"), why) if "Open Near" in shown else ("", "")
     check("the sentence is the cell's tooltip", "Open Near" in shown
-          and grid.table.cell_text(shown.index("Open Near"), why) == (expand["brief"], expand["why"]),
-          grid.table.cell_text(shown.index("Open Near"), why) if "Open Near" in shown else shown)
+          and cell[0].startswith(expand["brief"]) and cell[1].startswith(expand["why"]), cell or shown)
     line = next(A.PagedTable.line_of(c) for c in grid.rows if c[0][0] == "Open Near")
     check("Copy on the row takes the whole sentence", expand["why"] in line, line)
     check("and so does Copy all", expand["why"] in grid.as_text())
@@ -506,11 +508,14 @@ def _cards():
     try:
         win = app.open_earnings()
         pump(6)
-        check("seven cards: Time, Mined, t/hr, Est. value, Cr/hr, Merits earned, Merits/hr",
+        check("the seven cards of 1.10038, in their order, with the three of 1.202 among them",
               tuple(win.cards) == ("Time", "Mined", "t/hr", "Est. value", "Cr/hr",
-                                   "Merits earned", "Merits/hr"), tuple(win.cards))
+                                   "Merits earned", "Est. merits", "Merits/hr", "Rhino full",
+                                   "Ship full"), tuple(win.cards))
         values = {name: text_of(value) for name, (_box, value) in win.cards.items()}
-        check("each says its number", values == {
+        seven = {name: values.get(name) for name in ("Time", "Mined", "t/hr", "Est. value", "Cr/hr",
+                                                     "Merits earned", "Merits/hr")}
+        check("each says its number", seven == {
             "Time": "2h 00m", "Mined": "120 t", "t/hr": "60.0", "Est. value": "23,344,800 Cr",
             "Cr/hr": "11,672,400", "Merits earned": "1,234", "Merits/hr": "~2,076"}, values)
         check("the summary line says which session, and what is sold so far",

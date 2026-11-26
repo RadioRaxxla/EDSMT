@@ -158,7 +158,7 @@ def _community():
     check("Join the Discord, radioraxxla.com, Sign in to the site - in that order",
           [label for label, _u, _n in WL.COMMUNITY_LINKS]
           == ["Join the Discord", "radioraxxla.com", "Sign in to the site"], links)
-    check("the Discord is the Radio Raxxla invite", links["Join the Discord"] == "https://discord.gg/DjH9uZabet")
+    check("the Discord is the Radio Raxxla invite", links["Join the Discord"] == "https://discord.gg/vPrqkHY2HX")
     check("the website is the EDSMT page on radioraxxla.com",
           links["radioraxxla.com"] == "https://radioraxxla.com/EDSMT/")
     check("and signing in is the member portal, for everybody",

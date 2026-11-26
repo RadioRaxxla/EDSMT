@@ -18,6 +18,23 @@ FILL = ("rhino", "ship", "load")
 ORDER = ("fuel", "tph", "merits") + FILL
 
 
+def srv_fuel(fuel_main, fuel_reservoir):
+    """The SRV's fuel in tonnes from Status.json's Fuel, or None when the
+    game has not said. The game writes a vehicle's fuel as FuelMain or as
+    FuelReservoir and leaves the other at nought (the Rhino: FuelMain 0,
+    the fuel in FuelReservoir - 1.202), so the tank with fuel in it is the
+    reading, and nought only when both say so."""
+    found = []
+    for value in (fuel_main, fuel_reservoir):
+        try:
+            tonnes = float(value)
+        except (TypeError, ValueError):
+            continue
+        if tonnes >= 0:
+            found.append(tonnes)
+    return max(found) if found else None
+
+
 def fuel_line(in_srv, fuel_main, low=False):
     """(text, warn) for the SRV's fuel, or None when not in the SRV or the
     game has not said. Tonnes as the game reports them; LOW when its own

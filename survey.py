@@ -34,6 +34,7 @@ import math
 import time
 import shutil
 import calendar
+import re
 import functools
 import itertools
 import threading
@@ -1614,6 +1615,9 @@ def add_counts(into, more):
     return into
 
 
+_ZONE = re.compile(r"([+-])(\d\d):?(\d\d)$")
+
+
 def _epoch(stamp):
     """A journal timestamp as seconds, or 0 when it is not one.
 
@@ -1623,10 +1627,18 @@ def _epoch(stamp):
     stupid way to lose it.
     """
     text = str(stamp or "").strip()
+    # 1.202: the community map writes its times "+00:00", not "Z". Read as
+    # nothing, every price a commander shared said "age unknown - stale".
+    shift = 0
+    zone = _ZONE.search(text) if "T" in text else None
+    if zone:
+        shift = (int(zone.group(2)) * 3600 + int(zone.group(3)) * 60) * (
+            -1 if zone.group(1) == "-" else 1)
+        text = text[:zone.start()] + "Z"
     if "." in text:
         text = text.split(".", 1)[0] + "Z"
     try:
-        return calendar.timegm(time.strptime(text, "%Y-%m-%dT%H:%M:%SZ"))
+        return calendar.timegm(time.strptime(text, "%Y-%m-%dT%H:%M:%SZ")) - shift
     except (ValueError, TypeError):
         return 0
 
@@ -2811,6 +2823,16 @@ MERITS_FILE = "merits.json"
 MERIT_PAIR_S = 90
 MERIT_MIN_PAIRS = 2             # one sale is an anecdote
 MERIT_MAX_PAIRS = 200
+# What a tonne is paid moves with the price it sells at: only the newest
+# sales of a commodity say what the next tonne will be paid (1.202).
+MERIT_TONNE_PAIRS = 5
+# The game can pay one sale's merits in two lines a moment apart. A line this
+# soon after the one that was paired, with no sale between, is the same
+# sale's (1.202).
+MERIT_FOLLOW_S = 30
+# How sales and merits are paired. A file written under an older number has
+# every journal read once more, so its sales carry all their merits.
+MERIT_PAIRING = 2
 _MERIT_EVENTS = (b'"MarketSell"', b'"PowerplayMerits"', b'"MissionCompleted"')
 
 
@@ -2851,6 +2873,7 @@ class MeritRate:
         self._pending = []
         self._mission_at = 0
         self._last_total = None
+        self._followed = None          # (the pair last made or met, when)
         self._lock = threading.Lock()
         self.load()
 
@@ -2868,6 +2891,9 @@ class MeritRate:
                       and _whole(p.get("credits")) > 0 and _whole(p.get("merits")) > 0]
         files = data.get("files")
         self.files = dict(files) if isinstance(files, dict) else {}
+        if data.get("pairing") != MERIT_PAIRING:
+            # Paired by an older rule: read the journals again, once.
+            self.files = {}
 
     def save(self):
         if not self.path:
@@ -2875,7 +2901,7 @@ class MeritRate:
         rates = self.rates()
         with self._lock:
             data = {"pairs": list(self.pairs), "files": dict(self.files),
-                    "rates": rates}
+                    "rates": rates, "pairing": MERIT_PAIRING}
         try:
             os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
             # One temp file per thread: the older-journal pass and the live
@@ -2930,20 +2956,56 @@ class MeritRate:
         sales = [s for s in self._pending if 0 <= at - _epoch(s["when"]) <= MERIT_PAIR_S]
         self._pending = []
         credits = sum(s["credits"] for s in sales)
+        if merits > 0 and credits <= 0:
+            # 1.202: no sale waiting. A line this soon after one that was
+            # paired is that sale's second line of merits.
+            return self._follow(at, merits, total)
         if merits <= 0 or credits <= 0:
             return False
         return self._add({"when": note.get("when"), "credits": credits, "merits": merits,
                           "commodity": ", ".join(sorted({s["commodity"] for s in sales if s["commodity"]})),
-                          "tonnes": sum(s["tonnes"] for s in sales)})
+                          "tonnes": sum(s["tonnes"] for s in sales),
+                          "totals": [] if total is None else [_whole(total)]})
+
+    def _follow(self, at, merits, total):
+        """A line of merits with no sale before it: added to the sale just
+        paired when it came within MERIT_FOLLOW_S of it. Only with the game's
+        running total, which says whether this line was counted before."""
+        followed = self._followed
+        if followed is None or total is None or not 0 <= at - followed[1] <= MERIT_FOLLOW_S:
+            return False
+        pair = followed[0]
+        with self._lock:
+            totals = pair.setdefault("totals", [])
+            if _whole(total) in totals:
+                return False
+            totals.append(_whole(total))
+            pair["merits"] = _whole(pair.get("merits")) + merits
+        return True
+
+    @property
+    def last_pair(self):
+        """The sale last paired with its merits, as a copy, or None."""
+        return dict(self._followed[0]) if self._followed else None
 
     def _add(self, pair):
+        at = _epoch(pair.get("when"))
         with self._lock:
-            if any(p.get("when") == pair["when"] and _whole(p.get("merits")) == pair["merits"]
-                   for p in self.pairs):
-                return False
+            for old in self.pairs:
+                if old.get("when") != pair["when"]:
+                    continue
+                if _whole(old.get("merits")) == pair["merits"] \
+                        or _whole(old.get("credits")) == pair["credits"]:
+                    # The same sale, met again (a journal read from the top).
+                    for total in pair.get("totals") or []:
+                        if total not in old.setdefault("totals", []):
+                            old["totals"].append(total)
+                    self._followed = (old, at)
+                    return False
             self.pairs.append(pair)
             self.pairs.sort(key=lambda p: _epoch(p.get("when")))
             del self.pairs[:-MERIT_MAX_PAIRS]
+            self._followed = (pair, at)
         return True
 
     def per_credit(self, commodity=None):
@@ -2963,6 +3025,23 @@ class MeritRate:
         credits = sum(_whole(p.get("credits")) for p in pairs)
         merits = sum(_whole(p.get("merits")) for p in pairs)
         return merits / float(credits) if credits > 0 and merits > 0 else None
+
+    def per_tonne(self, commodity, newest=MERIT_TONNE_PAIRS):
+        """Merits a tonne of a commodity has been paid, from the newest of
+        the commander's own sales of it on its own (1.202); None until
+        MERIT_MIN_PAIRS of them have been seen."""
+        wanted = fold(commodity)
+        if not wanted:
+            return None
+        with self._lock:
+            own = [p for p in self.pairs if fold(p.get("commodity")) == wanted
+                   and _whole(p.get("tonnes")) > 0 and _whole(p.get("merits")) > 0]
+        if len(own) < MERIT_MIN_PAIRS:
+            return None
+        own = sorted(own, key=lambda p: _epoch(p.get("when")))[-max(MERIT_MIN_PAIRS, int(newest)):]
+        tonnes = sum(_whole(p.get("tonnes")) for p in own)
+        merits = sum(_whole(p.get("merits")) for p in own)
+        return merits / float(tonnes) if tonnes > 0 else None
 
     def rates(self):
         """{commodity: {"per_credit", "pairs"}} - the ratio learnt for each

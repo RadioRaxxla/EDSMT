@@ -4,6 +4,94 @@ The version is in the app's title bar. Quote it on a bug report.
 
 ---
 
+## 1.202
+
+Faults found in play, fixed. A find on the community map under your CMDR name
+is yours again, one spot is one deposit, and Still there? is asked when you
+come back to a site, not while you work it.
+
+### Fixed
+
+- **Your own find shown as somebody else's.** A find on the community map
+  under your CMDR name that this PC's records no longer held - a new PC, a
+  second install, records put back from an older copy - was drawn as "shared
+  by" your own name, could not be updated or edited, and marking it again put
+  a second copy of the same spot on the map. It is now brought back into your
+  records when the map answers for that body, dated the day you first marked
+  it, and is yours to update, edit and delete.
+- **UPDATE works on any deposit on the map.** Standing on another commander's
+  deposit, UPDATE tells the map it is still there and DEPOSIT DEPLETED that it
+  is worked out, asked or not. Nothing tells you to mark a deposit again to
+  make it yours.
+- **MARK beside a deposit already on the map.** The same commodity within
+  100 m under another commander's name is that deposit: MARK says so and
+  offers UPDATE, as it does beside one of your own. A second press adds a
+  deposit of your own.
+- **SRV fuel read 0.00 t in the Rhino.** It now reads the Rhino's own tank.
+- **Still there? asked over and over.** It is for coming back to a site. A
+  deposit asked about, marked, updated or answered on this visit is not asked
+  about again, nor announced again, until you have been more than 2 km from
+  it, on another body or in another system. Docking the Rhino is not leaving.
+- **Too close to a rig, when the game said it was not.** EDSMT measures along
+  the ground as if it were level; on a slope the game's own range is longer.
+  From four fifths of the spacing up to the spacing the boxes now say CLOSE TO
+  RIG with the level distance, and to check the game's range. TOO CLOSE is
+  kept for nearer than that.
+- **Inara not answering, on the status line again and again.** A send that
+  fails is said once; while it goes on failing, now and then, with since when;
+  and once when it answers again.
+- **No price anywhere for most of what the Rhino digs.** Four faults, found
+  from one sale. Prices were shared with the community map for the first
+  thirteen surface commodities only, so Monazite and two dozen others never
+  were: every commodity the Rhino digs is shared now. A price with Demand 0
+  was left out of every table and estimate, though a station buys the hold at
+  the price it lists whatever its demand: such prices are kept, and only a
+  fleet carrier with Demand 0 is left out. Every price another commander
+  shared read "age unknown - stale", because the map's times were not read:
+  they are. And System prices never showed your own read of a board: it does,
+  with the newer of yours and the map's.
+- **Docked with a hold nobody was "demanding", no Selling here line.** The
+  quote on docking is for the whole hold at a station, whatever its demand.
+- **Powerplay, what the hold should earn, said "about 0 merits".** With no
+  price known in the system the hold is to be sold in, the estimate is made
+  from what your own sales of that commodity have been paid; with nothing to
+  go by it says so. Old sales of other cargo are no longer listed under it.
+- **Merits the game pays in two lines for one sale** are both counted towards
+  what a tonne is paid. Older journals are read once more to put that right.
+
+### Changed
+
+- **The proximity sonar is off.** It is switched off once on updating and is
+  off in a new install. It is still under Settings, Audio.
+- **The overlay only while you drive a Rhino** is on in a new install. A copy
+  already in use keeps what it had.
+- **Deleting a deposit** takes it out of your records and says the community
+  map keeps its copy.
+- **Where it counts** says when a system's Powerplay state was seen, if that
+  was before this week's cycle, and counts them under the table.
+- **The release notes** list what is new, changed and fixed under their
+  opening lines.
+
+### New
+
+- **First steps on the welcome window.** Join the Discord, open your member
+  page, pair EDSMT with it, and the streamers' guide, in order, each with its
+  button.
+- **Sell 1 t first.** Docked with a commodity your own sales have not yet
+  priced in merits, EDSMT says to sell one tonne first; after any sale that
+  leaves more of it aboard it says what a tonne was paid, in credits and
+  merits, and what the rest of the hold comes to.
+- **Three more cards on Earnings, This session.** Rhino full and Ship full:
+  when each will be full at the rate you are mining, the Rhino of its 72
+  tonnes. Est. merits: what the session should end on, from what the game has
+  paid so far and what your own sales have been paid.
+- **Staff: take a find off the map from the map.** With a staff token, a find
+  picked on the map has Take off the map (staff) under its details. Press it
+  twice.
+- **Testers credited in About:** CMDR 2020HeinSite and CMDR SnazzyNinja.
+
+---
+
 ## 1.201
 
 Fixes from testers' reports, clearer names for the two depleted buttons, and

@@ -55,7 +55,7 @@ NOW_TAG = "now"      # the live status for the Twitch bot (nowstatus.py)
 RIBBONS_TAG = "ribbons"   # 1.2: a commander's ribbon steps, for the voice
 
 APP_NAME = "EDSMT"
-APP_VERSION = "1.20100"
+APP_VERSION = "1.20200"
 # The worker tag the bodies of a system come back under.
 BODIES_TAG = "bodies"
 # How a deposit was rigged (#218): sent, and the best ones read back.
@@ -2066,7 +2066,7 @@ def commodity_symbol(raw) -> str:
     return text
 
 
-def parse_market(data: dict, only_surface: bool = True, namer=None) -> dict:
+def parse_market(data: dict, only_surface: bool = True, namer=None, known=None) -> dict:
     """Turn a Market.json document into something worth uploading.
 
     Written defensively on purpose. Frontier have not published a schema for
@@ -2090,12 +2090,15 @@ def parse_market(data: dict, only_surface: bool = True, namer=None) -> dict:
             continue
         symbol = commodity_symbol(item.get("Name"))
         local = str(item.get("Name_Localised") or "")
-        known = (canonical_commodity(symbol) if symbol else None) \
-            or canonical_commodity(local)
-        if only_surface and not known:
+        # 1.202: `known`, when given, says which commodities are ours - the
+        # app passes the survey's own list, every commodity the Rhino digs.
+        # Without it, the thirteen of 4.4.1.0, as before.
+        is_ours = known if known is not None else canonical_commodity
+        named = (is_ours(symbol) if symbol else None) or is_ours(local)
+        if only_surface and not named:
             continue
-        if known:
-            raw = known
+        if named:
+            raw = named
         elif namer is not None:
             raw = namer(item.get("Name"), local)
         else:
@@ -2110,7 +2113,7 @@ def parse_market(data: dict, only_surface: bool = True, namer=None) -> dict:
         if sell <= 0 and buy <= 0:
             continue
         rows.append({
-            "commodity": known or str(raw),
+            "commodity": named or str(raw),
             "sell": sell,
             "buy": buy,
             "demand": demand,

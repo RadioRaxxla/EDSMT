@@ -1146,7 +1146,7 @@ check("with the scrollbar's pixels on top, not taken out of the controls",
 
 print("== the people who broke it first are credited ==")
 check("there is a list, and it is a constant",
-      isinstance(A.BETA_TESTERS, list) and len(A.BETA_TESTERS) == 6,
+      isinstance(A.BETA_TESTERS, list) and len(A.BETA_TESTERS) == 8,     # 1.202: two more
       A.BETA_TESTERS)
 for name in ("CMDR MJH430", "CMDR StarTopaz", "CMDR Flossy", "CMDR Gamer Joe",
              "CMDR Rumphrend"):
@@ -2755,7 +2755,8 @@ up.game = up.watcher.poll()
 said.clear()
 up.update_deposit_here()
 check("UPDATE with nothing close says so and points at MARK",
-      said and "no deposit of yours" in said[-1].lower(), said[-1:])
+      said and "there is no deposit within" in said[-1].lower()
+      and "yours or on the community map" in said[-1] and "MARK DEPOSIT" in said[-1], said[-1:])
 
 print("== other commanders' finds are on the map, not only under Find ==")
 # Reported three times: "the app is not showing any other sites", and other
@@ -2808,7 +2809,8 @@ check("the distance to it is worked out like your own",
 said.clear()
 up.edit_deposit(next(r["deposit"] for r in _theirs if r["deposit"]["commodity"] == "Iridium"))
 check("a shared find cannot be opened for editing as if it were yours",
-      said and "shared by CMDR Somebody Else" in said[-1], said[-1:])
+      said and "CMDR Somebody Else's, on the community map" in said[-1]
+      and "Mark it yourself" not in said[-1], said[-1:])
 up.settings["show_shared_finds"] = False
 check("with the switch off, none of them are drawn",
       up.shared_near("HR 7280", "HR 7280 A 3", (37.2, -44.6), R, _rows) == [])

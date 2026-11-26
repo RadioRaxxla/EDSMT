@@ -31,9 +31,31 @@ USEFUL_LINKS = (
 
 # Where the community is. The Discord and the website for everybody; the
 # member portal is the site's sign-in, open to every commander.
-DISCORD_URL = "https://discord.gg/DjH9uZabet"
+DISCORD_URL = "https://discord.gg/vPrqkHY2HX"
 SITE_URL = "https://radioraxxla.com/EDSMT/"
 PORTAL_URL = "https://radioraxxla.com/portal.html"
+
+# 1.202: how to set everything up, in order - the first thing the welcome
+# window says. (title, the button, where it goes, the words.) The addresses
+# are the website's own; OPEN_SETTINGS is the one step done in the app.
+OPEN_SETTINGS = "open-settings"
+FIRST_STEPS_URL = "https://radioraxxla.com/portal.html#first-steps"
+STREAMERS_URL = "https://radioraxxla.com/streamers.html#setup"
+FIRST_STEPS_TITLE = "First steps"
+FIRST_STEPS = (
+    ("Join the Discord", "Join the Discord", DISCORD_URL,
+     "The Radio Raxxla Discord: help, finds as they are made, and the patch "
+     "notes the moment a version is out."),
+    ("Open your member page", "Member page", FIRST_STEPS_URL,
+     "Sign in with Discord on radioraxxla.com, then link Twitch and YouTube "
+     "there. It is for every commander, in the squadron or not."),
+    ("Pair EDSMT with it", "Open Settings", OPEN_SETTINGS,
+     "On the member page, Tools, Pair an app makes a code. Enter it here "
+     "under Settings, Sharing, Radio Raxxla account."),
+    ("Streaming?", "Streamers' guide", STREAMERS_URL,
+     "The steps for a stream: the bots, the radio in OBS, your live status "
+     "and the stream kit."),
+)
 COMMUNITY_LINKS = (
     ("Join the Discord", DISCORD_URL,
      "The Radio Raxxla Discord: help, finds as they are made, and the "
@@ -53,6 +75,19 @@ HCS_URL = "https://www.hcsvoicepacks.com?sca_ref=4748595.5BP6LlL1r0&sca_source=E
 HCS_LABEL = "HCS Voice Packs"
 HCS_WORDS = ("Voice packs for Elite Dangerous. Affiliate link: Radio Raxxla "
              "earns a commission at no extra cost to you.")
+# 1.202: a place for a code of the author's own at the HCS store, should he
+# be given one. Empty until then: nothing about a code is shown, and none is
+# made up.
+HCS_CODE = ""
+
+
+def hcs_words(code=None):
+    """The words beside the HCS button: as they are, and with the code after
+    them when there is one."""
+    code = str((HCS_CODE if code is None else code) or "").strip()
+    if not code:
+        return HCS_WORDS
+    return "%s Code at the checkout: %s." % (HCS_WORDS, code)
 
 # The call-out near the top. Most questions after an update are answered by
 # a setting, so it is said loudly, once per version.

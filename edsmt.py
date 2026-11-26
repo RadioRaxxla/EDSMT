@@ -70,6 +70,9 @@ import crowd as CR
 import nowstatus as NS
 import tonnesleft as TL
 import recheck as RC
+import ownfinds as OF
+import outage as OT
+import pricerules as PRC
 import presale as PS
 import gamebinds as GB
 import galaxy as GX
@@ -460,6 +463,7 @@ NO_DISTANCE_LIMIT = "Anywhere"
 BETA_TESTERS = [
     "CMDR MJH430", "CMDR StarTopaz", "CMDR Flossy", "CMDR Gamer Joe",
     "CMDR Rumphrend", "CMDR Todd Jenkins",
+    "CMDR 2020HeinSite", "CMDR SnazzyNinja",
 ]
 
 # What a find is credited to when the commander who shared it chose not to
@@ -1143,6 +1147,8 @@ DEFAULT_SETTINGS = {
     "voice_directions": False,
     "voice_directions_s": VO.DIRECTIONS_EVERY_S,
     "sonar": False,
+    # 1.202: the sonar was switched off once on updating (upgrade_sonar).
+    "sonar_reset_1202": True,
     # The scanner's reach, and how much neighbouring drive circles overlap.
     # Settings rather than constants: they are measured by the community,
     # not published, and a better number should not need a new build.
@@ -1154,7 +1160,7 @@ DEFAULT_SETTINGS = {
     # The boxes only while a Rhino is being driven: down in the ship, on
     # foot and in the Nomad, back up when the Rhino is. Unlocked, to arrange
     # them, they stay up anywhere.
-    "overlay_rhino_only": False,
+    "overlay_rhino_only": True,
     # The ship minimap (1.10040, #126): the scope up by itself, low over a
     # body with finds on it, in the ship.
     "ship_minimap": True,
@@ -1597,9 +1603,40 @@ def load_settings():
     # button picked here. Right was the game's Secondary fire by default.
     merged["long_press_button"] = IM.fire_choice(merged)
     merged["long_press_learned"] = ""
-    return upgrade_marker(upgrade_overlay_follow(upgrade_discord(
+    merged = upgrade_marker(upgrade_overlay_follow(upgrade_discord(
         keep_new_keys_free(upgrade_layout(upgrade_hotkeys(merged, data), data),
                            data), data), data), data)
+    return upgrade_overlay_rhino(upgrade_sonar(merged, data), data)
+
+
+# The settings key that says the sonar's one switch-off has been done.
+SONAR_RESET = "sonar_reset_1202"
+
+
+def upgrade_sonar(merged, saved):
+    """The proximity sonar off, once (1.202). It is off in a new install;
+    a copy that had it on has it switched off the first time 1.202 reads its
+    settings, and is told where to turn it back on. Switched on again after
+    that, it stays on. Spoken directions and Voice Mode are not touched."""
+    saved = saved or {}
+    if SONAR_RESET not in saved:
+        if saved.get("sonar"):
+            merged["sonar"] = False
+            SETTINGS_NOTICE.append(
+                "The proximity sonar has been switched off in this version. It "
+                "is still under Settings, Audio if you want it.")
+        merged[SONAR_RESET] = True
+    return merged
+
+
+def upgrade_overlay_rhino(merged, saved):
+    """The overlay only while a Rhino is driven is on in a new install (25
+    Nov 2026). A copy already in use that never chose keeps the overlay up
+    everywhere, as it had; one that chose keeps its choice."""
+    saved = saved or {}
+    if saved and "overlay_rhino_only" not in saved:
+        merged["overlay_rhino_only"] = False
+    return merged
 
 
 def upgrade_marker(merged, saved):
@@ -4874,7 +4911,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             run = books.rhino if books is not None else None
             return STL.build(
                 self.settings, bool(getattr(watcher, "in_srv", False)),
-                getattr(watcher, "fuel_main", None),
+                STL.srv_fuel(getattr(watcher, "fuel_main", None),
+                             getattr(watcher, "fuel_reservoir", None)),
                 bool(getattr(watcher, "low_fuel", False)),
                 SV.tonnes_per_hour(run) if run else None,
                 getattr(watcher, "power", ""),
@@ -4883,13 +4921,14 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         except Exception:
             return {}
 
-    def fill_lines(self, run=None, now=None):
+    def fill_lines(self, run=None, now=None, anywhere=False):
         """When the Rhino and the ship will be full, and how long Rhino loads
-        take (1.10042) - only in the Rhino. The rate is the load under way's,
-        else the session's. Never raises."""
+        take (1.10042) - on the overlay only in the Rhino; Earnings asks for
+        them anywhere (1.202). The rate is the load under way's, else the
+        session's. Never raises."""
         try:
             watcher = attr(self, "watcher")
-            if not getattr(watcher, "in_srv", False):
+            if not anywhere and not getattr(watcher, "in_srv", False):
                 return {}
             now = time.time() if now is None else now
             clock = attr(self, "fill_clock", None)
@@ -5960,6 +5999,14 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             font=F_STRONG, **BTN_DANGER,
             command=self.delete_selected), TIPS["delete"])
         self.btn_delete.pack(fill="x", pady=2)
+        # 1.202: staff only, and only on a find drawn from the community map.
+        self.staff_buttons = ctk.CTkFrame(rail, fg_color="transparent")
+        tip(ctk.CTkButton(self.staff_buttons, text="Take off the map (staff)", height=30,
+                          font=F_STRONG, **BTN_DANGER,
+                          command=self.remove_from_map),
+            "Staff only. Takes this find off the community map for everyone. "
+            "Press it twice. The map keeps a record of what was removed.").pack(
+                fill="x", pady=2)
 
     def key(self, action, button=""):
         """The key bound to an action, as written on screen - "Alt+1" - or,
@@ -7059,6 +7106,16 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         line = PS.words(found, note)
         self.presale = found
         self.say(line, GREEN)
+        # 1.202: no sale of your own has said what a tonne of this is paid in
+        # merits yet: one tonne sold first does.
+        try:
+            if show and merits is not None:
+                new = next((part["commodity"] for part in found["parts"]
+                            if part["tonnes"] > 1 and not merits.per_tonne(part["commodity"])), "")
+                if new:
+                    self.say(PS.one_first(new), CYAN)
+        except Exception:
+            pass
         self.flash("SELLING HERE", "%d t - %s cr" % (found["tonnes"], PS.money(found["credits"])),
                    GREEN)
         self.sell_cue(found)
@@ -7075,7 +7132,13 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             merits = attr(self, "merits")
             if merits is not None and merits.observe(note):
                 merits.save()
+                self.say_sale_worked_out(merits.last_pair)
             if name == "MarketSell":
+                if not str(getattr(attr(self, "watcher"), "power", "") or "").strip():
+                    # Not pledged: no merits will follow to say it by.
+                    self.say_sale_worked_out({
+                        "commodity": note.get("commodity"), "tonnes": note.get("count"),
+                        "credits": note.get("total"), "merits": 0})
                 book = attr(self, "market_book")
                 if book is not None and book.note_sale(
                         note.get("system"), note.get("station"),
@@ -7085,6 +7148,28 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             return name in ("PowerplayMerits", "MissionCompleted")
         except Exception:
             return False
+
+    def say_sale_worked_out(self, pair):
+        """After a sale with more of that commodity still aboard: what a
+        tonne was paid, in credits and merits, and what the rest comes to
+        (1.202) - "sell one first, and work it out by what they sold". The
+        line said, or "". Never raises."""
+        try:
+            name = str((pair or {}).get("commodity") or "")
+            tonnes = int((pair or {}).get("tonnes") or 0)
+            if not name or "," in name or tonnes <= 0:
+                return ""
+            wanted = SV.fold(SV.canonical(name) or name)
+            left = sum(int(count or 0) for held, count in dict(self.hold_now() or {}).items()
+                       if SV.fold(SV.canonical(held) or held) == wanted)
+            line = PS.after_sale(SV.canonical(name) or name, tonnes,
+                                 int(round(float(pair.get("credits") or 0) / tonnes)),
+                                 pair.get("merits") or 0, left)
+            if line:
+                self.say(line, GREEN)
+            return line
+        except Exception:
+            return ""
 
     def aboard_for_sale(self):
         """What is aboard to sell - SRV and ship together, as they are now -
@@ -7200,8 +7285,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         station yet still has a value and a Cr/hr. Merits from the rate
         learnt off this commander's own sales, or None. Never raises."""
         out = {"hours": 0.0, "tonnes": 0, "t_hr": 0.0, "earned": 0.0,
-               "value": 0.0, "cr_hr": 0.0, "merits_hr": None, "lines": [],
-               "kinds": set()}
+               "value": 0.0, "cr_hr": 0.0, "merits_hr": None, "merits_unsold": None,
+               "lines": [], "kinds": set()}
         if not run:
             return out
         try:
@@ -7228,6 +7313,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 # Each commodity at its own learnt rate (1.10035).
                 earnt = session_merits(merits, out["lines"], sold, earned)
                 out["merits_hr"] = earnt / hours if earnt else None
+            # 1.202: what the tonnes not yet sold should earn, for Est. merits.
+            out["merits_unsold"] = unsold_merits(merits, out["lines"], sold)
         except Exception:
             return out
         return out
@@ -8172,6 +8259,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         ends the guiding. A deposit picked by hand while you stand there is
         left alone until you drive onto another.
         """
+        # 1.202: the question is for coming back to a site. Where you are
+        # now says which deposits you have left.
+        stay = self.stay_here(state)
         if not (getattr(state, "has_position", False) and getattr(state, "in_srv", False)):
             # Out of the SRV is leaving the deposit (1.10042).
             self.check_left()
@@ -8185,19 +8275,26 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             return
         self._on_deposit = at
         self.check_left()
+        # Dealt with on this visit - asked, marked, updated or answered -
+        # and it is not asked about, or announced, again until you have left.
+        fresh = at is not None and not stay.has(at)
         if found is None:
-            if other is not None:
+            if other is not None and fresh:
+                stay.note(other[0])
                 self.ask_theirs(other[0])
             return
         deposit, metres = found
         self.fill_rail(deposit)
-        self.ask_still_there(deposit)
+        if fresh:
+            stay.note(deposit)
+            self.ask_still_there(deposit)
         if at == attr(self, "_guide_to", None):
             self._guide_to = None
             self.far_arrived(at)
-        self.speak("arrived")
-        # 1.2: worth a lot? how much is left?
-        self.deposit_cues(deposit)
+        if fresh:
+            self.speak("arrived")
+            # 1.2: worth a lot? how much is left?
+            self.deposit_cues(deposit)
         chosen = attr(self, "selected", None)
         if chosen and str(chosen.get("id")) == at:
             return
@@ -8209,6 +8306,28 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                                            _metres(metres)), CYAN)
         except Exception as exc:
             self.trouble("Deposit you are on", exc)
+
+    @property
+    def stay(self):
+        """The deposits dealt with on this visit to a site (recheck.Stay)."""
+        held = attr(self, "_stay", None)
+        if held is None:
+            held = self._stay = RC.Stay()
+        return held
+
+    def stay_here(self, state):
+        """Tell the visit where you are, so a deposit you have left can be
+        asked about when you come back. The visit. Never raises."""
+        stay = self.stay
+        try:
+            system, body = self.here()
+            if getattr(state, "has_position", False):
+                stay.moved(system, body, state.lat, state.lon, getattr(state, "radius_m", None))
+            else:
+                stay.moved(getattr(state, "system", "") or "", getattr(state, "body", "") or "")
+        except Exception:
+            pass
+        return stay
 
     def fill_rail(self, deposit):
         """Put a deposit's recorded commodity, rigs, amount and density in
@@ -8602,6 +8721,11 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         asking = attr(self, "_asking", None)
         if asking and asking.get("id") == str(deposit_id):
             self._asking = None
+        # 1.202: answered on this visit.
+        row = next((d for d in getattr(attr(self, "store"), "deposits", []) or []
+                    if str(d.get("id")) == str(deposit_id)), None)
+        if row is not None:
+            self.stay.note(row)
         if str(deposit_id) in self.visits.ids():
             self.visits.clear(deposit_id)
             self.save_visits()
@@ -8922,6 +9046,28 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         # means it really is a separate deposit.
         same = self.own_deposit_here(commodity)
         armed = attr(self, "_mark_armed", None)
+        if same is None:
+            # 1.202: one of yours the map holds and this PC's records do not
+            # is yours - brought back, and then it is "already marked".
+            same = self.own_from_map_here(commodity)
+        if same is None:
+            # 1.202: the same commodity another commander marked here is that
+            # deposit. Marking it again put a second copy of one spot on the
+            # map. UPDATE says it is still there; a second press adds yours.
+            theirs = self.map_deposit_here(commodity, mine=False)
+            if theirs is not None and not (armed and armed[0] == theirs[0]["id"]
+                                           and time.time() - armed[1] < 6):
+                self._mark_armed = (theirs[0]["id"], time.time())
+                self.speak("deposit_already")
+                self.flash("%s IS ON THE MAP HERE" % str(theirs[0].get("commodity") or "IT").upper()[:18],
+                           "%s says still there   %s again adds yours" % (
+                               self.key("update", "UPDATE"), self.key("deposit", "MARK")), AMBER)
+                return self.say("%s is already on the community map %s from here, "
+                                "marked by %s. Press UPDATE to say it is still "
+                                "there, or MARK again to add a deposit of your own."
+                                % (theirs[0].get("commodity") or "A deposit",
+                                   _metres(theirs[1]),
+                                   theirs[0].get("cmdr") or "another commander"), AMBER)
         if same is not None and not (armed and armed[0] == same[0]["id"]
                                      and time.time() - armed[1] < 6):
             self._mark_armed = (same[0]["id"], time.time())
@@ -9016,6 +9162,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                                     atmosphere=world["atmosphere"],
                                     volcanism=world["volcanism"],
                                     cmdr=state.cmdr or "")
+        # 1.202: marked on this visit, so not asked "Still there?" on it.
+        self.stay.note(record)
         self.refresh_locations()
         self.refresh_deposits()
         self.refresh_commodities()
@@ -10149,10 +10297,18 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         if metres <= RIG_COLLECT_M and now - float(rig.get("at") or 0) >= RIG_COLLECT_AFTER_S:
             return {"text": "COLLECT RIG %s  %s" % (label, _metres(metres)),
                     "colour": CYAN, "kind": "collect"}
-        if metres < self.planner_spacing():
+        # 1.202: the distance is along the ground as if it were level - the
+        # game gives no height - so near the spacing it says CLOSE, not TOO
+        # CLOSE: on a slope the game's own range is longer.
+        kind = RP.spacing_cue(metres, self.planner_spacing())
+        if kind == "too_close":
             return {"text": "TOO CLOSE TO RIG %s  %s - %s APART" % (
                         label, _metres(metres), _metres(self.planner_spacing())),
                     "colour": RED, "kind": "too_close"}
+        if kind == "close":
+            return {"text": "CLOSE TO RIG %s  %s LEVEL - CHECK THE GAME'S RANGE (%s APART)" % (
+                        label, _metres(metres), _metres(self.planner_spacing())),
+                    "colour": AMBER, "kind": "close"}
         return None
 
     def rig_fill(self, note):
@@ -13234,11 +13390,15 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 "when": str(item.get("last_seen") or item.get("created") or ""),
                 # 1.2: how long ago it was reported worked out, for Due a check.
                 "worked_out_days": item.get("days_since_worked_out"),
+                # 1.202: when it was first marked, for one of yours brought back.
+                "created": str(item.get("created") or ""),
             })
         if not isinstance(attr(self, "shared", None), dict):
             self.shared = {}
         self.shared[(system.lower(), body.lower())] = {"at": time.time(),
                                                        "rows": rows}
+        # 1.202: a find on the map under your own name is yours.
+        self.bring_back_own(system, body, rows)
         self.site_marks().take_rows(data.get("deposits") or [])
         waiting = attr(self, "_card_waiting", None)
         if waiting and waiting[:2] == (system.lower(), body.lower()):
@@ -13285,9 +13445,124 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 if apart <= SAME_FIND_M:
                     duplicate = True
                     break
+            # 1.202: one of yours under the name it had before you corrected
+            # it is that deposit too, and is not drawn beside it.
+            if not duplicate and OF.is_mine(theirs, self.my_name()) and OF.beside(
+                    theirs, [own["deposit"] for own in mine], radius) is not None:
+                duplicate = True
             if not duplicate:
                 out.append(row)
         return out
+
+    # -- 1.202: your own finds on the community map (ownfinds.py) ---------
+
+    def my_name(self):
+        """The CMDR name the game gave, or "". Never typed."""
+        return str(getattr(attr(self, "watcher"), "cmdr", "") or "").strip()
+
+    def body_radius(self, system, body):
+        """The radius in metres of the body you are on, when that is the one
+        asked about and the game has said it; else None."""
+        state = attr(self, "game", None)
+        radius = getattr(state, "radius_m", None)
+        if not radius:
+            return None
+        try:
+            here = self.here()
+        except Exception:
+            return None
+        if (str(here[0]).lower(), str(here[1]).lower()) != (str(system).lower(), str(body).lower()):
+            return None
+        return float(radius)
+
+    def bring_back_row(self, row):
+        """Write one map find of yours into your records. The new deposit.
+        Nothing is uploaded: it is on the map already."""
+        store = attr(self, "store")
+        record = store.add_deposit(**OF.as_deposit(row))
+        spot = str(record.get("location") or "").strip()
+        if spot and store.location(record["system"], record["body"], spot) is None:
+            store.set_location(record["system"], record["body"], spot,
+                               lat=float(record["lat"]), lon=float(record["lon"]),
+                               radius_m=self.body_radius(record["system"], record["body"]) or 1e6,
+                               cmdr=record.get("cmdr") or "")
+        return record
+
+    def bring_back_own(self, system, body, rows):
+        """Finds on the community map under your CMDR name that this PC's
+        records do not hold are written back into them, once (1.202). One
+        you deleted or moved stays out. How many came back. Never raises."""
+        try:
+            cmdr = self.my_name()
+            store = attr(self, "store")
+            if not cmdr or store is None:
+                return 0
+            back = OF.to_bring_back(rows, store.at(system, body), cmdr,
+                                    self.body_radius(system, body),
+                                    OF.LetGo(attr(self, "settings", None) or {}))
+            for row in back:
+                self.bring_back_row(row)
+            if back:
+                self.refresh_locations()
+                self.refresh_deposits()
+                self.say(OF.brought_line(len(back), body), GREEN)
+            return len(back)
+        except Exception as exc:
+            self.trouble("Bringing your finds back from the map", exc)
+            return 0
+
+    def map_deposit_here(self, commodity="", mine=None):
+        """(row, metres): the nearest find on the community map within
+        SAME_DEPOSIT_M of you that your records do not hold, or None. With a
+        commodity, only that commodity. mine=True for those under your name
+        only, False for other commanders' only."""
+        state = attr(self, "game", None)
+        if state is None or not getattr(state, "has_position", False):
+            return None
+        system, body = self.here()
+        radius = getattr(state, "radius_m", None) or 1e6
+        wanted = SV.fold(commodity) if commodity else ""
+        me = self.my_name()
+        held = attr(self, "store").at(system, body)
+        best = None
+        for row in self.shared_finds_on(system, body):
+            if wanted and SV.fold(row.get("commodity")) != wanted:
+                continue
+            own = OF.is_mine(row, me)
+            if mine is not None and own != bool(mine):
+                continue
+            if own and OF.beside(row, held, radius) is not None:
+                continue
+            try:
+                metres = SV.surface_range_m(state.lat, state.lon, float(row["lat"]),
+                                            float(row["lon"]), radius)
+            except (KeyError, TypeError, ValueError):
+                continue
+            if metres <= SAME_DEPOSIT_M and (best is None or metres < best[1]):
+                best = (row, metres)
+        return best
+
+    def own_from_map_here(self, commodity=""):
+        """(deposit, metres): a find of yours on the map under you that your
+        records do not hold, brought into them now - UPDATE, MARK or DEPOSIT
+        DEPLETED was pressed on it. None when there is none."""
+        found = self.map_deposit_here(commodity, mine=True)
+        if found is None:
+            return None
+        record = self.bring_back_row(found[0])
+        self.refresh_locations()
+        self.refresh_deposits()
+        self.say(OF.brought_line(1, record.get("body") or "this body"), GREEN)
+        return record, found[1]
+
+    def let_go(self, deposit):
+        """A deposit of yours deleted, renamed or moved: where it was is
+        remembered, so the map's older copy is not brought back."""
+        try:
+            if OF.LetGo(self.settings).add(deposit):
+                save_settings(self.settings)
+        except Exception as exc:
+            self.trouble("Remembering a deleted find", exc)
 
     def own_deposit_here(self, commodity=""):
         """(deposit, metres): the deposit of yours you are standing on.
@@ -13360,12 +13635,25 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                     found, rename = (deposit, metres), retype[3]
                 break
         self._retype_armed = None
+        if found is None:
+            # 1.202: a find of yours on the community map that this PC's
+            # records do not hold is yours: brought back, then updated.
+            found = self.own_from_map_here(commodity) or (
+                self.own_from_map_here("") if commodity else None)
         if found is None and self.answer_theirs(True):
             # 1.2: Still there? answered yes for another commander's find.
             return None
         if found is None:
-            return self.say("There is no deposit of yours within %s of here. "
-                            "MARK DEPOSIT records a new one."
+            # 1.202: any deposit on the map can be updated, asked or not.
+            other = self.other_deposit_here()
+            if other is not None:
+                self._asking = {"id": str(other[0].get("id")),
+                                "commodity": other[0].get("commodity") or "",
+                                "theirs": other[0]}
+                self.answer_theirs(True)
+                return None
+            return self.say("There is no deposit within %s of here, yours or on "
+                            "the community map. MARK DEPOSIT records a new one."
                             % _metres(SAME_DEPOSIT_M), AMBER)
         deposit, metres = found
         changes = {}
@@ -13550,6 +13838,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
 
     def on_pick(self, deposit):
         self.selected = deposit
+        self.show_staff_buttons(deposit)
         if deposit is None:
             self.detail.configure(text="Click a deposit on the map.", text_color=DIM)
             self.detail_buttons.pack_forget()
@@ -13615,16 +13904,79 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             # Somebody else's. It can be driven to; it cannot be edited or
             # deleted from here, because it is not in your records.
             lines.append("")
-            lines.append("shared by %s" % (deposit.get("cmdr") or ANONYMOUS))
+            lines.append(OF.whose_line(deposit, self.my_name(), ANONYMOUS))
             if str(deposit.get("status") or "").lower() == "verified":
                 lines.append("VERIFIED")
-            lines.append("Mark it yourself to add it to your finds.")
+            # 1.202: never "mark it yourself" - that put a second copy of one
+            # spot on the map.
+            if OF.is_mine(deposit, self.my_name()):
+                lines.append("Double-click it to bring it into your records.")
+            else:
+                lines.append("Stand on it and press UPDATE to say it is still")
+                lines.append("there, or DEPOSIT DEPLETED when it is worked out.")
             self.detail.configure(text="\n".join(lines), text_color=TEXT)
             self.detail_buttons.pack_forget()
             return
         self.detail.configure(text="\n".join(lines), text_color=TEXT)
         self.detail_buttons.pack(fill="x", padx=12, pady=(0, 12))
         self._regrowth_buttons(deposit)
+
+    def can_remove_from_map(self, deposit):
+        """True for a find drawn from the community map, with a staff token
+        in Settings (1.202). The server checks the token anyway."""
+        community = attr(self, "community")
+        return bool(deposit and deposit.get("shared") and OF.map_id(deposit) is not None
+                    and community is not None and getattr(community, "can_verify", False))
+
+    def show_staff_buttons(self, deposit):
+        """The staff button under the detail panel, only where it applies."""
+        frame = attr(self, "staff_buttons", None)
+        if frame is None:
+            return
+        try:
+            if self.can_remove_from_map(deposit):
+                frame.pack(fill="x", padx=12, pady=(0, 12))
+            else:
+                frame.pack_forget()
+        except Exception:
+            pass
+
+    def remove_from_map(self, deposit=None, now=None):
+        """Staff only (1.202): take the find picked on the map off the
+        community map - a wrong one, or a second copy of one spot. The second
+        press within REMOVE_CONFIRM_S does it. The map keeps what it removed."""
+        deposit = deposit or attr(self, "selected", None)
+        if not deposit or not deposit.get("shared") or OF.map_id(deposit) is None:
+            return self.say("Pick a find from the community map first.", AMBER)
+        community = attr(self, "community")
+        if community is None or not getattr(community, "can_verify", False):
+            return self.say("Taking a find off the community map needs a staff "
+                            "token in Settings.", AMBER)
+        what = "%s's %s find" % (deposit.get("cmdr") or "an unnamed commander",
+                                 deposit.get("commodity") or "unnamed")
+        now = time.time() if now is None else now
+        armed = attr(self, "_map_remove_armed", None)
+        if not armed or armed[0] != deposit.get("id") or now - armed[1] > REMOVE_CONFIRM_S:
+            self._map_remove_armed = (deposit.get("id"), now)
+            return self.say("Press it again to take %s off the community map for "
+                            "everyone." % what, AMBER)
+        self._map_remove_armed = None
+        system, body = deposit.get("system") or "", deposit.get("body") or ""
+        spot = str(deposit.get("location") or "1").strip() or "1"
+        try:
+            sent = bool(community.remove(self.my_name(), system, body, spot, OF.map_id(deposit)))
+        except Exception as exc:
+            return self.say("Could not ask the map to remove it: %s" % exc, RED)
+        if not sent:
+            return self.say("The map could not be asked to remove it.", RED)
+        book = attr(self, "shared", None)
+        entry = book.get((str(system).lower(), str(body).lower())) if isinstance(book, dict) else None
+        if entry:
+            entry["rows"] = [row for row in entry["rows"] if row.get("id") != deposit.get("id")]
+        self.selected = None
+        self.on_pick(None)
+        self.redraw()
+        return self.say("Asked the community map to remove %s." % what, GREEN)
 
     def edit_deposit(self, deposit):
         """Open the editor on one deposit. Double-click on the map, or the
@@ -13638,9 +13990,21 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         """
         if not deposit:
             return self.say("Pick a deposit first.", AMBER)
-        if deposit.get("shared"):
-            return self.say("That one was shared by %s. Mark it yourself to "
-                            "add it to your own finds."
+        if deposit.get("shared") and OF.is_mine(deposit, self.my_name()):
+            # 1.202: yours, on the map and not in this PC's records: brought
+            # into them, and then it opens like any other of yours.
+            try:
+                deposit = self.bring_back_row(deposit)
+                self.refresh_locations()
+                self.refresh_deposits()
+                self.redraw()
+                self.say(OF.brought_line(1, deposit.get("body") or "this body"), GREEN)
+            except Exception as exc:
+                return self.say("Could not bring that find into your records: %s" % exc, RED)
+        elif deposit.get("shared"):
+            return self.say("That one is %s's, on the community map. Stand on it "
+                            "and press UPDATE to say it is still there, or DEPOSIT "
+                            "DEPLETED when it is worked out."
                             % (deposit.get("cmdr") or "another commander"), AMBER)
         try:
             window = attr(self, "_editor")
@@ -13733,7 +14097,22 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         # (none of yours is): MINED OUT answers it, on the community map.
         if self.answer_theirs(False):
             return None
-        if not self.selected:
+        if not self.selected or self.selected.get("shared"):
+            # 1.202: nothing of yours picked. One of yours on the map under
+            # you is brought back and marked; another commander's is told to
+            # the map as worked out, asked or not.
+            under = None if self.own_deposit_here("") else self.own_from_map_here("")
+            if under is not None:
+                self.selected = under[0]
+            elif self.own_deposit_here("") is None:
+                other = self.other_deposit_here()
+                if other is not None:
+                    self._asking = {"id": str(other[0].get("id")),
+                                    "commodity": other[0].get("commodity") or "",
+                                    "theirs": other[0]}
+                    self.answer_theirs(False)
+                    return None
+        if not self.selected or self.selected.get("shared"):
             return self.say("Pick a deposit first.", AMBER)
         # The re-upload lives in deposit_edited now, so a correction made
         # in the edit window goes up the same way this one does. The guard
@@ -13764,9 +14143,16 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
     def deposit_edited(self, deposit_id, changes, tonnes=None):
         """Write an edit back and put every view in step with it. `tonnes`
         is what a deposit gave when it was worked out, for the report."""
+        # 1.202: moved, renamed or refiled, the map keeps the older copy
+        # under your name. Where it was is remembered so it is not brought
+        # back into your records as a second deposit.
+        was = next((dict(d) for d in self.store.deposits if d["id"] == deposit_id), None)
         row = self.store.update_deposit(deposit_id, **changes)
         if row is None:
             return self.say("That deposit is no longer there.", AMBER)
+        if was is not None and any(str(was.get(key) or "") != str(row.get(key) or "")
+                                   for key in ("commodity", "lat", "lon")):
+            self.let_go(was)
         self.selected = row
         self.refresh_locations()
         self.refresh_deposits()
@@ -13837,7 +14223,11 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             self.refresh_locations()
             self.refresh_deposits()
             self.redraw()
-            self.say("Deleted %s." % name)
+            # 1.202: deleting takes it out of your records only. Where it was
+            # is remembered, so the map's copy is not brought back into them.
+            self.let_go(row)
+            self.say("Deleted %s from your records. The community map keeps "
+                     "its copy." % name)
             return True
         return False
 
@@ -13988,6 +14378,27 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         except Exception as exc:
             self.trouble("Saving settings", exc)
         return sent
+
+    def inara_said(self, ok, message, now=None):
+        """An answer from Inara, on the status line (1.202). A send that
+        fails is said once; while it goes on failing, again only now and
+        then, with since when; and once when it answers again. Never raises."""
+        try:
+            now = time.time() if now is None else now
+            watch = attr(self, "_inara_watch", None)
+            if watch is None:
+                watch = self._inara_watch = OT.Outage("Inara", self.settings)
+            watch.settings = self.settings
+            before = watch.since
+            line = watch.worked(now) if ok else watch.failed(message, now)
+            if watch.since != before:
+                save_settings(self.settings)
+            if line:
+                self.say(line, GREEN if ok else RED)
+            if ok:
+                self.say("Inara: %s" % message, GREEN)
+        except Exception:
+            pass
 
     def hold_finds(self, rows):
         """Keep finds that have no CMDR name to go up with yet. How many
@@ -14237,6 +14648,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 elif asked:
                     self.say("You are up to date - EDSMT %s is the latest "
                              "build." % SHOWN_VERSION, GREEN)
+                continue
+            if tag == "inara":
+                # 1.202: a failure is said once, then with since when.
+                self.inara_said(ok, message)
                 continue
             if tag == "share" and ok:
                 self.note_shared(message)
@@ -18721,6 +19136,21 @@ class WelcomeWindow(ctk.CTkToplevel):
                           command=self.open_settings),
             "Closes this and opens Settings.").pack(pady=(0, 16))
 
+        # 1.202: how to set everything up, in order.
+        hud_header(body, WL.FIRST_STEPS_TITLE, padx=16, pady=(10, 4))
+        self.first_steps = []
+        for number, (title, button, target, words) in enumerate(WL.FIRST_STEPS, 1):
+            line = ctk.CTkFrame(body, fg_color="transparent")
+            line.pack(fill="x", padx=16, pady=(0, 6))
+            go = self.open_settings if target == WL.OPEN_SETTINGS else (lambda u=target: open_link(u))
+            tip(ctk.CTkButton(line, text=button, width=170, height=32, font=F_STRONG,
+                              **BTN_SECONDARY, command=go), words).pack(side="right", padx=(10, 0))
+            ctk.CTkLabel(line, text="%d.  %s" % (number, title), font=F_STRONG,
+                         text_color=AMBER, anchor="w").pack(fill="x", anchor="w")
+            ctk.CTkLabel(line, text=words, font=F_BODY, text_color=TEXT, anchor="w",
+                         justify="left", wraplength=max(260, wrap - 230)).pack(fill="x", anchor="w")
+            self.first_steps.append((title, target))
+
         # What's new: the headlines of this version's patch notes.
         self.headlines = WL.read_whats_new(shipped_file("CHANGELOG.md"), SHOWN_VERSION)
         hud_header(body, "What's new in " + SHOWN_VERSION, padx=16, pady=(10, 4))
@@ -18821,7 +19251,7 @@ class WelcomeWindow(ctk.CTkToplevel):
                 side="left", padx=(0, 8))
         ctk.CTkLabel(partner, anchor="w", justify="left", text_color=MUTED,
                      font=F_SMALL, wraplength=max(200, wrap - 220),
-                     text=WL.HCS_WORDS).pack(side="left", fill="x", expand=True)
+                     text=WL.hcs_words()).pack(side="left", fill="x", expand=True)
 
         hud_header(body, "Useful links", padx=16, pady=(10, 4))
         grid = ctk.CTkFrame(body, fg_color="transparent")
@@ -23775,6 +24205,13 @@ class EarningsWindow(ToolWindow):
                      if isinstance(row, dict)],
             "status": str(data.get("upstream_status") or ""),
             "picked": list(asked.get("picked") or [])}
+        # 1.202: and the commander's own reads of boards in that system.
+        try:
+            self.app.book_market()
+            self._system_answer["rows"] = with_own_reads(
+                self._system_answer, attr(self.app, "market_book"))
+        except Exception:
+            pass
         self._price_sort = (None, False)
         self.show_view("prices")
 
@@ -25351,7 +25788,9 @@ def judge_prices(rows, now=None):
             demand = None if demand in (None, "") else int(demand)
         except (TypeError, ValueError):
             demand = None
-        if sell <= 0 or demand == 0 or demand == PLACEHOLDER_DEMAND:
+        # 1.202: Demand 0 at a station still buys at the price it lists; only
+        # a fleet carrier's is "buys none" (pricerules.py).
+        if not PRC.buys(dict(row, sell=sell, demand=demand)):
             continue
         at = SV._epoch(row.get("seen"))
         out = dict(row, sell=sell, demand=demand,
@@ -25413,7 +25852,7 @@ MERITS_TIP = ("Estimated from your own sales, learnt from your journals as "
 
 # This session's numbers, one stat card each, in reading order (1.10038).
 SESSION_CARDS = ("Time", "Mined", "t/hr", "Est. value", "Cr/hr", "Merits earned",
-                 "Merits/hr")
+                 "Est. merits", "Merits/hr", "Rhino full", "Ship full")
 SESSION_CARD_TIPS = {
     "Time": "How long the session has run, to now. Paused time is left out.",
     "Mined": "Tonnes the Rhino has refined this session.",
@@ -25423,6 +25862,13 @@ SESSION_CARD_TIPS = {
     "Cr/hr": "The estimated value, an hour.",
     "Merits earned": "The Powerplay merits the game paid for this session's sales.",
     "Merits/hr": MERITS_TIP,
+    "Est. merits": "The merits this session should end on: what the game has paid "
+                   "so far, and an estimate for every tonne not yet sold from what "
+                   "your own sales have been paid.",
+    "Rhino full": "When the Rhino will be full, at the rate you are mining, and "
+                  "what it holds of its 72 tonnes.",
+    "Ship full": "When the ship's hold will be full, at the rate you are mining, "
+                 "and what it holds of its capacity.",
 }
 # A card with no figure yet.
 CARD_NONE = "\u2014"
@@ -25500,6 +25946,32 @@ def session_merits(rate, lines, sold, earned):
         return None
 
 
+def unsold_merits(rate, lines, sold):
+    """Merits the tonnes mined and not yet sold are estimated to earn
+    (1.202): each commodity at what a tonne of it was paid in the
+    commander's own newest sales (MeritRate.per_tonne) or, with none of its
+    own yet, its estimated worth at the learnt rate. None until anything has
+    been learnt. Never raises."""
+    try:
+        if rate is None or not rate.per_credit():
+            return None
+        sold = {SV.fold(key): int(count or 0) for key, count in dict(sold or {}).items()}
+        total = 0.0
+        for line in lines or ():
+            name = line.get("commodity")
+            left = max(0, int(line.get("tonnes") or 0) - sold.get(SV.fold(name), 0))
+            if not left:
+                continue
+            each = rate.per_tonne(name)
+            if each:
+                total += left * each
+            else:
+                total += left * float(line.get("price") or 0) * (rate.per_credit(name) or 0.0)
+        return total
+    except Exception:
+        return None
+
+
 def current_session_lines(app, rows=(), now=None):
     """(headline, value, merits) for the Rhino session in progress - or,
     with none open, the last one, and it says so. The session as text: what
@@ -25563,6 +26035,15 @@ def current_session(app, rows=(), now=None):
     merits += ("   ~%s/hr (estimated from your own sales)"
                % "{:,}".format(int(round(rate))) if rate else "")
     worth = est["value"] > 0
+    # 1.202: the merits the session should end on - what the game has paid
+    # so far and an estimate for every tonne not yet sold - and when the
+    # Rhino and the ship will be full.
+    unsold = est.get("merits_unsold")
+    to_come = (earned + unsold) if unsold is not None else None
+    try:
+        fill = (app.fill_lines(run, now, anywhere=True) if live is not None else {}) or {}
+    except Exception:
+        fill = {}
     cards = [
         ("Time", duration_text(est["hours"]), TEXT),
         ("Mined", "%d t" % est["tonnes"], TEXT),
@@ -25573,8 +26054,12 @@ def current_session(app, rows=(), now=None):
          GREEN if worth else DIM),
         ("Merits earned", "{:,}".format(earned) if earned else "none yet",
          GREEN if earned else DIM),
+        ("Est. merits", "~{:,}".format(int(round(to_come))) if to_come else CARD_NONE,
+         TEXT if to_come else DIM),
         ("Merits/hr", "~{:,}".format(int(round(rate))) if rate else CARD_NONE,
          TEXT if rate else DIM),
+        ("Rhino full", fill.get("rhino") or CARD_NONE, TEXT if fill.get("rhino") else DIM),
+        ("Ship full", fill.get("ship") or CARD_NONE, TEXT if fill.get("ship") else DIM),
     ]
     if worth:
         note = "Est. value and Cr/hr: %s." % basis
@@ -25671,12 +26156,9 @@ def system_price_rows(rows, best_only=True):
             continue
         if sell <= 0:
             continue
-        demand = row.get("demand")
-        try:
-            if demand not in (None, "") and int(demand) <= 0:
-                continue
-        except (TypeError, ValueError):
-            pass
+        # 1.202: a station with Demand 0 still buys; a fleet carrier does not.
+        if not PRC.buys(dict(row, sell=sell)):
+            continue
         key = SV.fold(row.get("commodity"))
         if key not in groups:
             groups[key] = []
@@ -25690,6 +26172,37 @@ def system_price_rows(rows, best_only=True):
             row["markets"] = len(group)
         out.extend(group[:1] if best_only else group)
     return out
+
+
+def with_own_reads(answer, book):
+    """A system's price rows from the map, with the commander's own reads of
+    boards in that system added (1.202): his read of a price replaces the
+    map's when it is the newer, and a commodity only he has read is a row of
+    its own. System prices asked the map alone, and a board read - and sold
+    to - minutes before was not on it."""
+    answer = answer or {}
+    rows = [dict(row) for row in answer.get("rows") or [] if isinstance(row, dict)]
+    system = str(answer.get("system") or "")
+    if book is None or not system:
+        return rows
+    have = {(SV.fold(r.get("station")), SV.fold(r.get("commodity"))): i for i, r in enumerate(rows)}
+    try:
+        stations = list(book.stations.values())
+    except Exception:
+        return rows
+    for entry in stations:
+        if SV.fold(entry.get("system")) != SV.fold(system):
+            continue
+        for item in (entry.get("items") or {}).values():
+            for own in book.rows(item.get("commodity") or "", system=entry.get("system"),
+                                 station=entry.get("station")):
+                key = (SV.fold(own.get("station")), SV.fold(own.get("commodity")))
+                if key not in have:
+                    have[key] = len(rows)
+                    rows.append(own)
+                elif SV._epoch(own.get("seen")) > SV._epoch(rows[have[key]].get("seen")):
+                    rows[have[key]] = dict(rows[have[key]], **own)
+    return rows
 
 
 def system_price_status(answer, rows):
@@ -28586,7 +29099,8 @@ class PowerplayWindow(ToolWindow):
         if merits["missing"]:
             lines.append("no price known in %s for %s" % (
                 view["sell"] or "this system", ", ".join(merits["missing"])))
-        flagged = [s for s in book.sale_flags() if not s["counts"]][-3:]
+        # 1.202: only of what is aboard now.
+        flagged = PW.flagged_for(book, view["hold"])
         for sale in flagged:
             lines.append("last sale of %s on %s: %s" % (
                 sale["name"] or sale["commodity"], str(sale["when"])[:10],
@@ -28611,8 +29125,15 @@ class PowerplayWindow(ToolWindow):
         if self.only_counts.get():
             rows = [r for r in rows if r["goal"] in PW.COUNTS]
         cells = []
+        # 1.202: a state is what the journal last saw there. One seen before
+        # this week's cycle says when, and is counted under the table.
+        now = time.time()
         for r in rows:
             mine = book.power and r["power"].lower() == book.power.lower()
+            old = PW.seen_words(r.get("seen"), now)
+            if old:
+                r = dict(r, brief="%s - %s" % (r.get("brief") or r["why"], old),
+                         why="%s (State %s.)" % (r["why"], old))
             cells.append([
                 (r["system"], None, r["system"].lower()),
                 ("%.1f" % r["ly"] if r["ly"] is not None else "-", None,
@@ -28631,8 +29152,10 @@ class PowerplayWindow(ToolWindow):
             POWER_TABLE_WRAP, fresh=fresh,
             # A row is green where selling counts, amber where it is not known.
             tone_columns=(SYSTEM_HEADERS.index("Selling here"),))
-        self.say("%d of %d systems listed." % (len(cells), len(book.systems))
-                 if book.systems else "", DIM)
+        listed = "%d of %d systems listed." % (len(cells), len(book.systems)) \
+            if book.systems else ""
+        stale = PW.stale_line(PW.stale_count(rows, now), len(rows))
+        self.say((listed + "  " + stale).strip(), AMBER if stale else DIM)
 
     def paint_sell(self, fresh=True):
         app = self.app

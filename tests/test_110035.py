@@ -195,13 +195,15 @@ ANSWER = {"commodity": "Iridium", "market": [
      "seen": stamp(4 * 86400), "source": "Some-Provider-Index"},
     {"station": "Mid Station", "system": "Next Door", "sell": 320000, "demand": 300,
      "distance_ly": 40.0, "seen": stamp(5 * 86400), "source": "Some-Provider-Index"},
-    {"station": "Dead Dock", "system": "Close By", "sell": 900000, "demand": 0,
+    {"station": "Dead Dock", "system": "Close By", "sell": 900000, "demand": 999999,
      "distance_ly": 30.0, "seen": stamp(3600), "source": "Some-Provider-Index"}],
     "community": []}
 app.take_quote(True, json.dumps(ANSWER))
 judged = app.price_rows_for("Iridium")
 pick = A.pick_prices(judged, MINE)
-check("Demand 0 is not a market, however fresh and however high",
+# 1.202: Demand 0 at a station is a price (test_1202_prices.py); the row that
+# buys none carries a Community Goal's placeholder demand.
+check("a placeholder demand is not a market, however fresh and however high",
       all(r["sell"] != 900000 for r in judged), [r["sell"] for r in judged])
 check("in this system, his own fresh read - not the four-day-old upstream figure",
       pick["here"] and pick["here"]["sell"] == 194540
@@ -571,7 +573,7 @@ ROWS = [
     {"commodity": "Alexandrite", "station": "A Port", "sell": 90000, "demand": 50,
      "seen": stamp(3600), "source": "Some-Provider-Index"},
     {"commodity": "Bromellite", "station": "B Port", "sell": 0, "demand": 50},
-    {"commodity": "Grandidierite", "station": "G Port", "sell": 400000, "demand": 0,
+    {"commodity": "Grandidierite", "station": "G Port", "sell": 400000, "demand": 999999,
      "seen": stamp(3600), "source": "Some-Provider-Index"},
     {"commodity": "Musgravite", "station": "M Port", "sell": 600000, "demand": 12,
      "seen": stamp(600), "source": "community"},
@@ -581,7 +583,7 @@ ROWS = [
 best = A.system_price_rows(ROWS, best_only=True)
 check("the most expensive first, not alphabetical",
       [r["commodity"] for r in best] == ["Musgravite", "Monazite", "Alexandrite"], best)
-check("Demand 0 is a dead row, not shown", all(r["commodity"] != "Grandidierite" for r in best))
+check("a placeholder demand is a dead row, not shown", all(r["commodity"] != "Grandidierite" for r in best))
 pw = A.EarningsWindow.__new__(A.EarningsWindow)
 src_col = A.PRICE_HEADERS.index("Source")
 seen_col = A.PRICE_HEADERS.index("Last known")

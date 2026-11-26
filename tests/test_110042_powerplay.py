@@ -487,8 +487,9 @@ def _counts_page():
     check("on page 1 Previous has nowhere to go and Next has",
           str(grid.previous_button.cget("state")) == "disabled"
           and str(grid.next_button.cget("state")) == "normal")
+    # 1.202: the line goes on to count the states seen before this week's cycle.
     check("the status line counts the systems listed", win.status.cget("text")
-          == "132 of 132 systems listed.", win.status.cget("text"))
+          .startswith("132 of 132 systems listed."), win.status.cget("text"))
     ordered = [cells[0][0] for cells in grid.ordered()]
     first = [cells[0][0] for cells in grid.shown()]
     check("page 1 is the first twenty, in the order they came", first == ordered[:20], first[:3])
@@ -599,7 +600,7 @@ def _counts_search():
           again is False and len(reader.calls) == reads + 1, (again, len(reader.calls) - reads))
     reader.let_go()
     check("the answer arrives later and is drawn", settle_until(lambda: not win.searching())
-          and win.status.cget("text") == "133 of 133 systems listed.", win.status.cget("text"))
+          and win.status.cget("text").startswith("133 of 133 systems listed."), win.status.cget("text"))
     check("with one read for all of it", len(reader.calls) == reads + 1)
 
     # A newer search while an older one is still out.
@@ -646,7 +647,7 @@ def _counts_search():
     check("nothing was raised into the window", not trouble, trouble)
     check("and Refresh works again afterwards", win.refresh() is True
           and settle_until(lambda: not win.searching())
-          and win.status.cget("text") == "133 of 133 systems listed.", win.status.cget("text"))
+          and win.status.cget("text").startswith("133 of 133 systems listed."), win.status.cget("text"))
 
 
 @on_screen("Powerplay, Where to sell: the same table, a page at a time")

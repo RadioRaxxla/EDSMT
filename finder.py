@@ -18,6 +18,7 @@ import re
 import tempfile
 import time
 
+import pricerules as PRC
 import survey as SV
 
 SEARCHES_FILE = "searches.json"
@@ -218,8 +219,12 @@ def why_hidden(row, spec, kind="", now=None, power_of=None, mine=""):
         return ""
     prices = kind in ("sell", "market")
     if prices:
+        # 1.202: Demand 0 at a station still buys; at a fleet carrier it does
+        # not (pricerules.py).
+        if _number(row.get("sell")) not in (None, 0) and not PRC.buys(row):
+            return "no_demand"
         demand = _number(row.get("demand"))
-        if demand is not None and (demand <= 0 or demand == 999999):
+        if demand == 999999:
             return "no_demand"
     far = row_distance(row)
     low = spec.get("from_ly")

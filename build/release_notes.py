@@ -8,7 +8,9 @@ The release page says what the version is in a few lines and links to the
 full patch notes: anything that reposts a release reposts all of it, and a
 whole CHANGELOG entry is no card (1.10041). The short notes are the entry's
 own opening lines when it has some, its headings when it has not - so the
-release, the changelog and the website still come from the same entry. A
+release, the changelog and the website still come from the same entry.
+Under the opening lines go New, Changed and Fixed, each bullet as the words
+it opens with in bold: a card of one paragraph says too little (1.201). A
 tag with no entry for its version fails here, on purpose: a release nobody
 wrote patch notes for is a release nobody can tell apart from the last one.
 """
@@ -37,6 +39,8 @@ REPO_NAME = "RadioRaxxla/EDSMT"
 NOTES_URL = "https://github.com/" + REPO_NAME + "/blob/v%s/CHANGELOG.md"
 BRIEF_MOST = 8          # headings listed before "and N more"
 BRIEF_CHARS = 1500      # the whole of the short notes, at most
+SECTION_MOST = 6        # lines under New, Changed or Fixed before "and N more"
+SECTION_ORDER = ("new", "changed", "fixed")     # then any other, as the entry has them
 
 SHORT_FOOTER = """**EDSMT-Setup.exe** is the installer, **EDSMT.exe** the portable \
 program, **EDSMT-linux-x86_64.tar.gz** the Linux build.
@@ -68,10 +72,57 @@ def _unwrap(text):
                        for para in paragraphs if para.strip())
 
 
+def _sections(body):
+    """What `body` (a CHANGELOG entry) lists under its headings, as
+    [(name, [words, ...]), ...] with New, Changed and Fixed first. A heading
+    is filed under what it says before a dash ("New - a welcome window" is
+    New, and every New is one list); a bullet is the words it opens with in
+    bold, on one line. A bullet that opens with none is detail, and stays in
+    the patch notes."""
+    found, names, name, bullet = {}, {}, None, None
+
+    def close():
+        opened = re.match(r"\*\*(.+?)\*\*", " ".join(bullet)) if bullet else None
+        words = opened.group(1).strip().rstrip(".:,;").strip() if opened else ""
+        if words and name:
+            found.setdefault(name, []).append(words)
+
+    for line in (body or "").splitlines() + [""]:
+        if line.startswith("### "):
+            close()
+            said = re.split(r"\s+[—–-]\s+|:\s", line[4:].strip(), maxsplit=1)[0].strip()
+            name, bullet = said.lower(), None
+            names.setdefault(name, said)
+        elif line.startswith("- "):
+            close()
+            bullet = [line[2:].strip()]
+        elif bullet is not None and line[:1] in (" ", "\t") and line.strip():
+            bullet.append(line.strip())
+        else:
+            close()
+            bullet = None
+    order = sorted(found, key=lambda n: (SECTION_ORDER.index(n) if n in SECTION_ORDER
+                                         else len(SECTION_ORDER), list(found).index(n)))
+    return [(names[n], found[n]) for n in order]
+
+
+def _lists(sections, most):
+    """`sections` as the card shows them: each name in bold on a line of its
+    own, at most `most` lines under it, and the rest counted."""
+    out = []
+    for name, points in sections:
+        lines = ["**%s**" % name] + ["- " + point for point in points[:most]]
+        if len(points) > most:
+            lines.append("- and %d more" % (len(points) - most))
+        out.append("\n".join(lines))
+    return "\n\n".join(out)
+
+
 def brief(body, version):
     """The short notes for a release: what `body` (a CHANGELOG entry) says
-    before its first heading, or its headings when it says nothing there,
-    then where the full patch notes are and which download is which."""
+    before its first heading and, where there is room, what it lists as New,
+    Changed and Fixed; or its headings when it says nothing there; then where
+    the full patch notes are and which download is which."""
     lead, headings = [], []
     for line in (body or "").splitlines():
         if line.startswith("### "):
@@ -83,6 +134,12 @@ def brief(body, version):
     said = "\n".join(lead).strip()
     if said and not said.lstrip().startswith(("- ", "* ")):
         top = _cut(_unwrap(said), room)
+        sections = _sections(body)
+        for most in range(SECTION_MOST, 0, -1) if sections else ():
+            both = top + "\n\n" + _lists(sections, most)
+            if len(both) <= room:
+                top = both
+                break
     elif headings:
         shown = headings[:BRIEF_MOST]
         top = "\n".join("- " + h for h in shown)

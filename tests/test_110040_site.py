@@ -75,7 +75,7 @@ check("read from the site's own copy, so the site's content policy allows it",
       "fetch('weekly.json'" in page or 'fetch("weekly.json"' in page)
 check("with the whole page one click away", "https://edsmt.radioraxxla.com/weekly" in weekly)
 check("and the Discord channels the map posts to", "#edsmt-finds" in weekly and "#edsmt-weekly" in weekly
-      and "discord.gg/DjH9uZabet" in weekly)
+      and "discord.gg/vPrqkHY2HX" in weekly)
 check("it says something sensible before the numbers arrive", "data-weekly" in weekly
       and "Loading" not in weekly)
 

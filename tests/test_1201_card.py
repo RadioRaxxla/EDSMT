@@ -40,6 +40,7 @@ Thanks to the testers, whose reports are behind many of these.
 print("== a wrapped paragraph becomes one line ==")
 short = RN.brief(WRAPPED, "9.99999")
 lead = short.split("\n\n[Full patch notes]")[0] if "[Full patch notes]" in short else short
+lead = lead.split("\n\n**")[0]      # 1.202: the lists of what changed come under the opening lines
 check("no line break inside a sentence", "map and\nthe scope" not in short
       and "the map and the scope explain themselves" in short, short[:200])
 check("the two paragraphs stay two", lead.count("\n\n") == 1 and "\n\nThanks to the testers" in lead, lead)
@@ -64,7 +65,10 @@ check("the 1.2 entry was read", bool(body))
 check("it is not 1.10042's paragraph", "My sites becomes one data window" not in top, top[:120])
 for word in ("tonnes are left", "Still there?", "rig", "voices"):
     check("1.2's card names %r" % word, word in top, top)
-check("and reads as lines, not a column", not re.search(r"[^\n]\n[^\n]", top.strip()), top)
+said, _, lists = top.strip().partition("\n\n**")
+check("and reads as lines, not a column", not re.search(r"[^\n]\n[^\n]", said), said)
+check("with nothing under it but the lists of what changed (1.202)",
+      all(not line or line.startswith(("- ", "**")) for line in ("**" + lists).splitlines()), lists)
 
 print("== the line every copy shows when a version is out ==")
 # "EDSMT 1.201 is out - Fixed." is what the first build of 1.201 would have

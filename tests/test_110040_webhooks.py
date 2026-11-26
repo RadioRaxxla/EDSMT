@@ -438,7 +438,7 @@ def _settings():
                 join[0].invoke()
         finally:
             webbrowser.open = real_open
-        check("that opens the invite", opened == ["https://discord.gg/DjH9uZabet"], opened)
+        check("that opens the invite", opened == ["https://discord.gg/vPrqkHY2HX"], opened)
         import re
         held = [name for name in os.listdir(REPO) if name.endswith(".py")
                 and re.search(r"discord(?:app)?\.com/api/webhooks/\d",

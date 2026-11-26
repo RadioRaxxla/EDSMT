@@ -18,6 +18,25 @@ import math
 
 # The community's working minimum between two rigs, centre to centre.
 RIG_SPACING_M = 78.0
+# The game gives a position with no height, so a distance between two
+# positions is along the ground as if it were level. On a slope the game's
+# own range to a rig is longer. Below this share of the spacing no slope a
+# Rhino holds makes up the difference; above it, it may (1.202).
+SLOPE_ALLOWANCE = 0.8
+
+
+def spacing_cue(metres, spacing):
+    """What the level distance to the nearest rig says about the spacing:
+    "too_close" under SLOPE_ALLOWANCE of it, "close" from there up to it -
+    where the game's own range, which counts the slope, may be enough - and
+    None at the spacing or beyond, or with nothing to measure."""
+    try:
+        metres, spacing = float(metres), float(spacing)
+    except (TypeError, ValueError):
+        return None
+    if spacing <= 0 or metres < 0 or metres >= spacing:
+        return None
+    return "too_close" if metres < SLOPE_ALLOWANCE * spacing else "close"
 MAX_PINS = 6
 
 # A trace is a loop driven round the deposit's edge. It closes itself when

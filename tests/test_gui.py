@@ -1277,10 +1277,10 @@ _ANSWER = {"system": "Wyrd", "upstream": "index", "upstream_status": "live",
      "station_type": "Orbis", "pad": 3, "sell": 120500, "demand": 40,
      "seen": SV.utc_now(), "source": "community"},
     {"commodity": "Magnesite", "station": "Bokeili Station", "station_type": "Orbis",
-     "pad": 3, "sell": 41239, "demand": 0, "seen": "2026-10-06T22:59:24.000Z",
+     "pad": 3, "sell": 41239, "demand": 999999, "seen": "2026-10-06T22:59:24.000Z",
      "source": "index"},
     {"commodity": "Magnesite", "station": "Black Hide", "station_type": "CraterOutpost",
-     "pad": 2, "sell": 22911, "demand": 0, "seen": "2026-08-01T00:41:01.000Z",
+     "pad": 2, "sell": 22911, "demand": 999999, "seen": "2026-08-01T00:41:01.000Z",
      "source": "index"}]}
 app.worker.results.put((A.SYSTEM_PRICE_TAG, True, json.dumps(_ANSWER)))
 app.collect_results(); settle(6)
@@ -1304,7 +1304,9 @@ check("the status line says what came back",
       ledger.status.cget("text"))
 ledger.system_best.set(False); ledger._paint(); settle(6)
 _cells = texts_in(ledger.table)
-check("unticked, every market that buys it is listed - Demand 0 is not one (1.10035)",
+# 1.202: Demand 0 at a station is a price (test_1202_prices.py); the rows that
+# stand for "buys none" carry a Community Goal's placeholder demand.
+check("unticked, every market that buys it is listed - a placeholder demand is not one (1.10035)",
       "120,500" in _cells and "41,239" not in _cells and "22,911" not in _cells,
       _cells)
 _sell_head = next(c for c in ledger.scroller.tree["columns"]

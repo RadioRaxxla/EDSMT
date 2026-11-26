@@ -7,6 +7,7 @@ can say what selling here comes to: the credits, the crew's cut (learnt
 from this commander's own past sales, never assumed), and the merits when
 selling here counts for the pledged Power. Pure logic: no Tk, no files.
 """
+import pricerules as PRC
 import survey as SV
 
 # Too few sales with a wage in them and the share is not a figure yet.
@@ -84,8 +85,10 @@ def quote(hold, market, merit_rate=None, wages=None, show_merits=False):
         if item is None:
             unsold.append(SV.canonical(name) or name)
             continue
-        demand = item.get("demand")
-        take = count if demand in (None, "") else min(count, max(0, _whole(demand)))
+        # 1.202: a station with Demand 0 buys the hold at the price it lists;
+        # a fleet carrier with Demand 0 buys none (pricerules.py).
+        take = PRC.takes(count, item.get("demand"),
+                         PRC.is_carrier(market.get("station_type"), market.get("station")))
         if take <= 0:
             unsold.append(SV.canonical(name) or name)
             continue
@@ -104,6 +107,33 @@ def quote(hold, market, merit_rate=None, wages=None, show_merits=False):
             "credits": credits, "parts": sorted(parts, key=lambda p: -p["value"]),
             "unsold": unsold, "wages": cut,
             "net": credits - cut if cut is not None else None, "merits": merits}
+
+
+def one_first(commodity):
+    """The hint on docking with a commodity no sale of your own has priced in
+    merits yet (1.202)."""
+    return ("Sell 1 t of %s first: the game then says what a tonne is paid here, "
+            "in credits and in merits, and EDSMT works out the rest of the hold."
+            % (commodity or "it"))
+
+
+def after_sale(commodity, count, price, merits, left):
+    """After a sale, with more of it still aboard: what a tonne was paid and
+    what the rest comes to (1.202). "" with nothing left to work out."""
+    count, price, left = _whole(count), _whole(price), _whole(left)
+    merits = _whole(merits)
+    if count <= 0 or price <= 0 or left <= 0:
+        return ""
+    each = merits / float(count)
+    if merits > 0:
+        return ("%d t of %s sold here: %s cr and %s merits a tonne. The %s t still "
+                "aboard: about %s cr and %s merits." % (
+                    count, commodity, "{:,}".format(price), "{:,}".format(int(round(each))),
+                    "{:,}".format(left), "{:,}".format(price * left),
+                    "{:,}".format(int(round(each * left)))))
+    return ("%d t of %s sold here: %s cr a tonne. The %s t still aboard: about %s cr."
+            % (count, commodity, "{:,}".format(price), "{:,}".format(left),
+               "{:,}".format(price * left)))
 
 
 def money(value):

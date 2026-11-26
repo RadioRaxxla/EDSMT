@@ -1,15 +1,15 @@
 {
-  "version": "1.20100",
+  "version": "1.20200",
   "url": "https://radioraxxla.com/EDSMT/",
-  "headline": "Fixes from testers' reports, clearer names for the two depleted buttons, and supporter voices",
+  "headline": "Faults found in play, fixed",
   "installer": {
-    "url": "https://radioraxxla.com/EDSMT/EDSMT-Setup.exe?v=1.20100",
-    "sha256": "1284487c195c917501914d7f2e052d073f8fdfdfeb2365a76ce4dd861892ab7d",
-    "bytes": 41008110
+    "url": "https://radioraxxla.com/EDSMT/EDSMT-Setup.exe?v=1.20200",
+    "sha256": "c0a56a4786bf5a66071442e2b4226b3c6a048cbaeea86574864f0ee1bf308acf",
+    "bytes": 41030317
   },
   "portable": {
-    "url": "https://radioraxxla.com/EDSMT/EDSMT.exe?v=1.20100",
-    "sha256": "962828f1a5764e6a103b645c2a862ca8dedef6c30384e1f3a023dd365101b006",
-    "bytes": 49337577
+    "url": "https://radioraxxla.com/EDSMT/EDSMT.exe?v=1.20200",
+    "sha256": "4d183b0044142f6bc0f690a3a3660e7912e4ca6ed2d7b7b66a2032c7bbe2b0a8",
+    "bytes": 49384811
   }
 }
