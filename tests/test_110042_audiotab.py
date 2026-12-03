@@ -184,8 +184,8 @@ print("== load and save keep them ==")
 win.toggles["sonar"].set(True)
 win.toggles["voice_comms"].set(False)
 win.save() if hasattr(win, "save") else None
-settle_until(lambda: json.load(open(A.SETTINGS_FILE)).get("sonar") is True)
-data = json.load(open(A.SETTINGS_FILE))
+settle_until(lambda: json.load(open(A.SETTINGS_FILE, encoding="utf-8")).get("sonar") is True)
+data = json.load(open(A.SETTINGS_FILE, encoding="utf-8"))
 check("sonar saved", data.get("sonar") is True, data)
 check("comm effects off saved", data.get("voice_comms") is False, data)
 

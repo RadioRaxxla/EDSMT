@@ -343,11 +343,24 @@ if HAVE_DISPLAY:
         app.event_generate("<F2>")
         pump(3)
         check("F2 brings the map back", app.active_tab == "map" and strip.lit == "map")
-        app.event_generate("<F6>")
-        pump(3)
+        # 1.202: and taken again for each key, more than once if it must be. A
+        # build failed here with the PC in use: F2 arrived and, a moment later,
+        # F6 went to whatever its owner had clicked on in between.
+        for _ in range(4):
+            app.focus_force()
+            pump(2)
+            app.event_generate("<F6>")
+            pump(3)
+            if app.active_tab == "earnings":
+                break
         check("F6 is Earnings", app.active_tab == "earnings", app.active_tab)
-        app.event_generate("<F2>")
-        pump(3)
+        for _ in range(4):
+            app.focus_force()
+            pump(2)
+            app.event_generate("<F2>")
+            pump(3)
+            if app.active_tab == "map":
+                break
         seam = strip.tabs[1].x0 + TS.POINT - TS.GAP / 2.0
         click(strip, seam, strip.winfo_height() / 2)
         check("a click in the seam between two tabs changes nothing", app.active_tab == "map",
@@ -461,11 +474,12 @@ if HAVE_DISPLAY:
         check("on for a new install: Comfortable, with a note on the switch",
               A.DEFAULT_SETTINGS["ui_spacing"] == "comfortable" and "spacing" in A.TIPS)
 
-    @section("stat cards over the map: session, Cr/hr, rigs down, coverage")
+    @section("stat cards over the map: every Earnings card, rigs down, coverage")
     def _cards():
         names = list(app.map_cards)
-        check("four cards, in that order", names == ["Session", "Cr/hr", "Rigs down", "Coverage"],
-              names)
+        # 1.202: the band carries every Earnings card (test_1202_mapband.py).
+        check("the Earnings cards in their order, then rigs down and coverage",
+              names == list(A.SESSION_CARDS) + ["Rigs down", "Coverage"], names)
         check("each made by stat_card - a box and its number",
               all(isinstance(box, A.ctk.CTkFrame) and isinstance(value, A.ctk.CTkLabel)
                   for box, value in app.map_cards.values()))
@@ -487,8 +501,8 @@ if HAVE_DISPLAY:
               app.map_cards["Coverage"][1].cget("text") == A.CARD_NONE,
               app.map_cards["Coverage"][1].cget("text"))
         check("no session yet: a dash for its tonnes",
-              app.map_cards["Session"][1].cget("text") == A.CARD_NONE,
-              app.map_cards["Session"][1].cget("text"))
+              app.map_cards["Mined"][1].cget("text") == A.CARD_NONE,
+              app.map_cards["Mined"][1].cget("text"))
 
     @section("the top bar keeps room for the readouts without the tab buttons")
     def _top():

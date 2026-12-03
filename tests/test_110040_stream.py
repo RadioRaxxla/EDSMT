@@ -128,10 +128,10 @@ def _state():
     check("no position on the body anywhere in it", not re.search(r'"(lat|lon|latitude|longitude)"', words)
           and not any(n in words for n in ("10.1", "20.3", "10.25", "3.33", "4.44", "1.11")), words)
     check("nothing about another commander", "CMDR Other" not in words)
-    check("and nothing about this one but the name", set(state) == {
+    check("and nothing about this one but the name (1.202 added the cards, which hold no name)", set(state) == {
         "app", "cmdr", "system", "body", "session", "tonnes", "tonnes_total", "mining", "doing", "cr_hr",
         "cr_hr_text", "merits", "merits_estimated", "rigs_down", "nearest", "last_find", "colours",
-        "updated", "schema", "version"}, sorted(state))
+        "updated", "schema", "version", "cards", "cards_label"}, sorted(state))
 
 
 @section("streamout: when there is less to show")
@@ -800,7 +800,7 @@ def _settings():
         check("the port, as saved", box is not None and box in inside and box.get() == "8765",
               box and box.get())
         buttons = getattr(win, "stream_copy", {})
-        check("and a Copy button for each address", sorted(buttons) == ["/overlay", "/viewer"]
+        check("and a Copy button for each address (1.202: the cards page is the third)", sorted(buttons) == ["/cards", "/overlay", "/viewer"]
               and all(b in inside for b in buttons.values()), sorted(buttons))
         check("every one of them has its note", all(getattr(w, "_edsmt_tip", "") for w in
                                                     list(buttons.values()) + [box]))

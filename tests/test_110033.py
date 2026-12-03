@@ -361,9 +361,9 @@ print("== #143: a backup before every update ==")
 BK = os.path.join(TMP, "Documents", "EDSMT backups")
 os.makedirs(os.path.join(TMP, "bk-data"), exist_ok=True)
 store = SV.Survey(os.path.join(TMP, "bk-data"))
-with open(os.path.join(store.folder, "deposits.csv"), "w") as fh:
+with open(os.path.join(store.folder, "deposits.csv"), "w", encoding="utf-8") as fh:
     fh.write("id,commodity\n1,Gold\n")
-with open(os.path.join(store.folder, "settings.json"), "w") as fh:
+with open(os.path.join(store.folder, "settings.json"), "w", encoding="utf-8") as fh:
     fh.write("{}")
 bk = A.EDSMT.__new__(A.EDSMT)
 bk.store = store
@@ -383,10 +383,10 @@ check("into Documents > EDSMT backups by default",
       A.backups_dir().endswith(os.path.join("Documents", "EDSMT backups")), A.backups_dir())
 for _i in range(14):
     _n = os.path.join(BK, "%s1.1000%d-x.zip" % (A.AUTO_BACKUP_PREFIX, _i))
-    open(_n, "w").close()
+    open(_n, "w", encoding="utf-8").close()
     os.utime(_n, (2000 + _i, 2000 + _i))
 _mine = os.path.join(BK, "EDSMT-backup-by-hand.zip")
-open(_mine, "w").close()
+open(_mine, "w", encoding="utf-8").close()
 os.utime(_mine, (1, 1))
 A.tidy_auto_backups(BK)
 _left = os.listdir(BK)

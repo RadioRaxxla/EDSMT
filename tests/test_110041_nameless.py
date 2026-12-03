@@ -202,6 +202,7 @@ class Stand:
     hold_finds = APP.EDSMT.hold_finds
     send_held_finds = APP.EDSMT.send_held_finds
     share_imported = APP.EDSMT.share_imported
+    keep_for_removal = APP.EDSMT.keep_for_removal   # 1.202: a kept removal for the same spot
 
     def __init__(self, folder):
         self.settings = {"community_auto_share": True}

@@ -300,3 +300,17 @@ def mark_words(mark):
     whole += "; %s Cr at your next read, %s (%+.0f%%)." % (
         _text(mark["after"]), str(mark.get("after_seen"))[:16].replace("T", " "), change)
     return "next read %+.0f%%" % change, whole
+
+
+# What the game's LoadGame calls the "ship" when you log in and are not
+# aboard one: the SRV you are in, by its symbol, or the suit you wear.
+# Seen in play (1.202): "MEV_Rhino", with the Rhino's own ID as ShipID.
+_NOT_SHIPS = ("mev_rhino", "testbuggy", "combat_multicrew_srv_01")
+
+
+def login_is_ship(event):
+    """False when a LoadGame names an SRV or a suit as the "ship": the
+    commander logged in aboard the Rhino or on foot, and the ship is still
+    the one it was. Matched on the game's symbol, never its words."""
+    name = str((event or {}).get("Ship") or "").strip().lower()
+    return not (name in _NOT_SHIPS or "suit" in name)

@@ -306,19 +306,19 @@ def east_of(lat, lon, metres):
     return lat, lon + _m.degrees(metres / (R * _m.cos(_m.radians(lat))))
 
 
-with open(os.path.join(GAME, "Status.json"), "w") as fh:
+with open(os.path.join(GAME, "Status.json"), "w", encoding="utf-8") as fh:
     json.dump({"timestamp": "2026-09-22T22:50:00Z", "event": "Status",
                "Flags": (1 << 21) | (1 << 26), "Latitude": HOME[0],
                "Longitude": HOME[1], "Heading": 90, "BodyName": BODY,
                "PlanetRadius": R}, fh)
 LOG = os.path.join(GAME, "Journal.2026-09-22T175815.01.log")
-with open(LOG, "w") as fh:
+with open(LOG, "w", encoding="utf-8") as fh:
     fh.write(json.dumps({"timestamp": "2026-09-22T22:43:42Z", "event": "LaunchSRV",
                          "SRVType": "mev_rhino", "PlayerControlled": True}) + "\n")
 reader = JN.JournalWatcher(GAME)
 reader.poll()
 reader.drain_runs()
-with open(LOG, "a") as fh:
+with open(LOG, "a", encoding="utf-8") as fh:
     for kind in ("rhodplumsite", "rhodplumsite", "rhodplumsite", "iridium"):
         fh.write(json.dumps({"timestamp": "2026-09-22T22:51:00Z",
                              "event": "MiningRefined", "Type": "$%s_name;" % kind,

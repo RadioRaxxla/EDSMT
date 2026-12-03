@@ -7,9 +7,10 @@ deposits, out to the rigs and back to the ship, for hours. Each time away was
 also a line saying the deposit had been left without an answer.
 
 Now a deposit asked about, marked, updated or answered on this visit is not
-asked about again until you have left the site: farther than 2 km from it,
-on another body, or in another system. Docking the Rhino is not leaving, nor
-is logging out and back in where you stand.
+asked about again until you have left the site: on another body, in another
+system, or the game says you have left the planet. Never by distance -
+the ship may be parked 3 km from the rigs. Docking the Rhino is not leaving,
+nor is logging out and back in where you stand.
 
     xvfb-run -a -s "-screen 0 1920x1200x24" python3.12 tests/test_1202_stay.py
 """
@@ -49,27 +50,30 @@ stay = RC.Stay()
 check("nothing dealt with at first", not stay.has("a"))
 stay.note(A_ROW)
 check("a deposit dealt with is remembered", stay.has("a"))
-check("standing on it: still this visit", stay.moved("Ega", "Ega 1", 10.0, 20.0, R) == 0 and stay.has("a"))
+check("standing on it: still this visit", stay.moved("Ega", "Ega 1") == 0 and stay.has("a"))
 check("150 m off, at the next deposit: still this visit",
-      stay.moved("Ega", "Ega 1", 10.0 + 150 * M, 20.0, R) == 0 and stay.has("a"))
+      stay.moved("Ega", "Ega 1") == 0 and stay.has("a"))
 check("1.5 km off, at the ship: still this visit",
-      stay.moved("Ega", "Ega 1", 10.0 + 1500 * M, 20.0, R) == 0 and stay.has("a"))
+      stay.moved("Ega", "Ega 1") == 0 and stay.has("a"))
 check("no position (logged out, or the game has not said): still this visit",
       stay.moved("Ega", "Ega 1") == 0 and stay.moved("", "") == 0 and stay.has("a"))
-check("farther than %d m: you have left" % RC.AWAY_M,
-      stay.moved("Ega", "Ega 1", 10.0 + (RC.AWAY_M + 50) * M, 20.0, R) == 1 and not stay.has("a"))
+check("3 km off, at a ship parked there: still this visit (not by distance)",
+      stay.moved("Ega", "Ega 1") == 0 and stay.has("a"))
+check("the game says you left a body (the count goes up): left",
+      stay.moved("Ega", "Ega 1", exits=4) == 0 and stay.moved("Ega", "Ega 1", exits=5) == 1 and not stay.has("a"))
 stay.note(A_ROW)
-check("another body in the system: left", stay.moved("Ega", "Ega 2", 10.0, 20.0, R) == 1 and not stay.has("a"))
+check("another body in the system: left", stay.moved("Ega", "Ega 2") == 1 and not stay.has("a"))
 stay.note(A_ROW)
 check("another system, with or without a position: left", stay.moved("Sol", "") == 1 and not stay.has("a"))
 stay.note(A_ROW)
-check("the same names in another case are the same place", stay.moved("EGA", "ega 1", 10.0, 20.0, R) == 0)
+check("the same names in another case are the same place", stay.moved("EGA", "ega 1") == 0)
 stay.note({"id": "", "system": "Ega", "body": "Ega 1"})
 stay.note(None)
 check("a row with no id is not kept", sorted(stay.ids()) == ["a"], stay.ids())
 check("a row with no position leaves only by body or system",
       (stay.note({"id": "b", "system": "Ega", "body": "Ega 1"}) or True)
-      and stay.moved("Ega", "Ega 1", 50.0, 20.0, R) == 1 and stay.has("b") and not stay.has("a"))
+      and stay.moved("Ega", "Ega 1") == 0 and stay.has("b") and stay.has("a")
+      and stay.moved("Ega", "Ega 2") == 2 and not stay.has("b") and not stay.has("a"))
 
 print("== in the app ==")
 try:
@@ -147,6 +151,7 @@ def new_app():
 def at(app, lat, lon=20.0, in_srv=True, has_position=True):
     app.game = Thing(has_position=has_position, in_srv=in_srv, lat=lat, lon=lon, radius_m=R,
                      detected_type="", detected_density="", cmdr="Tester", system="Ega", body="Ega 1",
+                     body_leaves=app.__dict__.get("_leaves", 0),
                      body_temperature=lambda: None,
                      body_profile=lambda: {"planet_class": "", "gravity": "", "atmosphere": "", "volcanism": ""})
     app.follow_deposit(app.game)
@@ -162,13 +167,14 @@ old = app.store.add_deposit(system="Ega", body="Ega 1", location="1", commodity=
                             recorded="2026-10-03T10:00:00Z")
 at(app, 10.0)
 check("coming to a deposit you marked weeks ago: asked", asked(app) == 1, app.heard)
-check("and the arrival is said", app.heard.count("arrived") == 1, app.heard)
+# 1.202: arriving says one line at most; the question is the only one.
+check("and the arrival is not said beside the question", app.heard.count("arrived") == 0, app.heard)
 at(app, 10.0 + 150 * M)
 left = sum(1 for line in app.lines if "without UPDATE" in line)
 check("driving 150 m off without answering is one line", left == 1, app.lines)
 at(app, 10.0)
 check("back on it, the same visit: not asked again", asked(app) == 1, app.heard)
-check("nor is the arrival said again", app.heard.count("arrived") == 1, app.heard)
+check("nor is the arrival said later", app.heard.count("arrived") == 0, app.heard)
 check("it is still picked, so UPDATE and DEPOSIT DEPLETED act on it", app.selected and app.selected["id"] == old["id"])
 at(app, 10.0 + 150 * M)
 at(app, 10.0)
@@ -184,7 +190,11 @@ at(app, 10.0)
 check("logged out and back in where you stand: not asked", asked(app) == 1, app.heard)
 at(app, 10.0 + 3000 * M)
 at(app, 10.0)
-check("3 km away and back: that is coming back, and it is asked", asked(app) == 2, app.heard)
+check("3 km away and back (the ship is parked there): the same visit, not asked", asked(app) == 1, app.heard)
+app._leaves = 1
+at(app, 10.0 + 3000 * M)
+at(app, 10.0)
+check("the game says you left the planet, and you come back: asked again", asked(app) == 2, app.heard)
 
 print("-- a deposit marked on this visit --")
 app = new_app()
@@ -215,7 +225,7 @@ at(app, 10.0)
 check("and not again on this visit", asked(app) == 1, app.heard)
 at(app, 10.0 + 3000 * M)
 at(app, 10.0)
-check("until you have left and come back", asked(app) == 2, app.heard)
+check("3 km away and back is not leaving", asked(app) == 1, app.heard)
 
 print("FAILURES: %d" % len(fails))
 sys.exit(1 if fails else 0)

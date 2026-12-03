@@ -39,6 +39,7 @@ import warp as WP
 import gametheme as GT
 import streamer as ST
 import statuslines as SL
+import tickcache as TC
 
 # The window is filled with this colour and Windows is told to treat it as
 # transparent, which is how a rectangular window becomes a floating HUD.
@@ -566,6 +567,12 @@ WORK_KEYS.update({"hotkey_rig%d" % n: "ALT+%d" % (n + 3)
                   for n in range(1, RIG_SLOTS + 1)})
 WORK_KEYS.update({"hotkey_rig%dup" % n: "CTRL+ALT+%d" % (n + 3)
                   for n in range(1, RIG_SLOTS + 1)})
+# The second Rhino's rigs (1.202): the same keys with Shift added. Down is
+# Shift+Alt+4 to Shift+Alt+9, up Shift+AltGr+4 to Shift+AltGr+9.
+WORK_KEYS.update({"hotkey_rigB%d" % n: "SHIFT+ALT+%d" % (n + 3)
+                  for n in range(1, RIG_SLOTS + 1)})
+WORK_KEYS.update({"hotkey_rigB%dup" % n: "SHIFT+CTRL+ALT+%d" % (n + 3)
+                  for n in range(1, RIG_SLOTS + 1)})
 
 _ALTGR = {}
 
@@ -615,20 +622,22 @@ def key_words(binding):
     mods = [part.upper() for part in parts[:-1]]
     if sorted(mods) == ["ALT", "CTRL"] and altgr_layout():
         return "AltGr+" + parts[-1]
+    if sorted(mods) == ["ALT", "CTRL", "SHIFT"] and altgr_layout():
+        return "Shift+AltGr+" + parts[-1]
     names = {"ALT": "Alt", "CTRL": "Ctrl", "SHIFT": "Shift", "WIN": "Win"}
     return "+".join(names.get(part.upper(), part) for part in parts[:-1]) + \
         ("+" if len(parts) > 1 else "") + parts[-1]
 
 
-def rig_keys_words(settings, up=False):
+def rig_keys_words(settings, up=False, second=False):
     """The six rig keys in one short phrase: "Alt+4-9" when they run on in
     a row with one modifier, as they ship; otherwise the ones that are
-    bound, listed. "" when none of them is."""
+    bound, listed. "" when none of them is. `second` is the second Rhino's."""
     settings = settings or {}
     suffix = "up" if up else ""
     bound = []
     for n in range(1, RIG_SLOTS + 1):
-        name = "hotkey_rig%d%s" % (n, suffix)
+        name = "hotkey_rig%s%d%s" % ("B" if second else "", n, suffix)
         bound.append(str(settings.get(name, WORK_KEYS[name]) or "").strip().upper())
     if not any(bound):
         return ""
@@ -938,6 +947,26 @@ def set_text_scale(factor):
 # by the table still ran under the count beside it at 200%. Set for each box
 # as it is drawn, None otherwise; it answers (width, height) or None.
 _MEASURE = None
+
+
+# Words kept measured, at most; the table starts again past this.
+FONT_MEMO_MAX = 6000
+
+# What each box is drawn from, of the things draw() is handed (1.202): a box
+# is drawn again only when one of these has changed since it was drawn. Worked
+# out from the code - what each draw function, and every method it calls,
+# reads - and checked against it by tests/test_1202_ticktime.py, so a box that
+# one day reads something more fails there and not on the screen.
+_ROWS = ("rows", "heading", "note", "body", "location", "site")
+PANEL_USES = {
+    "radar": _ROWS + ("rigplan", "rigs", "survey", "target", "wing"),
+    "strip": ("rows", "heading", "note", "rigplan", "rigs"),
+    "targets": ("rows", "heading", "body", "target", "rigs"),
+    "status": _ROWS + ("cargo", "hazard", "lines", "rigplan", "rigs", "survey",
+                       "target", "zone"),
+    "deposit": ("rows", "heading", "body", "location", "site", "target", "rigs"),
+    "guide": ("guide", "hazard", "rigs"),
+}
 
 
 def set_measure(fn):
@@ -1662,6 +1691,9 @@ class Overlay:
         # What draw() was last given, so one box can be drawn again at once
         # when something about the box itself changes - its shape.
         self._last_draw = None
+        # 1.202: what each box was last drawn from (tickcache.Unchanged), so
+        # a box whose picture has not changed is not drawn again.
+        self._drawn_with = {}
 
     # -- lifecycle -------------------------------------------------------
 
@@ -1802,7 +1834,55 @@ class Overlay:
         args, kw = self._last_draw
         kw = dict(kw)
         kw["only"] = (key,)
+        self.forget_drawn(key)
         self.draw(*args, **kw)
+
+    def forget_drawn(self, key=None):
+        """The next draw puts this box up again (every box with no `key`),
+        whatever it was last drawn from."""
+        for name, mark in list((getattr(self, "_drawn_with", None) or {}).items()):
+            if key is None or name == key:
+                mark.forget()
+
+    def drawn_with(self, key, given, context):
+        """The mark for one box, and the signature it would be drawn with
+        now: what it reads of the arguments of this draw (`given`, by name),
+        what else it is drawn from (`context`), its own size and text size."""
+        marks = getattr(self, "_drawn_with", None)
+        if not isinstance(marks, dict):
+            marks = self._drawn_with = {}
+        mark = marks.get(key)
+        if mark is None:
+            mark = marks[key] = TC.Unchanged()
+        panel = self.panels.get(key)
+        size = panel.size() if panel is not None else None
+        uses = PANEL_USES.get(key) or given.names()
+        return mark, TC.signature(tuple(given.get(name) for name in uses), context,
+                                  key, size, self.text_scale(key), self.locked)
+
+    def all_drawn(self, given, context, only=None):
+        """True when every box this draw is for is up, drawn from what it
+        would be drawn from now."""
+        for key, panel in self.panels.items():
+            if only is not None and key not in only:
+                continue
+            if not panel.alive():
+                return False
+            mark, sig = self.drawn_with(key, given, context)
+            if not mark.same(sig):
+                return False
+        return True
+
+    def draw_context(self):
+        """What a box is drawn from besides what it is handed: the app's
+        settings, what the game says about the ship and the ground, the
+        ground's class, and the prices asked for. As one number."""
+        state = getattr(self.app, "game", None)
+        return TC.signature(
+            self.settings, getattr(self, "map_prefs", None),
+            getattr(self, "guidance", None), getattr(self, "planning_ring", None),
+            getattr(state, "in_ship", None), getattr(state, "landed", None),
+            getattr(state, "altitude", None), self._ground(), self.prices())
 
     def active(self):
         """Which panels are switched on.
@@ -2434,6 +2514,16 @@ class Overlay:
             body=body, location=location, site=site, survey=survey, rigs=rigs,
             guide=guide, target=target, cargo=cargo, hazard=hazard,
             rigplan=rigplan, wing=wing, zone=zone, lines=lines))
+        # 1.202: boxes whose picture has not changed are left as they are.
+        given = TC.Texts(dict(rows=rows, heading=heading, note=note, body=body,
+                              location=location, site=site, survey=survey, rigs=rigs,
+                              guide=guide, target=target, cargo=cargo, hazard=hazard,
+                              rigplan=rigplan, wing=wing, zone=zone, lines=lines))
+        context = None
+        if self.panels:
+            context = self.draw_context()
+            if self.all_drawn(given, context, only) and self.follow_game():
+                return
         # The survey area, if one is set: drawn by the scope and summed up
         # by STATUS. Kept rather than threaded through every draw call.
         self._survey = survey if isinstance(survey, dict) else None
@@ -2520,6 +2610,7 @@ class Overlay:
                 # alternative is a HUD that silently loses a panel for the
                 # rest of the session.
                 panel.window = panel.canvas = None
+                self.forget_drawn(key)
                 try:
                     panel.open(self.tk, self.app)
                 except Exception:
@@ -2527,9 +2618,13 @@ class Overlay:
                 if not panel.alive():
                     continue
                 rebuilt = True
+            mark, sig = self.drawn_with(key, given, context)
+            if mark.same(sig):
+                continue
             self._drawing = panel
             set_text_scale(self.text_scale(key))
             set_dpi(tk_dpi(panel.canvas))
+            self.check_scaling(panel.canvas)
             width, height = panel.size()
             # A shaped box is drawn through its shape (1.10039); a flat one
             # is drawn on its own canvas, exactly as before - wrap() hands
@@ -2559,6 +2654,7 @@ class Overlay:
                 self._rig_banner(width, height)
                 if not self.locked:
                     panel.chrome(width, height)
+                mark.drawn(sig)
             except Exception as exc:
                 # Only a window dying mid-draw is forgiven here, and only
                 # for this box: it is dropped and rebuilt on the next tick.
@@ -2912,8 +3008,8 @@ class Overlay:
         """The ship's hold card, along the foot of the STATUS box while in
         the Rhino (1.10035, #240): what is in the ship against what it holds,
         a fill bar, HOLD FULL, the loads left - or, when this session has not
-        seen the ship's hold, how much the Rhino has unloaded and BOARD SHIP
-        FOR FULL HOLD, not a total that would be a guess. False when there
+        seen the ship's hold, how much the Rhino has unloaded and that the total is
+        counted from transfers, not a total that would be a guess. False when there
         is no card to draw."""
         card = (getattr(self, "_cargo", None) or {}).get("hold")
         if not isinstance(card, dict) or not card.get("title"):
@@ -4299,12 +4395,39 @@ class Overlay:
                 font = None
             fonts[key] = font
         if font is not None:
+            # What a word measures in a font does not change while the font
+            # and the screen's scaling stay as they are, and the same few
+            # hundred words are measured again on every redraw: 1.202 kept
+            # them, and costs a call to Tk each, which was most of a tick.
+            text = str(text)
+            memo = getattr(self, "_font_memo", None)
+            if not isinstance(memo, dict) or len(memo) > FONT_MEMO_MAX:
+                memo = self._font_memo = {}
+            kept = memo.get((key, text))
+            if kept is not None:
+                return kept
             try:
-                return float(font.measure(str(text))), \
-                    float(font.metrics("linespace"))
+                kept = (float(font.measure(text)), float(font.metrics("linespace")))
             except Exception:
-                pass
+                return None
+            memo[(key, text)] = kept
+            return kept
         return None
+
+    def check_scaling(self, widget):
+        """Forget the measured words if Tk's scaling has moved."""
+        try:
+            scaling = float(widget.tk.call("tk", "scaling"))
+        except Exception:
+            return
+        if scaling != getattr(self, "_fonts_scaling", None):
+            self.forget_fonts(scaling)
+
+    def forget_fonts(self, scaling=None):
+        """Measure afresh from now on: the screen's scaling changed. Called
+        by draw() when Tk's scaling is not what it was."""
+        self._font_memo = {}
+        self._fonts_scaling = scaling
 
     def _later(self, rank, x, y, text, colour, size, gap, bold, tags=(),
                points=None):

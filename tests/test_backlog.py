@@ -97,7 +97,7 @@ CHECKS = [
         and wired("sound_alarm") and "def _rig_banner" in OV and "TOO FAR FROM RIG" in OV and "def _rig_marks" in OV),
  # 1.10029
  (58, "keys Alt+1 onwards, one table",       lambda: '"hotkey_location": "ALT+1"' in OV and "WORK_KEYS" in APP
-        and "KEYS_LEVEL = 5" in APP and wired("upgrade_hotkeys")),
+        and "KEYS_LEVEL = 6" in APP and wired("upgrade_hotkeys")),
  (59, "GUIDE box, step by step",             lambda: wired("guide_card") and "def draw_guide" in OV),
  (60, "rig down shows what it mines",        lambda: wired("rig_commodity") and "rigtype" in OV),
  (61, "Basic settings first",                lambda: '"Basic settings"' in APP and wired("save_and_restart")),

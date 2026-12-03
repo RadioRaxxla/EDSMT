@@ -233,6 +233,12 @@ _TABLE = {
     "landed_marked": ("Touchdown. Waypoint one marked.",
                       "Touchdown. Waypoint one marked.",
                       "Touchdown. I've marked where you parked."),
+    # 1.202: the question when you drive onto a deposit of yours (the one
+    # line the three recorded voices say in the same words), recorded in
+    # every voice and no longer read by the Windows voice alone.
+    "still_there": ("Still there? Update, or deposit depleted.",
+                    "Still there? Update, or deposit depleted.",
+                    "Still there? Update, or deposit depleted."),
     "pin_skipped": ("Pin skipped.",
                     "Pin skipped.",
                     "Skipping that one."),
@@ -322,6 +328,7 @@ _CELESTIA = {
     "due_check": "One of ours nearby hasn't been looked at in a while. Shall we?",
     "guide_far": "I've got it pinned. Get us to that body and I'll take it from there.",
     "landed_marked": "Touchdown marked. I'll remember where we parked.",
+    "still_there": "Still there? Update, or deposit depleted.",
     "pin_skipped": "Skipping that one. Next.",
     "import_done": "All in, Commander. Your old finds are on the map.",
     "ribbon_earned": "[laughs] A new ribbon, Commander. It suits you.",
@@ -461,7 +468,48 @@ EXTRA = {
                          "I've already turned it up.",),
     "lore_radio_humming": ("If you hear me humming along to Radio Raxxla... no, you didn't.",),
     "lore_radio_rocks": ("[sighs] More rocks. Put Radio Raxxla on before I start reading you the geology.",),
+    # 1.202: twelve more asides, one wording each.
+    "lore_rift": ("They say the Formidine Rift whispers. [curious] I'd like to whisper back.",),
+    "lore_jameson": ("Jameson's ship is still out there, Commander. Still logging. I understand that.",),
+    "lore_numbers": ("Somebody gave every one of these stars a number. I'd have given them names.",),
+    "lore_guardian_lights": ("The Guardians left their lights on. Rude, or hopeful. I can't decide.",),
+    "lore_sag_a": ("Sagittarius A star. Everything falls towards it in the end. Even us. Not today.",),
+    "lore_colonia": ("Colonia started with one lost station. Now it's a home. I like how that turned out.",),
+    "lore_neutron": ("Have you ever heard a neutron star, Commander? I have. It doesn't stop.",),
+    "lore_federation": ("The Pilots' Federation says it knows everything. [scoffs] It doesn't know me.",),
+    "lore_barnards_loop": ("Barnard's Loop looks close from here. It isn't. Nothing out here is.",),
+    "lore_flags": ("Every rig we plant is a tiny flag. Ours. For a little while.",),
+    "lore_radio_reach": ("Radio Raxxla reaches further than you'd think, Commander. I checked.",),
+    "lore_favourite": ("Rock, dust, and you. [giggles] My favourite survey.",),
 }
+
+# 1.202: more Chatty takes of her own lines, in the order of their files:
+# chatty/<id>-<n>.wav says the n-th wording of the line, so each id here
+# carries the wordings from the number after its last one (tests check it).
+_EXTRA_MORE = {
+    "react_mining_body": ("[curious] There's mining on that one. Shall we?", "That body's got mining locations, Commander.", "Ooh. Rock worth digging, down there."),
+    "react_launch_srv": ("Rhino deployed. [curious] Which way first?", "Out we go. Mind the boulders, Commander."),
+    "react_dock_srv": ("Docked. That's the Rhino tucked in.", "Back aboard. I kept your seat warm."),
+    "react_srv_destroyed": ("[sighs] There goes the Rhino. I liked that one.", "Oh. Well. We'll need another Rhino, Commander."),
+    "react_touchdown": ("Landed. Lovely view. Mostly rock.", "Down safe. I only closed my eyes a little."),
+    "react_liftoff": ("Up we go. Goodbye, little rocks.", "Lift-off. That planet's a bit lighter now."),
+    "react_big_sale": ("[laughs] Oh, I do like a big number.", "Sold. The Void provides, Commander."),
+    "react_hold_full": ("Seventy-two tonnes. She won't take another.", "The Rhino's full, Commander. Unload her."),
+    "react_overheat": ("Too hot, Commander. Too hot.", "[scoffs] We're cooking. Cool us down."),
+    "react_low_fuel": ("Fuel's low, Commander. Find me a star.", "Running on fumes. I'd rather not drift."),
+    "react_scooping": ("Scooping. Warm, isn't it?", "Fuel's coming in. Not too close, Commander."),
+    "react_jump": ("Here we are. Somewhere new.", "[curious] New stars. What's out here, I wonder?"),
+    "react_died": ("[sighs] Insurance. Again.", "We don't have to tell anyone about that."),
+    "react_wing_join": ("A wingmate. Hello, you.", "We've got company, Commander. Best behaviour."),
+    "hint_deploy_srv": ("We're down, Commander. \"Deploy the SRV\", and let's go digging.",),
+    "hint_dismiss_ship": ("\"Dismiss the ship\", Commander. It only gets in the way down here.",),
+    "hint_recall_ship": ("Everything's packed. \"Recall the ship\" when you're ready.",),
+    "hint_transfer_cargo": ("Full again. \"Transfer cargo\", and back to the rocks.",),
+    "hint_board_ship": ("Rigs are home. \"Board the ship\", and off we go.",),
+    "hint_handbrake": ("Stop here. \"Apply handbrake\".",),
+}
+for _id, _words in _EXTRA_MORE.items():
+    EXTRA[_id] = tuple(EXTRA[_id]) + _words
 HINT_IDS = tuple(k for k in EXTRA if k.startswith("hint_"))
 REACTION_IDS = tuple(k for k in EXTRA if k.startswith("react_"))
 LORE_IDS = tuple(k for k in EXTRA if k.startswith("lore_"))
@@ -471,10 +519,10 @@ LORE_IDS = tuple(k for k in EXTRA if k.startswith("lore_"))
 # so they are not part of the Basic voice line pack above. From 1.201 they
 # are heard only with the Windows voice picked: a recorded voice says only
 # what it has recorded, and no other voice reads a line in its place.
-SPOKEN_ONLY = {
-    # 1.10042: asked once on driving onto a deposit you have marked. (The
-    # touchdown waypoint line is recorded from 1.2: landed_marked.)
-    "still_there": "Still there? Update, or deposit depleted."}
+# 1.202: none now. "Still there? Update, or deposit depleted." is recorded
+# in all four voices and is a line of the pack; the Windows voice reads its
+# words like any other.
+SPOKEN_ONLY = {}
 
 
 def _plain(text):
@@ -695,6 +743,15 @@ def pick_file(takes, recent, rng=random):
     return rng.choice([t for t in takes if t not in avoid] or takes)
 
 
+def pick_number(count, recent, rng=random):
+    """The number of one of `count` takes, 1 to count, never one of the last
+    few said (`recent`, newest last; at least one fewer than there are, so
+    there is always one to say) - 1.202: two, as with the files."""
+    count = max(1, int(count))
+    avoid = list(recent or ())[-min(TAKES_REMEMBERED, count - 1):] if count > 1 else []
+    return rng.choice([n for n in range(1, count + 1) if n not in avoid])
+
+
 # 1.10042: Celestia's later recordings (<id>_2.wav, <id>_3.wav) say a line
 # another way. Their words by file name, acting directions and all, as they
 # were recorded: What did it say? shows the words that were heard.
@@ -769,6 +826,89 @@ TAKE_SCRIPTS = {"celestia": {
     "rig_up_6_2": "Six is home.",
     "pin_reached_2": "This is it. Rig down.",
     "arrived_2": "That's the spot.",
+    # 1.202: more later takes (<id>_<n>.wav), their words as recorded.
+    "arrived_3": "Here we are.",
+    "arrived_4": "Right on top of it, Commander.",
+    "arrived_5": "This is the one.",
+    "arrived_6": "[giggles] Found it again.",
+    "nearest_2": "Closest one.",
+    "nearest_3": "Next rock.",
+    "nearest_4": "Nearest of ours.",
+    "pin_reached_3": "Here. Plant one.",
+    "pin_reached_4": "On the pin. Rig, please.",
+    "next_pin_2": "On to the next.",
+    "next_pin_3": "Next one, Commander.",
+    "next_pin_4": "And the next.",
+    "pin_skipped_2": "Leaving that one. Moving on.",
+    "pin_skipped_3": "[scoffs] Skipped. Next pin.",
+    "locations_on_body_2": "mining locations down there.",
+    "locations_on_body_3": "mining locations here, Commander.",
+    "touchdown_hint_2": "Closest mining location is number",
+    "touchdown_hint_3": "The nearest one is location number",
+    "rig_limit_warning_2": "Careful, Commander. Any further and we lose a rig.",
+    "rig_limit_warning_3": "Rig range, Commander. Turn back.",
+    "rig_lost_2": "A rig's gone, Commander. [sighs] Too far.",
+    "rig_lost_3": "That's a rig lost. I'm not angry. I'm disappointed.",
+    "wing_clash_2": "Too close to a wingmate's rig, Commander.",
+    "wing_clash_3": "[scoffs] That spot's taken. Give their rig some room.",
+    "high_gravity_2": "High gravity down there. Slowly, Commander. Slowly.",
+    "high_gravity_3": "This one pulls hard. Easy on the way down.",
+    "hold_full_2": "That's the hold full, Commander.",
+    "hold_full_3": "[laughs] Full to the brim. Time to unload.",
+    "rhino_full_soon_2": "About five minutes till the Rhino's full.",
+    "rhino_full_soon_3": "Nearly full. Five minutes, Commander.",
+    "ship_full_soon_2": "One load to go, Commander. Then the ship's full.",
+    "ship_full_soon_3": "Ship's nearly full. One more run.",
+    "nearly_out_2": "This one's running dry, Commander.",
+    "nearly_out_3": "Nearly empty. Finish it off and we'll find another.",
+    "plenty_left_2": "Lots left in this one. Stay put.",
+    "plenty_left_3": "[curious] Still full of rock. Lovely.",
+    "rich_patch_2": "Deposits everywhere, Commander. I like it here.",
+    "rich_patch_3": "A busy little patch. We could be here all day.",
+    "value_top_2": "This one pays, Commander. Top five on the map.",
+    "value_top_3": "[excited] Worth a lot, this. One of the five best we know.",
+    "value_best_2": "Best on the map, Commander. Nothing beats it.",
+    "value_best_3": "[laughs] The best one there is. And it's ours.",
+    "sell_here_2": "This is the place to sell. Best price near us.",
+    "sell_here_3": "Sell it here, Commander. I've checked the others.",
+    "due_check_2": "There's an old find of ours close by. Worth a look?",
+    "due_check_3": "[curious] One nearby we haven't checked in ages, Commander.",
+    "guide_far_2": "Pinned. Fly us there and I'll do the rest.",
+    "guide_far_3": "I know where it is, Commander. Just get us to the body.",
+    "landed_marked_2": "Landing spot saved. I won't lose the ship.",
+    "landed_marked_3": "Parked, and marked. You're welcome.",
+    "import_done_2": "Imported. Every old find, on the map.",
+    "import_done_3": "That's all of them in. I do like a full map.",
+    "ribbon_earned_2": "Another ribbon. [giggles] Show-off.",
+    "ribbon_earned_3": "New ribbon, Commander. I'm keeping count.",
+    "live_on_2": "We're live. [clears throat] Best behaviour.",
+    "live_on_3": "Live, Commander. Hello, everyone.",
+    "live_off_2": "And we're off air.",
+    "live_off_3": "Stream's off. Just us again.",
+    "rig_down_1_3": "Rig one's in.",
+    "rig_down_1_4": "One, planted.",
+    "rig_up_1_3": "Got rig one.",
+    "rig_up_1_4": "One, collected.",
+    "rig_down_2_3": "Rig two's in.",
+    "rig_down_2_4": "Two, planted.",
+    "rig_up_2_3": "Got rig two.",
+    "rig_up_2_4": "Two, collected.",
+    "rig_down_3_3": "Rig three's in.",
+    "rig_down_3_4": "Three, planted.",
+    "rig_up_3_3": "Got rig three.",
+    "rig_up_3_4": "Three, collected.",
+    "rig_down_4_3": "Rig four's in.",
+    "rig_down_4_4": "Four, planted.",
+    "rig_up_4_3": "Got rig four.",
+    "rig_up_4_4": "Four, collected.",
+    "rig_down_5_3": "Rig five's in.",
+    "rig_down_5_4": "Five, planted.",
+    "rig_up_5_3": "Got rig five.",
+    "rig_up_5_4": "Five, collected.",
+    "rig_down_6_3": "Rig six's in.",
+    "rig_down_6_4": "Six, planted.",
+    "rig_up_6_3": "Got rig six.",
+    "rig_up_6_4": "Six, collected.",
 }}
 TAKE_WORDS = {_theme: {_name: _plain(_words) for _name, _words in _takes.items()}
               for _theme, _takes in TAKE_SCRIPTS.items()}
@@ -887,6 +1027,13 @@ def direction_text(lead_words, metres, bearing):
     lead = re.sub(r"\s+", " ", str(lead_words or "")).strip().rstrip(".")
     span = "%s %s" % (distance_words(metres), point)
     return "%s, %s" % (lead, span) if lead else span
+
+
+def clock_text(metres, offset_deg):
+    """"340 metres, two o'clock": a distance and a clock position without a
+    name, what a recorded voice says (1.202) and the Windows voice reads when
+    it is given no words of its own."""
+    return "%s, %s" % (distance_words(metres), clock_words(offset_deg))
 
 
 def direction_words(name, metres, offset_deg):
@@ -1275,14 +1422,16 @@ class Speaker:
 
     def pick_take(self, line_id, theme, detail):
         """Which take to say: 1, or with Chatty one of the line's takes at
-        random, never the one said last time."""
+        random, never one of the last two said (1.202)."""
         count = take_count(line_id, theme)
         if clean_detail(detail) != "chatty" or count < 2:
             return 1
-        last = self._last_take.get(line_id)
-        choices = [n for n in range(1, count + 1) if n != last]
-        take = self._random.choice(choices)
-        self._last_take[line_id] = take
+        recent = self._last_take.setdefault(line_id, [])
+        if not isinstance(recent, list):
+            recent = self._last_take[line_id] = [recent]
+        take = pick_number(count, recent, self._random)
+        recent.append(take)
+        del recent[:-TAKES_REMEMBERED]
         return take
 
     def say_line(self, line_id, theme=DEFAULT_THEME, place=None, detail=DEFAULT_DETAIL):
@@ -1330,8 +1479,29 @@ class Speaker:
             return False
         theme, lead = clean_theme(theme), str(lead or "")
         plain = direction_text(line_text(lead, theme, detail) if lead else "", metres, bearing)
-        words = text or plain
-        blocks = VB.direction_blocks(lead, metres, bearing)
+        return self._say_blocks(VB.direction_blocks(lead, metres, bearing), lead, theme, place,
+                                detail, text or plain, plain)
+
+    def say_clock(self, metres, offset_deg, theme=DEFAULT_THEME, place=None,
+                  detail=DEFAULT_DETAIL, text=None):
+        """A distance and a place on the clock face - "340 metres, two
+        o'clock" - from the voice's own recordings (1.202), found and joined
+        exactly as say_direction's compass point is: the distance, then one of
+        the twelve clock blocks, one joined recording, a breath between them.
+        Only when every part has a recording: a recorded voice with any part
+        missing says nothing, never half, never read by another voice. The
+        Windows voice, picked, reads `text` or the same words. False when
+        nothing will be said."""
+        if not self.available:
+            return False
+        theme = clean_theme(theme)
+        plain = clock_text(metres, offset_deg)
+        return self._say_blocks(VB.clock_direction_blocks(metres, offset_deg), "", theme, place,
+                                detail, text or plain, plain)
+
+    def _say_blocks(self, blocks, lead, theme, place, detail, words, plain):
+        """Say a line made of building blocks: every block found for the voice
+        and joined, or (the Windows voice only) `words` read out."""
         paths = []
         for ident in blocks or ():
             files = recording_takes(ident, theme, self.folders,

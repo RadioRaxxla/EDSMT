@@ -19,10 +19,43 @@ The welcome window opens with these, in order; each has a button there.
    https://radioraxxla.com/streamers.html#setup: the bots, the radio in OBS,
    your live status and the stream kit.
 
+## A site from landing to leaving
+
+What EDSMT does by itself and what needs a press, in the order a site is worked. Help has the same list, and the welcome window has a button for it. Every key here is the default and can be changed in Settings → Keys.
+
+1. **Landing**
+   - **EDSMT does:** Lists the bodies you can land on, best first, and keeps the list up as you scan. When the game names the signal you targeted, it picks the same signal for you.
+   - **You press:** Where to land, to see the list. Fly down and land yourself.
+2. **At the mining location**
+   - **EDSMT does:** Brings the overlay up while you drive a Rhino. The guide box says which step you are on.
+   - **You press:** Alt+1 by default in the middle, to log the signal and set the centre. Alt+2 by default at the edge, to set the border.
+3. **Marking a deposit**
+   - **EDSMT does:** Records it with its position, and clears the rigs, amount and density boxes for the next one. Beside a deposit already on the map it says so and offers UPDATE instead.
+   - **You press:** Alt+3 by default, or MARK DEPOSIT, once the commodity, rigs, amount and density boxes are filled in.
+4. **Putting rigs down**
+   - **EDSMT does:** Counts a rig when you press its key, press RIG DOWN, or hold the SRV's fire button, if that is switched on in Settings > Rigs (a new install has it on). Once a rig is counted it draws it on the map, the scope and the compass, with its spacing circles round it. The first rig down starts your earnings session.
+   - **You press:** The rig's key as you drop it: Alt+4 to Alt+9 by default for rigs 1 to 6. With a second Rhino, its rigs have their own keys: Shift+Alt+4 to Shift+Alt+9 by default. Or RIG DOWN for the next free one.
+5. **While the rigs work**
+   - **EDSMT does:** Warns TOO CLOSE TO RIG before you drop the next one, TOO FAR FROM RIG when you drive out of range (3,500 m by default), and COLLECT RIG once a rig has worked for two minutes and you are back beside it. Counts the tonnes refined against each rig and flashes it full at 12.
+   - **You press:** Nothing. Drive and mine.
+6. **Picking rigs up**
+   - **EDSMT does:** Nothing. The game records nothing when a rig is collected, so EDSMT cannot see it. A rig stays counted, and its warnings stay, until you say it is up. A Rhino can collect only its own rigs: the list puts the Rhino you are in first and says whose the others are.
+   - **You press:** AltGr plus the rig's number, AltGr+4 to AltGr+9 by default. For the second Rhino's rigs, Shift+AltGr+4 to Shift+AltGr+9 by default, which asks for a second press while you are in the other Rhino. AltGr+0 for every rig of the Rhino you are in. The last one up ends the session.
+7. **Still there, or depleted**
+   - **EDSMT does:** Asks "Still there?" once when you come back to a body and drive onto a deposit of yours. Never while you work the site: not for a deposit with a rig on it or one you have mined from, and not again until you leave the body. It counts the tonnes mined from the journal. It never answers for you: a question left alone goes on a list shown at the next start.
+   - **You press:** UPDATE (AltGr+3 by default) if it is still there, or DEPOSIT DEPLETED if it is worked out. Both are always a press.
+8. **Leaving the body**
+   - **EDSMT does:** Clears the rigs and every warning for them by itself when you leave the body.
+   - **You press:** Nothing.
+
 ## Using EDSMT
 
 The keys are **Left Alt and the number row, in the order you work a
 signal** — step 3 is Alt+3. The number row, not the number pad.
+
+**Double-click the system and body line** at the top of the window to copy
+it, as "System / Body", to the clipboard. The status line says what was
+copied. While streamer mode is hiding the names, nothing is copied.
 
 1. **Jump in and honk.** Fire the discovery scanner so every body shows.
 2. **Click Where to land.** It ranks the system's bodies for the Rhino —
@@ -55,6 +88,13 @@ signal** — step 3 is Alt+3. The number row, not the number pad.
 10. **The same number with AltGr picks that rig up** — AltGr+4 is rig 1 up.
     The last one up ends the session. **AltGr+0** is every rig up at once,
     and **AltGr+3** updates the deposit you are standing on.
+11. **A second Rhino has its own keys** — the same ones with Shift added:
+    **Shift+Alt+4** to **Shift+Alt+9** put its rigs down and **Shift+AltGr+4**
+    to **Shift+AltGr+9** pick them up. Alt+4 to Alt+9 are always the first
+    Rhino's rigs and the Shift keys always the second's, whichever you are
+    driving. A Rhino can only collect its own rigs, so the list of rigs puts
+    the Rhino you are in first, says whose the others are, and marking
+    another Rhino's rig up asks for a second press.
 
 | Key | Does |
 |---|---|
@@ -63,6 +103,8 @@ signal** — step 3 is Alt+3. The number row, not the number pad.
 | Alt+3 | Mark the deposit |
 | Alt+4 to Alt+9 | Rig 1 to rig 6 down |
 | AltGr+4 to AltGr+9 | Rig 1 to rig 6 up |
+| Shift+Alt+4 to Shift+Alt+9 | Second Rhino: rig 1 to rig 6 down |
+| Shift+AltGr+4 to Shift+AltGr+9 | Second Rhino: rig 1 to rig 6 up |
 | AltGr+3 | Update the deposit I am on |
 | AltGr+0 | Every rig up |
 | AltGr+2 | Rig planner: trace the deposit's edge |
@@ -114,7 +156,9 @@ works, **How to customise the map** (what the marks are and where the
 switches are, with a **Map key and switches** button), the community map, a
 **Donate with PayPal** button for Radio Raxxla, an **HCS Voice Packs** button
 (an affiliate link: Radio Raxxla earns a commission at no extra cost to
-you; it is also the last entry under **Help**),
+you; it is also the last entry under **Help**) with three of its products
+under it, the Commander Pass and the Stream Deck and mobile connectors (the
+same kind of link),
 and the user guide, bug reports, the changelog and the tour. Tick *Don't show this again* and it stays shut until
 the next version. **Help** on the top bar, and **Welcome again** in Settings
 → About, open it whenever you want.
@@ -123,9 +167,14 @@ the next version. **Help** on the top bar, and **Welcome again** in Settings
 worth, Overlay, Settings and Help); the **status strip** — CMDR, ship,
 system, body, whether you are docked, landed, in the SRV, on foot or in
 flight, and whether the overlay is up, all as the journal says them; the
-**tabs**; the rail and the map, with four figures over the map — the
-session's tonnes, Cr/hr, the rigs down and how much of the survey area is
-swept; the status line; and along the bottom the keys, **SPACING**
+**tabs**; the rail and the map, with the session's cards over the map —
+every card the Earnings tab has (time, mined, t/hr, estimated value, Cr/hr,
+the merits, Rhino full, Ship full and Rhino load) from the same figures, and
+the rigs down and how much of the survey area is swept. A small label at the
+start says which session: **CURRENT SESSION**, **CURRENT SESSION - PAUSED** or
+**LAST SESSION** when none is running (dashes when there has never been
+one). The cards sit in as many rows as the window's width takes, and in a
+smaller type on a narrow window; hover one for what it means; the status line; and along the bottom the keys, **SPACING**
 (*Comfortable* or *Compact* — how much room the bars and tables leave, at
 once) and the **THEME** with **<** and **>** to step through every theme.
 
@@ -254,9 +303,10 @@ twice.
 The window is four pages, and each shows only its own: **This session** —
 the session you are on as cards (time, tonnes, t/hr, estimated value,
 Cr/hr, merits earned, **Est. merits** — what the session is estimated to
-earn once everything mined is sold — merits an hour, and **Rhino full** and
+earn once everything mined is sold — merits an hour, **Rhino full** and
 **Ship full**: when each will be full at the rate you are mining, the Rhino
-of its 72 tonnes), the hold line, and Start, Pause, End and Multi-session; **Where to sell** — what is aboard and where it
+of its 72 tonnes, and **Rhino load**: how long a full Rhino load has taken, the
+last one and the average of the loads timed), the hold line, and Start, Pause, End and Multi-session; **Where to sell** — what is aboard and where it
 sells best; **Sessions** — every session, with the all-time totals under
 the table; and **System prices** — the last known prices in a system you
 name. The page you leave it on is the one it opens on next time.
@@ -330,6 +380,12 @@ again — until you untick it.
 **More than one SRV on the ship.** A crewmate taking the ship's other Rhino
 out is not your trip, and it coming back aboard does not end your session:
 EDSMT follows your own SRV.
+
+If you start EDSMT after logging in aboard the Rhino, the journal of that
+session names no ship, so EDSMT reads the one journal before it, once, for the
+ship, its capacity and the hold it had, and counts on from there. When that
+journal ends in another ship, or never stated the hold, the hold is shown as
+not known yet.
 
 After every transfer to the ship the overlay flashes what is in the ship and
 the room left, and the STATUS box shows the ship's and the Rhino's holds for
@@ -480,8 +536,16 @@ install, a records file put back from an older copy — it is brought back
 into your records when the map answers for that body, dated the day you
 first marked it, with a note saying where it came from. It is then yours to
 update, edit and delete like any other. Deleting a deposit takes it out of
-your records only: the community map keeps its copy, and it is not brought
-back again.
+your records and asks the community map to take every copy of that spot under
+your name off as well; EDSMT says how many went, or that the map could not be
+reached and it will be taken off when it can. It is not brought back again,
+not after a restart either. If you mark the same spot again before the map has
+been reached, the new find is put back on the map after the old copies are off.
+The map takes 20 of your own deletes a day for one CMDR name. Past that, the
+delete is kept, EDSMT says so once, and it is taken off after the time the map
+gives (tomorrow). Changing a find of your own to another commodity, or moving it
+beyond one spot, takes its old copy off the map the same way and counts as one
+of the 20; editing rigs, amount or density takes nothing off.
 
 ---
 
@@ -514,7 +578,8 @@ centre without logging the signal again.
 ## Rigs down
 
 Press the rig's own key as you drop it — **Alt+4** for rig 1 up to **Alt+9**
-for rig 6 — and the same number with **AltGr** as you pick it up. **RIG
+for rig 6 — and the same number with **AltGr** as you pick it up. A second
+Rhino's rigs have the same keys with **Shift** added. **RIG
 DOWN** in the window, or a spare key you bind in Settings, puts down the
 next free one instead. A rig already down somewhere else under that number
 moves to where you are, and a double press on the same spot is not counted
@@ -825,7 +890,7 @@ RHODPLUMSITE, SIGNAL 5 LOGGED.
 
 | Box | What it shows |
 |---|---|
-| **COMPASS** | the tape across the top: which way to turn for every deposit, its range and its rig count. Anything behind you pins to the near edge with a turn arrow rather than vanishing |
+| **COMPASS** | the tape across the top: which way to turn for every deposit (finds of one commodity within one spot are one deposit), its range and its rig count. Anything behind you pins to the near edge with a turn arrow rather than vanishing |
 | **SCOPE** | the patch from above — deposits coloured by commodity, sized by rigs, the 2 km scanner ring round your SRV, the drive order numbered on the dots |
 | **TARGETS** | the nearest finds in order, and a bar per commodity sized by what it is worth |
 | **STATUS** | body, deposit count, rig total, what is next, the estimated value of the patch and how far driving the lot is — and during a Rhino session, the ship's hold against its capacity and the Rhino's |
@@ -846,11 +911,16 @@ route. Each has its own switch in Settings → In-game overlay.
 **Rhino full**, how long until the Rhino holds 72 t and what it holds now;
 **Ship full**, how long until your ship's hold is full by its own cargo
 capacity, counting what the Rhino is carrying to it (it needs the ship's hold
-seen once, so board the ship after a fresh start); and **Rhino load**, how long
-your last load took from its first tonne to 72 t, with the average of the
-last five. The times come from the rate of the load under way, or of the
-session before a load has enough tonnes to go on. A load you unload before it
-is full is not timed. One switch for all three: Settings → In-game overlay,
+seen once, as the game states it before the Rhino goes out or after it comes
+aboard, and is kept in step from the transfers the journal records; logging
+in again while in the Rhino does not lose it, and EDSMT never asks you to
+board, which takes the rigs left out); and **Rhino load**, how long
+your last load took from its first tonne to 72 t, with the average of every
+load this session and how many that is. The times to full come from the
+session's own average, the t/hr figure, so they do not swing with the last
+few minutes; early in a session a card says it is too early for a time. A
+load you unload before it is full is not timed, and a new session starts the
+loads again. One switch for all three: Settings → In-game overlay,
 "STATUS line: Rhino and ship full in".
 
 **Text size, box by box.** Settings → In-game overlay has a text size for
@@ -860,7 +930,10 @@ The compass and the scope update continuously, so they turn with the
 Rhino. On a body at or over the gravity set in Settings (2 g to start with) a
 warning triangle takes the middle of the screen when you arrive, once, and
 GUIDE and STATUS carry a red **HIGH GRAVITY** bar for as long as you are
-there. At 4.8 km from a rig the same triangle comes up for the rig.
+there. The warning is for a landing: it comes up as you enter orbital cruise
+or come down to the surface of a body you can land on, never for flying past
+one, for a station or a site in orbit, or beside a gas giant. At 4.8 km from a
+rig the same triangle comes up for the rig.
 
 **The default layout** is the compass across the top, the scope and the guide
 down the left edge, the targets on the right and the status along the bottom
@@ -968,20 +1041,26 @@ wants it. **Speaking rate** sets how quickly they are read, and **Test
 voice** says the test line in the voice and rate in the boxes, saved or not.
 
 Celestia, the Ship computer, the Flight controller and Radio Raxxla on-air
-come recorded: every Basic line in each, free with EDSMT.
+come recorded: every Basic line in each, free with EDSMT - including the
+question "Still there? Update, or deposit depleted.", which each voice says
+from its own recording (Windows voice reads the same words).
 
 **The voice you pick is the only one you hear.** A voice says only what it
 has recorded and is never filled in by another: a line, a distance or a
 question it has no recording of is not said. Windows voice is a voice like
 the rest - it reads words, and only when it is the one picked.
 
-Voice Mode also tells you, once for each thing it is about: a deposit worth
+Voice Mode also tells you, once for each thing it is about (driving onto a
+deposit says one line at most, and a deposit is told of once in a visit to the
+body, never while a rig of yours is on it or you have mined from it): a deposit worth
 a lot (one of the five best-paying on the prices known, or the best of all)
 when you mark it or drive onto it; a rich patch when you mark one in a top
 patch of three or more deposits; a deposit nearly worked out, or with plenty
 left, when you drive onto it; the best price for your cargo with the SELLING
 HERE flash; the Rhino five minutes from full, your ship one load from full,
-and the hold full (each once a load); one of yours within 2 km due a check;
+and the hold full (each once a load); one of yours within 2 km due a check
+(once in a visit to the body, and not while you are working it or in the first
+two minutes after EDSMT starts);
 Guide me there set to another body; touchdown marking waypoint one; Skip this
 pin; an import finished; a new ribbon on the community map; and your Twitch
 live status switched on or off.
@@ -1036,16 +1115,19 @@ voice with comms, under the place as well:
 recording made for a place is played as it is; otherwise Celestia's own
 recording is given that place's comm sound. The voices are `celestia`,
 `ship_computer`, `flight_controller` and `on_air`. Spoken directions on a
-clock face are read by the Windows voice (see below).
+clock face come from a voice's recordings of the distance and the clock
+position, or are read by the Windows voice (see below).
 
 **More than one take.** A line may have several recordings: `signal_logged.wav`
 and beside it `signal_logged_2.wav`, `signal_logged_3.wav` and so on are all
 takes of the same line, in any voice. EDSMT plays one of them, never the one
 it played last time for that line and not the last two when there are enough
 to choose from. A line with one recording is played as it always was.
-Supporters get seventy such takes of the lines Celestia says most, each
-said another way; **What did it say?** shows the words of the take you
-heard.
+Celestia has a hundred and fifty-two such takes of the lines she says most,
+each said another way, and up to five Chatty wordings of a reminder or a
+reaction; **What did it say?** shows the words of the take you heard. Her lore
+asides are not repeated back to back, and a take is never one of the last two
+she said.
 
 **Distances and directions, said properly.** A voice that has the recordings
 says the distance and compass direction to the deposit the scope points at
@@ -1056,8 +1138,7 @@ hundred and forty metres", `dist_km_2p4` "two point four kilometres",
 points (`north`, `north_north_east`, `north_east` and so on round to
 `north_north_west`), so a number is never pieced together word by word.
 Metres are said to the nearest ten, kilometres to a tenth, and from ten
-kilometres to the whole kilometre. Celestia has all of them with supporter
-voices. If a recording
+kilometres to the whole kilometre. Celestia has all of them. If a recording
 the line needs is missing, or the distance is a hundred kilometres or more,
 the line is not said: never part of it, and never in another voice. Settings → Audio says
 how many lines and blocks the voice picked has recordings for.
@@ -1084,11 +1165,14 @@ In the Rhino, EDSMT says how far and which way to go on a clock face -
 guided survey's waypoint, else the deposit the scope points at, else the
 nearest rig. It is said whenever that changes, and every so often while you
 are driving (10 seconds to start with, 5 to 60 in Settings), never more than
-one line every 3 seconds, and not over and over once you are on it. The
-clock-face words are read by the Windows voice, so they are heard with
-**Windows voice** picked. With a recorded voice picked, the deposit the scope
-points at is said in that voice when it has the recordings - Celestia, with
-supporter voices - and nothing else is said for it.
+one line every 3 seconds, and not over and over once you are on it. With
+**Windows voice** picked the clock-face words are read out. With a recorded
+voice picked, the deposit the scope points at is said as a distance and a
+compass point, and a pin, a waypoint or a rig as a distance and a clock
+position (`clock_0` "dead ahead", `clock_3` "three o'clock", `clock_6`
+"behind you", up to `clock_11` "eleven o'clock"), each joined from that voice's
+recordings. Celestia has every part. A recorded voice without every part
+says nothing, and never in another voice's place.
 
 **Proximity sonar** is tones, no words. In the Rhino, a short tone repeats
 faster and higher as the deposit the scope points at gets nearer: every 2
@@ -1373,9 +1457,13 @@ week.
 
 ### Keeping the map right
 
-The map is only as good as the last person to check it. When you drive the
-SRV onto a deposit you have marked, EDSMT asks once, on the overlay, and
-aloud with Windows voice picked: Still there? UPDATE or DEPOSIT DEPLETED. UPDATE puts the Amount,
+The map is only as good as the last person to check it. When you come back
+to a body and drive the SRV onto a deposit you have marked, EDSMT asks once,
+on the overlay, and aloud with Windows voice picked: Still there? UPDATE or
+DEPOSIT DEPLETED. It is a question for coming back, not for working a site:
+it is not asked for a deposit with a rig on it or one you have mined from,
+and not again for any deposit until the game says you have left the body. A
+trip to the ship to unload, however far it is parked, is not leaving. UPDATE puts the Amount,
 Density or rigs you can see now onto it. DEPOSIT DEPLETED marks it worked
 out and sends the tonnes it gave, so everyone can see what a deposit like it
 holds.
@@ -1409,6 +1497,26 @@ commanders' finds on the bodies you have been to, each saying whose it is.
 Checks count on the leaderboard: 2 points for an update, 3 for mined out, 5
 for finding a worked-out deposit grown back. The Site checker ribbons count
 them too.
+
+**Tidy my finds.** The same commodity on one spot, more than once - in your
+records, or on the community map under your name - is a double. **My sites >
+Tidy my finds**, or **Help > Tidy my finds**, lists each set and what it will
+become. **Merge** makes it one find: the earliest date, the newest Amount,
+Density and rigs, tonnes counted once. The spares leave your records, every
+copy of the spot is taken off the community map, and the one find goes up
+again. "One spot" is the community map's own distance, the same for every
+deposit, so it is a different number of metres on a small body and a large one.
+When the map cannot be reached the request is kept and sent again by itself.
+
+**Staff.** With a staff token, a find picked from the community map has two more
+buttons under **Take off the map (staff)**. **Correct (staff)**: the first press
+puts its details in the boxes on the left; change what is wrong and press it
+again to send that to the map. The finder's name stays on it. **Merge here
+(staff)** makes every find of that commodity on that spot, whoever found it,
+one; press it twice. To move a find as well, right-click the map to put the
+planning circle where it belongs after the first press: the second press sends
+the circle's centre with the correction, and a move of more than one spot asks
+for one more press. The map keeps a record of what staff changed and removed.
 
 ### Sell prices
 
@@ -1484,8 +1592,8 @@ once; nothing of it is sent while it is off.
 **Settings → Overlay → Streaming** puts your Rhino session on a stream
 without a screen capture of EDSMT.
 
-- **Serve an OBS browser source on this PC** (off to start with) serves two
-  small pages on this PC only — 127.0.0.1, at the **Port** below it (8765
+- **Serve an OBS browser source on this PC** (off to start with) serves
+  three small pages on this PC only — 127.0.0.1, at the **Port** below it (8765
   unless another program needs that one). Nothing on your network or the
   internet can reach them, and they load nothing from anywhere else.
 - **Copy overlay address** puts `http://127.0.0.1:8765/overlay` on the
@@ -1500,6 +1608,17 @@ without a screen capture of EDSMT.
   for a Twitch panel — your CMDR name, what you are mining and where, the
   session's tonnes, Cr/hr and your last find. No Twitch account or key is
   needed.
+- **Copy cards address** copies `http://127.0.0.1:8765/cards`: the Earnings
+  cards, in one row that wraps, as a Browser Source of its own to place where
+  you like. It has the overlay's look and clear background, with a small panel
+  behind each card, and the figures are the ones on the Map tab's band and the
+  Earnings tab. Under the buttons is a switch for each of the thirteen cards:
+  Time, Mined, t/hr, Est. value, Cr/hr, Merits earned, Est. merits, Merits/hr,
+  Rhino full, Ship full, Rhino load, Rigs down and Coverage. Time, Mined,
+  t/hr, Est. value, Cr/hr, Rhino full and Ship full are on to start with; a change is
+  live at once. A line above the cards says CURRENT SESSION, CURRENT SESSION -
+  PAUSED or LAST SESSION; thirty minutes after a session has ended, and before
+  there has been one, the cards show dashes.
 - `http://127.0.0.1:8765/card.png` is the latest session card (below), for
   an Image or Browser Source.
 - `http://127.0.0.1:8765/state.json` is what the pages show, as data, for
@@ -1698,6 +1817,28 @@ a line each time the game changes Status.json or Cargo.json — when it
 happened, the game's flags and the cargo counts, and nothing else: no
 position, no credits, no names. The support bundle carries those lines.
 Leave it off otherwise.
+
+**Help fix EDSMT: send a support bundle after each session** (Settings →
+About, beside "Make a support bundle"). Off until you turn it on. While it is on,
+each time a Rhino session ends, and at most once in ten minutes, EDSMT makes the
+support bundle in the background and sends it to the Radio Raxxla team. What is
+sent is the app version and build, your operating system, your settings with
+every key, token and webhook taken out, crash.log, the log of mining events read
+from the journal, the newest lines of the app log, a list of the files in the
+data folder with their sizes, and the trace. What is never sent: your Inara key,
+your community token, any Discord webhook address, your wing code or member ID,
+and the name of your home folder. Turning the switch on turns trace mode on with
+it, so the bundle holds what the game wrote while you mined; turning it off puts
+trace mode back as you had it. The status line says "Support bundle sent. Thank
+you." when it has gone, or where the zip is kept if it could not be sent. The
+zips are kept beside the ones "Make a support bundle" makes, and only the newest
+five made this way are kept. "Send one now" makes and sends one at once. Turn the
+switch off at any time and nothing more is sent.
+
+**A slow window.** If EDSMT's own work in one go takes a quarter of a second
+or more, a line in the app log (`app.log`, in the support bundle) says so and
+names the slowest part: "Slow tick: 310 ms; slowest stage Display, 240 ms."
+It is written at most once a minute. Send the bundle with your report.
 
 **A long journal at start-up.** EDSMT reads the journal you are playing into
 from the top when it starts, so it can carry on the session you are in. A

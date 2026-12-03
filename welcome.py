@@ -75,6 +75,19 @@ HCS_URL = "https://www.hcsvoicepacks.com?sca_ref=4748595.5BP6LlL1r0&sca_source=E
 HCS_LABEL = "HCS Voice Packs"
 HCS_WORDS = ("Voice packs for Elite Dangerous. Affiliate link: Radio Raxxla "
              "earns a commission at no extra cost to you.")
+# 1.202: three products beside the store, each the store's own page for it
+# with the same reference and label. (name, address, the note on the button)
+HCS_PRODUCTS = (
+    ("Commander Pass",
+     "https://www.hcsvoicepacks.com/products/commander-pass?sca_ref=4748595.5BP6LlL1r0&sca_source=EDSMT",
+     "Opens the Commander Pass on the HCS store in your browser. Affiliate link."),
+    ("Stream Deck connector",
+     "https://www.hcsvoicepacks.com/products/streamdeck-connector?sca_ref=4748595.5BP6LlL1r0&sca_source=EDSMT",
+     "Opens the Stream Deck connector on the HCS store in your browser. Affiliate link."),
+    ("Mobile connector",
+     "https://www.hcsvoicepacks.com/products/hcs-mobile-connector?sca_ref=4748595.5BP6LlL1r0&sca_source=EDSMT",
+     "Opens the mobile connector on the HCS store in your browser. Affiliate link."),
+)
 # 1.202: a place for a code of the author's own at the HCS store, should he
 # be given one. Empty until then: nothing about a code is shown, and none is
 # made up.

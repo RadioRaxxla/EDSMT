@@ -16,6 +16,7 @@ Pure: it is handed the map's rows, your records, your name and the settings
 dict. No window, no network, no file of its own.
 """
 import datetime as _dt
+import math as _math
 import time as _time
 
 import survey as SV
@@ -33,6 +34,11 @@ SAME_SPOT_M = 25.0
 # With no radius for the body there are no metres to measure: two positions
 # are one find when they agree this closely, in degrees, on both axes.
 SAME_DEGREES = 0.001
+# The community map's own rule for one spot: within this many degrees on both
+# axes, longitude measured on the ground and across 180 degrees. It does not
+# depend on the body's radius, and it is the reach of a deleted find's let-go
+# record: every copy of that spot is one, 60 m apart or not.
+ONE_SPOT_DEG = 0.001
 
 
 def name_key(name):
@@ -67,6 +73,18 @@ def _place(row):
         return None
 
 
+def one_spot(a, b):
+    """True when two rows are one spot by the community map's own rule
+    (ONE_SPOT_DEG on both axes). False when either has no position."""
+    one, two = _place(a or {}), _place(b or {})
+    if one is None or two is None:
+        return False
+    squeeze = max(0.001, _math.cos(_math.radians(max(-89.999, min(89.999, one[0])))))
+    across = abs(two[1] - one[1])
+    across = min(across, 360.0 - across) * squeeze
+    return abs(two[0] - one[0]) <= ONE_SPOT_DEG and across <= ONE_SPOT_DEG
+
+
 def apart(a, b, radius_m=None):
     """How far apart two rows are: metres with a radius for the body, else
     None when they agree to SAME_DEGREES and infinity when they do not. None
@@ -99,6 +117,9 @@ def beside(row, deposits, radius_m=None):
         same = SV.fold(SV.canonical(own.get("commodity")) or own.get("commodity")) == wanted
         if metres <= (SAME_FIND_M if same else SAME_SPOT_M) and (best is None or metres < best[1]):
             best = (own, metres)
+        elif same and one_spot(row, own) and best is None:
+            # The map joins these two as one spot, so this is that find.
+            best = (own, SAME_FIND_M)
     return best[0] if best else None
 
 
@@ -142,6 +163,10 @@ class LetGo:
                 continue
             if SV.fold(SV.canonical(entry.get("commodity")) or entry.get("commodity")) != wanted:
                 continue
+            # The map's own distance for one spot, not 40 m: a find the map
+            # holds twice, 60 m apart, is let go of both times.
+            if one_spot(row, entry):
+                return True
             metres = apart(row, entry, radius_m)
             if metres is not None and metres <= SAME_FIND_M:
                 return True

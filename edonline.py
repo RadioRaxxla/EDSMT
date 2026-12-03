@@ -44,11 +44,13 @@ from math import radians, sin, cos, sqrt, pi
 
 import installkey as IK
 import certstore as CS
+import redirects as RD
 
 # Every HTTPS request below is checked against the system's certificates that
 # are still in date (1.10041): Windows keeps the ones that have run out, and
 # one of those in the way had a site with a good certificate refused.
-CS.install()
+# And a POST that is redirected keeps its body, to the same host only (1.202).
+CS.install(also=(RD.KeepPost,))
 
 HEALTH_TAG = "health"
 NOW_TAG = "now"      # the live status for the Twitch bot (nowstatus.py)
@@ -67,7 +69,9 @@ LAYOUT_SHARE_TAG = "share-layout"
 # reach anyone reads as something worth blocking.
 USER_AGENT = f"{APP_NAME}/{APP_VERSION} (+https://radioraxxla.com/EDSMT/)"
 
-INARA_URL = "https://inara.cz/inapi/v1"
+# With its last slash (1.202). Without it the site answers "moved" to the one
+# with it, and a moved POST used to arrive there with nothing in it.
+INARA_URL = "https://inara.cz/inapi/v1/"
 # Support Radio Raxxla (1.10040): the welcome window and Settings > About
 # offer one button per link filled in here, and none for a blank one.
 DONATE_URL = "https://www.paypal.com/donate/?hosted_button_id=UQJQ955Z7AA68"
@@ -82,6 +86,16 @@ REGROWTH_SCHEMA = "radioraxxla/surfacemining-regrowth/1"
 MARKET_SCHEMA = "radioraxxla/surfacemining-market/1"
 VERIFY_SCHEMA = "radioraxxla/surfacemining-verify/1"
 REMOVE_SCHEMA = "radioraxxla/surfacemining-remove/1"
+OWN_REMOVE_SCHEMA = "radioraxxla/surfacemining-own-remove/1"
+STAFF_CORRECT_SCHEMA = "radioraxxla/surfacemining-staff-correct/1"
+STAFF_MERGE_SCHEMA = "radioraxxla/surfacemining-staff-merge/1"
+# The answer to a commander taking a find of their own off the map (1.202).
+OWN_REMOVE_TAG = "own-remove"
+# A support bundle sent after a session, when the commander asked (1.202).
+SUPPORT_TAG = "support-bundle"
+SUPPORT_MAX_BYTES = 8 * 1024 * 1024
+# And staff correcting or merging finds on the map (1.202).
+STAFF_EDIT_TAG = "staff-edit"
 # 1.10040 (#302): a commander's good or bad mark on a shared site.
 MARK_SCHEMA = "radioraxxla/surfacemining-mark/1"
 MARK_TAG = "mark"
@@ -150,9 +164,10 @@ def _decode(raw: str, url: str) -> dict:
     host = _host_of(url)
     text = (raw or "").strip()
     if not text:
-        raise RuntimeError("%s accepted the request and sent nothing back. "
-                           "That is the server, not EDSMT - try again in a "
-                           "few minutes." % host)
+        # What happened and no more (1.202): for five days this line said
+        # the fault was the server's, and it was this app's own address.
+        raise RuntimeError("%s accepted the request and sent nothing back."
+                           % host)
     if _challenged(text) and not text.startswith(("{", "[")):
         raise RuntimeError(CHALLENGE_SAYS)
     try:
@@ -212,9 +227,13 @@ def _read_error(exc: urllib.error.HTTPError, url: str) -> RuntimeError:
         return RuntimeError("%s would not accept the request (HTTP %s). "
                             "Check the key in Settings." % (host, exc.code))
     if exc.code in (500, 502, 503, 504):
-        return RuntimeError("%s is having trouble at its end (HTTP %s). "
-                            "Nothing is wrong with EDSMT - try again in a "
-                            "few minutes." % (host, exc.code))
+        return RuntimeError("%s is having trouble at its end (HTTP %s) - "
+                            "try again in a few minutes." % (host, exc.code))
+    if exc.code in RD.SAME_AGAIN:
+        # A redirect that was not followed (to another site, or in a ring).
+        return RuntimeError("%s sent the request somewhere else (HTTP %s: %s) "
+                            "and it was not followed."
+                            % (host, exc.code, _snippet(getattr(exc, "reason", "") or "")))
     return RuntimeError("%s replied HTTP %s." % (host, exc.code))
 
 
@@ -261,6 +280,26 @@ def post_json(url: str, payload: dict, timeout: float = 20.0,
     body = json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(url, data=body, method="POST")
     request.add_header("Content-Type", "application/json")
+    request.add_header("User-Agent", USER_AGENT)
+    for key, value in (headers or {}).items():
+        request.add_header(key, value)
+    try:
+        with _open(request, timeout) as response:
+            raw = response.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        raise _read_error(exc, url) from None
+    except urllib.error.URLError as exc:
+        raise RuntimeError("could not reach %s: %s"
+                           % (_host_of(url), exc.reason)) from None
+    return _decode(raw, url)
+
+
+def post_bytes(url: str, body: bytes, content_type: str, timeout: float = 60.0,
+               headers: dict | None = None) -> dict:
+    """POST raw bytes (a support bundle's zip) and read the JSON answer."""
+    url = _on_our_host(url)
+    request = urllib.request.Request(url, data=body, method="POST")
+    request.add_header("Content-Type", content_type)
     request.add_header("User-Agent", USER_AGENT)
     for key, value in (headers or {}).items():
         request.add_header(key, value)
@@ -1526,6 +1565,107 @@ class CommunityClient:
                 count, "" if count == 1 else "s",
                 " and the site" if reply.get("site") else "")
         self.worker.submit("remove", go)
+        return True
+
+    def own_remove(self, cmdr: str, system: str, planet: str, commodity: str,
+                   lat: float, lon: float) -> bool:
+        """A commander deleted a find of their own: take every copy of it
+        under their name off the community map (1.202). Allowed where an
+        upload is, with the name on it. The answer is the JSON the map gave,
+        under OWN_REMOVE_TAG; a failure is the worker's, under the same tag."""
+        if not self.ready or not str(cmdr or "").strip() or not system or not planet \
+                or not commodity:
+            return False
+        try:
+            lat, lon = float(lat), float(lon)
+        except (TypeError, ValueError):
+            return False
+        payload = {
+            "$schema": OWN_REMOVE_SCHEMA,
+            "header": {"uploaderID": cmdr, "softwareName": APP_NAME,
+                       "softwareVersion": APP_VERSION,
+                       "gatewayTimestamp": utc_stamp()},
+            "message": {"system": system, "planet": planet, "type": commodity,
+                        "lat": lat, "lon": lon},
+        }
+        url = f"{self.base_url}/v1/own/remove"
+        self.worker.submit(
+            OWN_REMOVE_TAG,
+            lambda: json.dumps(post_json(url, payload, headers=self._headers())))
+        return True
+
+    def send_support_bundle(self, path: str, cmdr: str, note: str = "") -> bool:
+        """Send a support bundle's zip to the team (1.202), in the background,
+        under SUPPORT_TAG. Refused here, with nothing sent, when it is over
+        8 MB, is missing, or there is no address. Allowed with sharing off:
+        the commander switched the sending on for this alone."""
+        if not self.can_read:
+            return False
+        try:
+            size = os.path.getsize(path)
+        except (OSError, TypeError):
+            return False
+        if size > SUPPORT_MAX_BYTES or size <= 0:
+            return False
+        url = f"{self.base_url}/v1/support/bundle"
+        headers = self._headers()
+        headers["X-EDSMT-Cmdr"] = urllib.parse.quote(str(cmdr or "").strip()[:40])
+        headers["X-EDSMT-Version"] = APP_VERSION
+        if note:
+            headers["X-EDSMT-Note"] = urllib.parse.quote(str(note)[:200])
+
+        def job():
+            with open(path, "rb") as handle:
+                body = handle.read()
+            return json.dumps(post_bytes(url, body, "application/zip", headers=headers))
+        self.worker.submit(SUPPORT_TAG, job)
+        return True
+
+    def staff_correct(self, cmdr: str, system: str, planet: str, deposit_id: int,
+                      changes: dict, reason: str = "") -> bool:
+        """Staff only (1.202): correct a find on the community map, whoever
+        found it. `changes` holds any of type, rigs, amount, density, lat and
+        lon. The finder's name stays on it."""
+        if not self.can_verify or not system or not planet or not deposit_id or not changes:
+            return False
+        allowed = ("type", "rigs", "amount", "density", "lat", "lon")
+        message = {"system": system, "planet": planet, "deposit_id": int(deposit_id),
+                   "reason": str(reason or "")[:200]}
+        message.update({k: v for k, v in changes.items() if k in allowed})
+        payload = {"$schema": STAFF_CORRECT_SCHEMA,
+                   "header": {"uploaderID": cmdr, "softwareName": APP_NAME,
+                              "softwareVersion": APP_VERSION,
+                              "gatewayTimestamp": utc_stamp()},
+                   "message": message}
+        url = f"{self.base_url}/v1/staff/correct"
+
+        def go():
+            reply = post_json(url, payload, headers=self._headers())
+            return "Corrected on the community map: %s." % (
+                ", ".join(sorted((reply.get("corrected") or {}).keys())) or "nothing needed changing")
+        self.worker.submit(STAFF_EDIT_TAG, go)
+        return True
+
+    def staff_merge(self, cmdr: str, system: str, planet: str, deposit_ids: list,
+                    reason: str = "") -> bool:
+        """Staff only (1.202): merge two or more finds on one spot into one."""
+        ids = sorted({int(i) for i in deposit_ids or []})
+        if not self.can_verify or not system or not planet or len(ids) < 2:
+            return False
+        payload = {"$schema": STAFF_MERGE_SCHEMA,
+                   "header": {"uploaderID": cmdr, "softwareName": APP_NAME,
+                              "softwareVersion": APP_VERSION,
+                              "gatewayTimestamp": utc_stamp()},
+                   "message": {"system": system, "planet": planet,
+                               "deposit_ids": ids, "reason": str(reason or "")[:200]}}
+        url = f"{self.base_url}/v1/staff/merge"
+
+        def go():
+            reply = post_json(url, payload, headers=self._headers())
+            count = int(reply.get("merged") or 0)
+            return "Merged on the community map: %d other cop%s into one." % (
+                count, "y" if count == 1 else "ies")
+        self.worker.submit(STAFF_EDIT_TAG, go)
         return True
 
     def wing(self, code: str, beat: dict) -> bool:

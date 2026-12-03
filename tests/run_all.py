@@ -18,6 +18,14 @@ os.environ["LOCALAPPDATA"] = os.path.join(
 # The same net on Linux (1.10039), where the data folder follows
 # $XDG_DATA_HOME.
 os.environ["XDG_DATA_HOME"] = os.path.join(os.environ["LOCALAPPDATA"], "xdg")
+# The backup folder and Documents are not under either, and a build on the
+# commander's own PC filled the real backup folder with test backups (it keeps
+# 30, so real ones were pushed out) and wrote a support bundle into the real
+# Documents (1.202). Both now follow these, so no check can reach them.
+os.environ["EDSMT_BACKUP_DIR"] = os.path.join(
+    os.path.dirname(os.environ["LOCALAPPDATA"]), "backup")
+os.environ["EDSMT_DOCUMENTS_DIR"] = os.path.join(
+    os.path.dirname(os.environ["LOCALAPPDATA"]), "Documents")
 # No check reaches the internet either (1.10042). tests/offline holds a
 # sitecustomize.py, which Python loads by itself in every check started from
 # here, and it lets a check connect to this machine only. On a PC where the
@@ -179,7 +187,38 @@ CHECKS = [
     ("1.202: the rig spacing warning says what it measures", "test_1202_rigspacing.py"),
     ("1.202: Where it counts says how old each state is", "test_1202_powerage.py"),
     ("1.202: one label on every HCS address, and a place for a code", "test_1202_hcs.py"),
+    ("1.202: tests never write into the real backup folder or Documents", "test_1202_realfolders.py"),
+    ("1.202: A site from landing to leaving - what EDSMT does by itself and what you press", "test_1202_sitewalk.py"),
     ("1.202: prices for what the Rhino digs - the map's times read, all its commodities shared, Demand 0 at a station kept, your own read on System prices, sell one tonne first", "test_1202_prices.py"),
+    ("1.202: Still there? is never asked again inside a visit - not by distance, not for a rig or mined deposit", "test_1202_visit.py"),
+    ("1.202: Rhino full and Ship full come from the session's own average", "test_1202_fill.py"),
+    ("1.202: System prices, Find and the ship's estimates list only what the Rhino digs, under the for box", "test_1202_minedonly.py"),
+    ("1.202: no wording asks the commander to board the ship; the hold is kept from the journal's transfers", "test_1202_shiphold.py"),
+    ("1.202: Show me round brings the Map forward first, from any tab", "test_1202_tour.py"),
+    ("1.202: Find > Deposits has an Amount column, Depleted marked, in the table, Copy all and CSV", "test_1202_findamount.py"),
+    ("1.202: three recorded lines that nothing said - none in range, clear to deploy, landing list ranked", "test_1202_unspoken.py"),
+    ("1.202: deleting a find takes it off the community map, kept until it has, and it is never brought back - after a restart, and for every copy of that spot", "test_1202_delete.py"),
+    ("1.202: Tidy my finds merges your own doubles into one, here and on the map", "test_1202_tidy.py"),
+    ("1.202: staff correct a find, or merge the finds on one spot, from the map window", "test_1202_staffmap.py"),
+    ("1.202: a key for each of the second Rhino's rigs, and a Rhino is not asked to collect the other's", "test_1202_rigkeys.py"),
+    ("1.202: double-click the system and body line to copy it", "test_1202_copywhere.py"),
+    ("1.202: closing the window cancels its timers, and say() and show_welcome() do nothing once it has gone", "test_1202_closing.py"),
+    ("1.202: the Map tab's band carries every Earnings card, from the same figures, in as many rows as the window needs", "test_1202_mapband.py"),
+    ("1.202: every figure on the session cards checked against arithmetic done by hand", "test_1202_cardsums.py"),
+    ("1.202: every stat card in the app wears one look, made by the one helper", "test_1202_cardlook.py"),
+    ("1.202: the OBS pages' rows sit on one baseline; the Earnings cards page /cards, its switches and figures", "test_1202_obscards.py"),
+    ("1.202: more takes and asides for Celestia, and a take is never one of the last two said", "test_1202_voicepicks.py"),
+    ("1.202: Still there? is a recording in every voice (71 Basic lines a voice)", "test_1202_stillthere.py"),
+    ("1.202: a distance and a clock position from a voice's recordings, else not said", "test_1202_clockblocks.py"),
+    ("1.202: one deposit is one target on the compass, the targets list and nearest", "test_1202_onespot.py"),
+    ("1.202: the due-a-check line is not said while he works, and once a visit", "test_1202_duecheck.py"),
+    ("1.202: arriving says one line at most, once a visit, never with a rig on it", "test_1202_arrival.py"),
+    ("1.202: Settings opens once, and asking again brings it forward", "test_1202_onesettings.py"),
+    ("1.202: the high-gravity warning is for a landing, never for flying past a body or beside a gas giant", "test_1202_gravity.py"),
+    ("1.202: the tick is cheap when nothing has changed - boxes drawn again only for what changed, words measured once, a slow tick says so in the log", "test_1202_ticktime.py"),
+    ("1.202: Help fix EDSMT - a support bundle after each session, once, kept five, nothing secret, nothing over 8 MB", "test_1202_testerbundle.py"),
+    ("1.202: Inara's address with its slash, a redirected POST keeps its body on the same host only, and no blame without proof", "test_1202_inara.py"),
+    ("every text file is opened with its encoding named - the app, the build scripts and the tests", "test_text_encoding.py"),
     ("1.10042: what a paired install may have - supporter voices, checked offline", "test_110042_perks.py"),
     ("the real toolkit, on a real display", "test_gui.py"),
 ]

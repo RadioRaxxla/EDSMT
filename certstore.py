@@ -24,7 +24,7 @@ import urllib.request
 SERVER_AUTH = "1.3.6.1.5.5.7.3.1"
 STORES = ("CA", "ROOT")
 
-_state = {"context": None, "read": None, "now": None}
+_state = {"context": None, "read": None, "now": None, "also": ()}
 _lock = threading.Lock()
 
 
@@ -136,13 +136,20 @@ class Handler(urllib.request.HTTPSHandler):
         return self.do_open(http.client.HTTPSConnection, req, context=installed())
 
 
-def install(read=None, now=None):
+def install(read=None, now=None, also=None):
     """Make every urllib request this process sends use the trust above.
     Costs nothing now: the stores are read when the first request goes.
-    Returns the opener it installed."""
+    Returns the opener it installed.
+
+    `also` is other handler classes the same opener is to carry (how a
+    redirect is followed, 1.202). They are remembered, so a later install()
+    that does not name them keeps them."""
     with _lock:
         _state["context"], _state["read"], _state["now"] = None, read, now
-    opener = urllib.request.build_opener(Handler())
+        if also is not None:
+            _state["also"] = tuple(also)
+        extra = [made() for made in _state["also"]]
+    opener = urllib.request.build_opener(Handler(), *extra)
     urllib.request.install_opener(opener)
     return opener
 

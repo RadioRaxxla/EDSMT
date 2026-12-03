@@ -86,8 +86,9 @@ for load in range(8):
     many.note(0, base)
     for n in range(1, 73):
         many.note(n, base + n * (10.0 + load))
-check("the average is of the last five loads", many.loads_timed() == 8
-      and abs(many.average() - sum(71 * (10.0 + k) for k in range(3, 8)) / 5) < 1, many.average())
+# 1.202: of every load this session, the number shown beside it.
+check("the average is of every load timed", many.loads_timed() == 8
+      and abs(many.average() - sum(71 * (10.0 + k) for k in range(8)) / 8) < 1, many.average())
 
 print("== the words ==")
 check("minutes", FT.span_text(24 * 60) == "24m" and FT.span_text(59) == "1m" and FT.span_text(20) == "<1m")
@@ -134,7 +135,7 @@ check("the old callers are unchanged", STL.build({}, True, 0.3, False, 9.0, "Fel
 print("== wired into the app ==")
 app = read("edsmt.py")
 check("the app keeps a clock and feeds it what the Rhino holds",
-      "FT.FillClock()" in app and "self.fill_clock.note(" in app)
+      ("FT.FillClock()" in app or "FT.clock_for(" in app) and "self.fill_clock.note(" in app)
 check("and hands the fill lines to the STATUS box", "fill=self.fill_lines(" in app)
 check("with a switch in Settings", '"overlay_status_fill"' in app and "STATUS line: Rhino and ship full in" in app)
 check("filltimer is in both build specs", all('"filltimer"' in read("build", s)

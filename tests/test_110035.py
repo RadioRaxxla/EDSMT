@@ -308,7 +308,7 @@ check("the merit rate learnt from the two sales (a made-up rate)",
 check("and it is remembered", SV.MeritRate(os.path.join(TMP, "merits")).per_credit() == per)
 check("the ratio is kept per commodity, in the file as well",
       set(rate.rates()) == {"Iridium"} and rate.rates()["Iridium"]["pairs"] == 2
-      and json.load(open(os.path.join(TMP, "merits", SV.MERITS_FILE)))["rates"]["Iridium"]["pairs"] == 2,
+      and json.load(open(os.path.join(TMP, "merits", SV.MERITS_FILE), encoding="utf-8"))["rates"]["Iridium"]["pairs"] == 2,
       rate.rates())
 
 # Each commodity at its own rate, once it has its own two sales. One that
@@ -575,14 +575,16 @@ ROWS = [
     {"commodity": "Bromellite", "station": "B Port", "sell": 0, "demand": 50},
     {"commodity": "Grandidierite", "station": "G Port", "sell": 400000, "demand": 999999,
      "seen": stamp(3600), "source": "Some-Provider-Index"},
-    {"commodity": "Musgravite", "station": "M Port", "sell": 600000, "demand": 12,
+    {"commodity": "Iridium", "station": "M Port", "sell": 600000, "demand": 12,
      "seen": stamp(600), "source": "community"},
     {"commodity": "Monazite", "station": "Z Port", "sell": 300000, "demand": 3,
      "seen": stamp(3 * 86400), "source": "Some-Provider-Index"},
 ]
 best = A.system_price_rows(ROWS, best_only=True)
 check("the most expensive first, not alphabetical",
-      [r["commodity"] for r in best] == ["Musgravite", "Monazite", "Alexandrite"], best)
+      [r["commodity"] for r in best] == ["Iridium", "Monazite", "Alexandrite"], best)
+# 1.202: the row that was Musgravite is Iridium now - a commodity the Rhino
+# does not dig is not a row at all (tests/test_1202_minedonly.py).
 check("a placeholder demand is a dead row, not shown", all(r["commodity"] != "Grandidierite" for r in best))
 pw = A.EarningsWindow.__new__(A.EarningsWindow)
 src_col = A.PRICE_HEADERS.index("Source")

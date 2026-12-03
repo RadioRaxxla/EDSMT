@@ -627,11 +627,16 @@ if HAVE_DISPLAY:
                   for i in range(app.help_menu.index("end") + 1)]
         # 1.10042: the map's key is on it too, after the tour, and it ends
         # with the voice packs link, named for what it is.
-        check("its menu: Welcome, Show me round, Map key, User guide, Report a bug, Changelog, What did it say?, Voice packs, Keeping the map right",
+        check("its menu: Welcome, Show me round, Map key, User guide, Report a bug, Changelog, What did it say?, Voice packs, A site from landing to leaving, Tidy my finds, Keeping the map right",
               labels == ["Welcome", "Show me round", "Map key - how to customise the map",
                          "User guide", "Report a bug", "Changelog",
                          "What did it say? - the last spoken lines",
                          "Voice packs: HCS (affiliate link)",
+                         # 1.202: what is by itself and what needs a press.
+                         "A site from landing to leaving",
+                         # 1.202: your own doubles, merged into one (changed
+                         # on purpose with Tidy my finds).
+                         "Tidy my finds - merge doubles",
                          # 1.10042: the how-to for checking the map, last.
                          "Keeping the map right - checking deposits"],
               labels)

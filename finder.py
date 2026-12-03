@@ -747,3 +747,13 @@ def mode_spec(spec, mode):
         if name not in shown:
             out[key] = SPEC_OFF[key]
     return out
+
+
+def amount_text(row):
+    """What a find says is left (1.202): High, Medium or Low, "Depleted" for
+    one that is worked out - the flag, or the amount's own word for it - and
+    "-" where nobody said."""
+    row = row or {}
+    if row.get("worked_out") or SV.is_depleted(row.get("amount")):
+        return "Depleted"
+    return str(row.get("amount") or "").strip() or "-"

@@ -276,13 +276,23 @@ for _node in _ast.walk(_tree):
 # the window's own widgets - stacking inside one window, not a window.
 # 1.10042 (C9): show_sites_key brings My sites up over the game, run only by
 # the key (or joystick button) the commander bound to it.
+# 1.202: open_site_walk brings the walk-through forward when it is asked for
+# again - from Help or the button on the welcome window, each a click.
 check("only windows opened by a click, a typed box and the key capture do",
       set(_raisers) == {"open_sites", "open_land", "open_materials", "_capture", "show",
+                        "open_site_walk",
                         "show_tab", "lift", "focus_force", "pop_out",
                         "_paint_dock_button", "show_welcome", "_hold_keyboard",
                         "open_map_key", "light", "show_sites_key",
                         # 1.10042: the spoken-lines window, opened by its button or from Help.
-                        "open_voice_history"},
+                        "open_voice_history",
+                        # 1.202: Tidy my finds brings its window forward when it is asked
+                        # for again - from its button on My sites or from Help, each a click.
+                        "open_tidy",
+                        # 1.202: open_settings brings the one Settings window forward when it
+                        # is asked for again - the Settings button, Help, the welcome window
+                        # or a link naming a tab, each a click.
+                        "open_settings"},
       _raisers)
 
 print("== every copy goes through the one clipboard writer ==")

@@ -139,7 +139,7 @@ c.execute("CREATE TABLE bookmarks (id INTEGER, url TEXT)")
 c.commit()
 c.close()
 text = os.path.join(data_root, "Another", "readme.db")
-with open(text, "w") as h:
+with open(text, "w", encoding="utf-8") as h:
     h.write("not a database at all")
 found = IDB.locate(environ={}, home=home)
 check("the database is found by looking, with no name given", [f["path"] for f in found][:1] == [live], found)

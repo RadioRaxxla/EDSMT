@@ -6,89 +6,191 @@ The version is in the app's title bar. Quote it on a bug report.
 
 ## 1.202
 
-Faults found in play, fixed. A find on the community map under your CMDR name
-is yours again, one spot is one deposit, and Still there? is asked when you
-come back to a site, not while you work it.
+Faults found in play, fixed.
 
 ### Fixed
 
-- **Your own find shown as somebody else's.** A find on the community map
-  under your CMDR name that this PC's records no longer held - a new PC, a
-  second install, records put back from an older copy - was drawn as "shared
-  by" your own name, could not be updated or edited, and marking it again put
-  a second copy of the same spot on the map. It is now brought back into your
-  records when the map answers for that body, dated the day you first marked
-  it, and is yours to update, edit and delete.
-- **UPDATE works on any deposit on the map.** Standing on another commander's
-  deposit, UPDATE tells the map it is still there and DEPOSIT DEPLETED that it
-  is worked out, asked or not. Nothing tells you to mark a deposit again to
-  make it yours.
-- **MARK beside a deposit already on the map.** The same commodity within
-  100 m under another commander's name is that deposit: MARK says so and
-  offers UPDATE, as it does beside one of your own. A second press adds a
-  deposit of your own.
-- **SRV fuel read 0.00 t in the Rhino.** It now reads the Rhino's own tank.
-- **Still there? asked over and over.** It is for coming back to a site. A
-  deposit asked about, marked, updated or answered on this visit is not asked
-  about again, nor announced again, until you have been more than 2 km from
-  it, on another body or in another system. Docking the Rhino is not leaving.
-- **Too close to a rig, when the game said it was not.** EDSMT measures along
-  the ground as if it were level; on a slope the game's own range is longer.
-  From four fifths of the spacing up to the spacing the boxes now say CLOSE TO
-  RIG with the level distance, and to check the game's range. TOO CLOSE is
-  kept for nearer than that.
-- **Inara not answering, on the status line again and again.** A send that
-  fails is said once; while it goes on failing, now and then, with since when;
-  and once when it answers again.
-- **No price anywhere for most of what the Rhino digs.** Four faults, found
-  from one sale. Prices were shared with the community map for the first
-  thirteen surface commodities only, so Monazite and two dozen others never
-  were: every commodity the Rhino digs is shared now. A price with Demand 0
-  was left out of every table and estimate, though a station buys the hold at
-  the price it lists whatever its demand: such prices are kept, and only a
-  fleet carrier with Demand 0 is left out. Every price another commander
-  shared read "age unknown - stale", because the map's times were not read:
-  they are. And System prices never showed your own read of a board: it does,
-  with the newer of yours and the map's.
-- **Docked with a hold nobody was "demanding", no Selling here line.** The
-  quote on docking is for the whole hold at a station, whatever its demand.
-- **Powerplay, what the hold should earn, said "about 0 merits".** With no
-  price known in the system the hold is to be sold in, the estimate is made
-  from what your own sales of that commodity have been paid; with nothing to
-  go by it says so. Old sales of other cargo are no longer listed under it.
-- **Merits the game pays in two lines for one sale** are both counted towards
-  what a tonne is paid. Older journals are read once more to put that right.
+- **Still there? asked again and again.** It is asked once when you come back
+  to a body and drive onto a deposit of yours. Never for a deposit with a rig
+  on it or one you have mined from, never because you drove to the ship, and
+  not again until you leave the body. "Left ... without UPDATE" is said once
+  a deposit at most.
+- **The same deposit twice on the compass.** Finds of one commodity within
+  the map's one-spot distance are one target on the compass, the scope, the
+  targets list, the nearest lists, the spoken directions and the map. Yours
+  stands for the spot before anybody else's, otherwise the newest reading.
+- **"One of ours nearby hasn't been looked at in a while" while you work.** It
+  is not said in the first two minutes after EDSMT starts, while a rig of
+  yours is down on the body or a session in which you have mined there is
+  running, about a deposit you are on, have a rig on or have mined from, or
+  more than once in a visit to a body.
+- **"That's the spot" and the top-earner line every time you drove back onto
+  a deposit.** Driving onto a deposit says one line at most: the question if
+  it is due, else the value line, else the arrival line. Each is said once for
+  a deposit in a visit to the body, never for one with a rig on it or mined
+  from, and not again after a restart in the middle of the visit.
+- **Settings opened twice.** Asking for Settings again brings the open window
+  forward, on the tab asked for. Closing it lets it open again.
+- **Told to board the ship.** After logging in while in the Rhino, EDSMT lost
+  the ship's hold and asked you to board, which loses the rigs left out. It
+  keeps the hold, counts what the Rhino moves to it, and never asks.
+- **Started fresh after logging in aboard the Rhino.** When the newest
+  journal names no ship, EDSMT reads the one journal before it, once, for the
+  ship, its capacity and its hold, and counts on from there. If that journal
+  ends in another ship, or has no hold for the ship, the hold is left unknown
+  rather than guessed.
+- **System prices listed cargo the Rhino does not dig.** Only mined
+  commodities are shown, in every price table.
+- **Rhino full and Ship full swung about.** They come from the session's
+  average. Rhino load averages every load this session.
+- **Show me round**, started from another tab, goes to the Map first.
+- **Your own find shown as somebody else's.** A find on the map under your
+  CMDR name that this PC's records had lost is brought back, and is yours to
+  update, edit and delete.
+- **MARK beside a deposit already on the map** offers UPDATE and no longer
+  adds a second copy. UPDATE and DEPOSIT DEPLETED work on any deposit.
+- **A deleted find came back seconds later.** Delete now takes every copy of
+  that spot under your name off the community map as well, and where it was is
+  kept across a restart for the map's own distance for one spot, so no copy of
+  it is brought back.
+- **Editing a find of your own left the old copy on the map.** Change it to
+  another commodity, or move it beyond the map's one spot, and the old copy is
+  taken off the community map as well, with the edited find kept. An edit of
+  rigs, amount or density takes nothing off.
+- **A delete kept while offline took a new find off the map.** If you mark
+  the same spot again before the map is reached, the new find is the one put
+  back after the old copies are taken off.
+- **A delete the map refused was asked again every two minutes.** It is asked
+  once; EDSMT says the map would not take it off, and stops.
+- **SRV fuel read 0.00 t in the Rhino.** It reads the Rhino's own tank.
+- **The high-gravity warning came up while flying past.** Beside a station
+  or a construction site in orbit of a heavy world, a gas giant among them,
+  the red triangle took the middle of the screen. It is shown for a landing
+  only: as you enter orbital cruise or come down to a body you can land on,
+  or while you are on it. Thanks to the tester who reported it.
+- **Too close to a rig, when the game said it was not.** On a slope the
+  game's range is longer than the level distance: near the limit the boxes
+  say CLOSE TO RIG, and TOO CLOSE is kept for nearer.
+- **No price for most of what the Rhino digs.** Every mined commodity is
+  shared and priced. A station showing Demand 0 still buys at its listed
+  price. Shared prices show their real age. System prices shows your own read
+  of a market.
+- **Powerplay said "about 0 merits".** With no price known, the estimate uses
+  what your own sales were paid, or says there is nothing to go by. Merits
+  paid in two lines for one sale are both counted.
+- **Inara updates that stopped on 28 November.** The fault was EDSMT's own:
+  it sent to Inara's address without its last slash, Inara began answering
+  that address with "moved", and a moved request arrived empty and came back
+  empty. EDSMT now sends to the right address, and a request that is moved
+  keeps what it carries, to the same site only. Nothing was wrong with Inara
+  or with your key.
+- **Inara not answering** is said once, not over and over, and EDSMT no
+  longer says whose fault a failure is when it cannot know.
+- **A crash on closing.** A timer that fired after the window was closed
+  tried to write to it. Closing now cancels every waiting timer, and the status
+  line and the welcome window do nothing once the window has gone.
+- **A Rhino was offered the other Rhino's rigs.** A Rhino can only collect its
+  own. Lists of rigs now put the Rhino you are in first and say "Rhino B's -
+  only Rhino B can collect it" against the other's, COLLECT RIG is not shown
+  for them, and marking one up from the wrong Rhino asks for a second press.
+- **Session figures put right.** A time half a minute away read "0m". Rates an
+  hour showed wild figures in a session's first seconds; they wait a minute
+  now. The overlay's t/hr and the spoken "Rhino full in five minutes" could
+  disagree with the cards. A Rhino back aboard still counted its last tonnes
+  against Rhino full and Ship full. Every figure on the cards is now checked
+  against sums done by hand.
+- **OBS page rows not lined up.** A label and its figure sit on one baseline,
+  on the overlay and the viewer card.
+- **A long figure cut off on an Earnings card** ("in 14h 24m  300/1200 t").
+  The cards are as wide as the longest figure needs.
+- **A laggy, busy window.** The window's one thread was working a third to
+  half of the time even with nothing happening, because it drew the map and
+  every overlay box from scratch each tick. A box is now drawn again only when
+  what it shows has changed, words on the overlay are measured once, and the
+  survey picture is worked out again only when the map or you have moved.
+  Parked, a tick takes a few milliseconds instead of most of a second. What is
+  shown, and when, is as before.
 
 ### Changed
 
-- **The proximity sonar is off.** It is switched off once on updating and is
-  off in a new install. It is still under Settings, Audio.
-- **The overlay only while you drive a Rhino** is on in a new install. A copy
+- **The map takes 20 of your own deletes a day**, for one CMDR name, so that
+  nobody can clear another commander's finds. Past that the delete is kept,
+  EDSMT says so once ("This one is kept and will be taken off tomorrow"), and
+  asks again after the time the map gives, never sooner. An edit that takes an
+  old copy off counts as one.
+- **Staff: Correct (staff) can move a find.** Put the planning circle where the
+  find belongs after the first press; the second sends its centre with the
+  correction. A move of more than one spot asks for one more press.
+
+- **Find > Deposits has an Amount column.** Depleted finds are marked, in the
+  table, Copy all and the CSV.
+- **The proximity sonar is off.** It is still under Settings > Audio.
+- **A new install shows the overlay only while you drive a Rhino.** A copy
   already in use keeps what it had.
-- **Deleting a deposit** takes it out of your records and says the community
-  map keeps its copy.
-- **Where it counts** says when a system's Powerplay state was seen, if that
-  was before this week's cycle, and counts them under the table.
-- **The release notes** list what is new, changed and fixed under their
-  opening lines.
+- **Where it counts** says how old each system's Powerplay state is.
+- **Leaderboard > Merits from mining lists a commander once their EDSMT has
+  sent their Powerplay standing.** Every version since 1.10038 does. A copy
+  older than that stood on the list with a blank rank beside it; its merits are
+  kept and it is listed again after an update.
+- **Delete says what happened to the map's copy.** "Deleted, and taken off the
+  community map: 2 copies", or "Deleted here. The map could not be reached; it
+  will be taken off when it can" - and it is, by itself, when it can.
 
 ### New
 
-- **First steps on the welcome window.** Join the Discord, open your member
-  page, pair EDSMT with it, and the streamers' guide, in order, each with its
-  button.
-- **Sell 1 t first.** Docked with a commodity your own sales have not yet
-  priced in merits, EDSMT says to sell one tonne first; after any sale that
-  leaves more of it aboard it says what a tonne was paid, in credits and
-  merits, and what the rest of the hold comes to.
-- **Three more cards on Earnings, This session.** Rhino full and Ship full:
-  when each will be full at the rate you are mining, the Rhino of its 72
-  tonnes. Est. merits: what the session should end on, from what the game has
-  paid so far and what your own sales have been paid.
-- **Staff: take a find off the map from the map.** With a staff token, a find
-  picked on the map has Take off the map (staff) under its details. Press it
-  twice.
+- **Help fix EDSMT: a support bundle after each session.** One switch in Settings >
+  About, off to begin with. When it is on, a Rhino session ending makes the support
+  bundle and sends it to the Radio Raxxla team, at most once in ten minutes, with one
+  line on the status line. It turns trace mode on with it and puts it back when it is
+  turned off. "Send one now" does the same by hand.
+- **A slow tick is written down.** When one pass of the window's work takes a
+  quarter of a second or more, the app's log gets one line naming the slowest
+  part, at most once a minute, so a support bundle shows it.
+- **The Map tab's empty band shows the Earnings cards.** Time, Mined, t/hr,
+  Est. value, Cr/hr, the merits, Rhino full, Ship full and the new Rhino load,
+  then Rigs down and Coverage, from the same figures as Earnings so they cannot
+  disagree. A label says which session; with none running it shows the last.
+  The cards sit in as many rows as the window needs, and compact on a narrow one.
+- **The Earnings cards on OBS.** A new page, `/cards`, is a Browser Source of its
+  own to place where you like, in the same look as the overlay. Settings >
+  Overlay > Streaming has a switch for each card (Time, Mined, t/hr, Est.
+  value, Cr/hr, Rhino full and Ship full are on to start with), and a change
+  is live at once.
+- **Rhino load** is a card on Earnings as well: the last Rhino load's time and the
+  session's average.
+- **A site from landing to leaving.** Help has a short walk-through of one site: at
+  each step, what EDSMT does by itself and what needs a press.
+- **First steps on the welcome window.** Discord, your member page, pairing,
+  and the streamers' guide, each with its button.
+- **Sell 1 t first.** Docked with a commodity your sales have not priced in
+  merits yet, EDSMT says so; after a sale it says what a tonne paid and what
+  the rest of the hold comes to.
+- **Three more Earnings cards:** Rhino full, Ship full and Est. merits.
+- **Three more spoken lines:** no deposit in scanner range, clear to deploy
+  the Rhino, and the landing list ranked.
+- **Three HCS products on the welcome window:** the Commander Pass and the
+  Stream Deck and mobile connectors, under the HCS Voice Packs button.
+  Affiliate links, as it says there.
+- **Staff: take a find off the map** from the map window, and correct it or
+  merge the finds on one spot into one.
+- **Tidy my finds** (My sites, and Help) lists your own doubles - the same
+  commodity on one spot - and merges each set into one, here and on the map.
 - **Testers credited in About:** CMDR 2020HeinSite and CMDR SnazzyNinja.
+- **Double-click the system and body line** at the top of the window to copy
+  it to the clipboard. With streamer mode hiding the names, nothing is copied.
+- **Keys for a second Rhino's rigs.** Shift+Alt+4 to Shift+Alt+9 put its rigs
+  down and Shift+AltGr+4 to Shift+AltGr+9 pick them up. The first Rhino keeps
+  Alt+4 to Alt+9 and AltGr+4 to AltGr+9, and each set acts on its own Rhino
+  whichever you are driving. A copy already in use gets the new keys once,
+  unless you had changed that key. Settings, the guide and Help show them.
+- **More ways of saying things.** Celestia has more takes of the lines she says
+  most, more wordings of her reminders and reactions, and twelve more lore
+  asides. A take is never one of the last two said.
+- **The question and clock directions in the recorded voices.** "Still there?
+  Update, or deposit depleted." is a recording in all four voices, so a
+  recorded voice says it. A direction to a pin, a waypoint or a rig is said as
+  a distance and a clock position by a voice that has the recordings; a
+  recorded voice that lacks a part says nothing.
 
 ---
 

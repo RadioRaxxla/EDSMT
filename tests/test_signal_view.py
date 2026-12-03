@@ -283,8 +283,8 @@ check("every rig key is registered, down and up",
 src = open(A.__file__, encoding="utf-8").read()
 check("and each runs its own rig",
       'table["rig%d" % n] = ("Rig %d down" % n,' in src
-      and "lambda n=n: self.drop_rigs(n))" in src
-      and "lambda n=n: self.rig_up(n))" in src)
+      and "lambda n=n: self.drop_rigs(n, RK.FIRST))" in src
+      and "lambda n=n: self.rig_up(n, RK.FIRST))" in src)
 old = {"hotkey_deposit": "F10", "hotkey_location": "F9", "hotkey_rigs": "",
        "hotkey_border": "", "rig_warn_m": 1000}
 del A.SETTINGS_NOTICE[:]
@@ -295,7 +295,7 @@ check("a file from 1.10028 moves to the new keys",
       [merged[n] for n in WORK])
 check("and the guessed 1 km rig warning becomes the measured one",
       merged["rig_warn_m"] == A.DEFAULT_SETTINGS["rig_warn_m"])
-check("and says which layout it has", merged["hotkey_defaults"] == A.KEYS_LEVEL == 5)
+check("and says which layout it has", merged["hotkey_defaults"] == A.KEYS_LEVEL == 6)
 check("and the commander is told once, at start-up",
       any("Alt+4 to Alt+9" in note for note in A.SETTINGS_NOTICE),
       A.SETTINGS_NOTICE)
@@ -372,7 +372,7 @@ for path in (clean, rude):
     check("%s is plain PCM with nothing else in it" % os.path.basename(path),
           raw[:4] == b"RIFF" and raw[12:16] == b"fmt " and raw[36:40] == b"data"
           and b"Users" not in raw and b"Voicemeeter" not in raw)
-spec = open(os.path.join(os.path.dirname(HERE), "build", "EDSMT.spec")).read()
+spec = open(os.path.join(os.path.dirname(HERE), "build", "EDSMT.spec"), encoding="utf-8").read()
 check("both go into the build", "rig-warning.wav" in spec
       and "rig-warning-profane.wav" in spec)
 check("and there is a switch for which (the profane one by default, 21 Oct 2026)",

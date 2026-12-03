@@ -508,10 +508,10 @@ def _cards():
     try:
         win = app.open_earnings()
         pump(6)
-        check("the seven cards of 1.10038, in their order, with the three of 1.202 among them",
+        check("the seven cards of 1.10038, in their order, with the four of 1.202 among them",
               tuple(win.cards) == ("Time", "Mined", "t/hr", "Est. value", "Cr/hr",
                                    "Merits earned", "Est. merits", "Merits/hr", "Rhino full",
-                                   "Ship full"), tuple(win.cards))
+                                   "Ship full", "Rhino load"), tuple(win.cards))
         values = {name: text_of(value) for name, (_box, value) in win.cards.items()}
         seven = {name: values.get(name) for name in ("Time", "Mined", "t/hr", "Est. value", "Cr/hr",
                                                      "Merits earned", "Merits/hr")}
@@ -547,7 +547,11 @@ def _cards():
         app.geometry("1600x1000")
         pump(6)
         tops = {box.winfo_y() for box, _v in win.cards.values()}
-        check("on a wide window the cards are one row", len(tops) == 1, tops)
+        # 1.202: eleven cards, each as wide as its longest figure needs, so
+        # two rows at most on a wide window and none of them cut off.
+        check("on a wide window the cards are one row or two, none cut off",
+              len(tops) <= 2 and all(box.winfo_width() >= box.winfo_reqwidth() for box, _v in win.cards.values()),
+              (tops, [(n, b.winfo_width(), b.winfo_reqwidth()) for n, (b, _v) in win.cards.items()]))
         app.geometry("900x700")
         pump(10)
         right = win.winfo_rootx() + win.winfo_width()

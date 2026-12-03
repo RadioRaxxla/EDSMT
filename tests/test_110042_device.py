@@ -330,8 +330,8 @@ check("it says what it can and cannot point", any("sonar" in t.lower() and "defa
       [t for t in labels(win.pages["Audio"]) if "sonar" in t.lower()])
 box.set("Speakers (Realtek)")
 win.save()
-settle_until(lambda: json.load(open(A.SETTINGS_FILE)).get("audio_device") == SPEAKERS)
-check("saved by its id", json.load(open(A.SETTINGS_FILE)).get("audio_device") == SPEAKERS)
+settle_until(lambda: json.load(open(A.SETTINGS_FILE, encoding="utf-8")).get("audio_device") == SPEAKERS)
+check("saved by its id", json.load(open(A.SETTINGS_FILE, encoding="utf-8")).get("audio_device") == SPEAKERS)
 
 print("== the app points the speaker ==")
 app.voice.say_line = lambda *a, **k: True
@@ -370,7 +370,7 @@ check("offered as not connected, and shown", options[-1] == ("Chosen device (not
 check("a note says the default is used meanwhile", any("not connected" in t.lower() and "default" in t.lower()
                                                        for t in labels(win.pages["Audio"])), labels(win.pages["Audio"])[-8:])
 win.save()
-check("Save keeps it", json.load(open(A.SETTINGS_FILE)).get("audio_device") == "gone-id")
+check("Save keeps it", json.load(open(A.SETTINGS_FILE, encoding="utf-8")).get("audio_device") == "gone-id")
 
 print("== where nothing can be pointed ==")
 write()
@@ -380,7 +380,7 @@ pump(5)
 check("no choice is shown", "audio_device" not in win.choices)
 check("and it is said plainly", any("not available" in t.lower() for t in labels(win.pages["Audio"])), labels(win.pages["Audio"])[-8:])
 win.save()
-check("the setting stays the default", json.load(open(A.SETTINGS_FILE)).get("audio_device", "") == "")
+check("the setting stays the default", json.load(open(A.SETTINGS_FILE, encoding="utf-8")).get("audio_device", "") == "")
 
 print("== the guide ==")
 guide = open(os.path.join(REPO, "docs", "GUIDE.md"), encoding="utf-8").read()

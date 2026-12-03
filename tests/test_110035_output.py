@@ -640,8 +640,8 @@ check("the reader has the ship's capacity from this journal's Loadout, by ship I
 check("the Rhino's own hold is whatever its last tick said", rd.srv_total == 72 and card["rhino_t"] == 72)
 check("the ship's hold was never stated, so it is not known - not guessed from the transfers",
       card["known"] is False and card["tonnes"] is None, card)
-check("it says tonnes unloaded this trip and to board the ship",
-      card["title"] == "SHIP +51 t this trip" and card["detail"] == "BOARD SHIP FOR FULL HOLD"
+check("it says tonnes unloaded this trip, and never to board the ship (1.202)",
+      card["title"] == "SHIP +51 t this trip" and card["detail"] == SH.HOLD_COUNTED
       and card["state"] == "unknown" and card["trip_t"] == 51, card)
 # the Rhino docks: the ship's whole hold arrives 5-6 s later
 append_journal(f_a, [dict(DOCK, timestamp=at(3, 0, 0)),
@@ -718,7 +718,7 @@ f_c = ship_world("hold-c", [(TOO, base_events(at(2, 0, 0), extra=[
 rd_c, card_c = card_of(f_c, SH.CapacityBook())
 check("with no Loadout anywhere the tonnes are shown and the capacity is said to be unknown, not made up",
       card_c["known"] and card_c["capacity"] is None and card_c["title"] == "SHIP 300 t"
-      and card_c["detail"] == "capacity not known yet" and card_c["fraction"] is None and not card_c["full"], card_c)
+      and card_c["detail"] == SH.CAPACITY_LATER and card_c["fraction"] is None and not card_c["full"], card_c)
 # (d) two ships
 f_d = ship_world("hold-d", [(TOO, base_events(at(2, 0, 0), loadout=1298, ship_id=5, extra=[
     {"timestamp": at(2, 1, 0), "event": "Cargo", "Vessel": "Ship", "Count": 400},
@@ -736,13 +736,13 @@ check("and the hold stated for the second ship is measured against the second sh
 rd_d.ship_total = 300
 card = SH.hold_card(rd_d)
 check("tonnes above the capacity say the capacity is out of date rather than showing 117%",
-      card["capacity"] is None and card["stale"] and card["detail"] == "capacity out of date - board the ship"
+      card["capacity"] is None and card["stale"] and card["detail"] == SH.CAPACITY_LATER
       and card["fraction"] is None, card)
 check("a reader that does not track the hold gets no card", SH.hold_card(type("R", (), {})()) is None)
 
 # Cargo.json that did not change is not re-read as news every poll.
 f_e = ship_world("hold-e", [(TOO, base_events(at(2, 0, 0), loadout=1000, extra=[dict(LAUNCH, timestamp=at(2, 10, 0))]))])
-with open(os.path.join(f_e, "Cargo.json"), "w") as fh:
+with open(os.path.join(f_e, "Cargo.json"), "w", encoding="utf-8") as fh:
     json.dump({"timestamp": at(2, 0, 0), "event": "Cargo", "Vessel": "Ship", "Count": 100,
                "Inventory": [{"Name": "iridium", "Count": 100}]}, fh)
 rd_e = JN.JournalWatcher(f_e); rd_e.poll()
@@ -775,8 +775,8 @@ rd_unknown.poll()
 unknown.ship_book = SH.CapacityBook()
 unknown.flash = lambda title, detail="", colour=None: flashes.append((title, detail, colour))
 unknown.flash_ship_hold("Iridium:51")
-check("after a transfer with the ship unseen, the flash says tonnes this trip and to board the ship",
-      flashes[-1][:2] == ("SHIP +51 t this trip", "BOARD SHIP FOR FULL HOLD") and flashes[-1][2] == A.AMBER, flashes[-1])
+check("after a transfer with the ship unseen, the flash says tonnes this trip and never to board the ship (1.202)",
+      flashes[-1][:2] == ("SHIP +51 t this trip", SH.HOLD_COUNTED) and flashes[-1][2] == A.AMBER, flashes[-1])
 hold_app.flash_ship_hold("Iridium:17")
 check("and with it seen, the old flash: tonnes, capacity, room",
       flashes[-1][0].startswith("SHIP ") and "t room" in flashes[-1][0], flashes[-1])
@@ -827,10 +827,10 @@ check("a full hold reads HOLD FULL, in red, with the bar filled right across",
       and bars(full)[1][0][2] == bars(full)[0][0][2], words(full))
 rd_a.ship_total = None
 unseen = status_drawn(SH.hold_card(rd_a))
-check("an unseen hold reads BOARD SHIP FOR FULL HOLD, in amber, with no bar - there is nothing to measure",
-      any("BOARD SHIP FOR FULL HOLD" in t for t in words(unseen)) and bars(unseen) == []
+check("an unseen hold says it is counted from transfers, in amber, with no bar - there is nothing to measure (1.202)",
+      any("counted from what is moved" in t or "counting what is moved" in t for t in words(unseen)) and bars(unseen) == []
       and any(kw.get("fill") == OV.AMBER for n, _a, kw in unseen.calls
-              if n == "create_text" and "BOARD" in str(kw.get("text", ""))), words(unseen))
+              if n == "create_text" and "moved" in str(kw.get("text", ""))), words(unseen))
 old_style = status_drawn(None)
 check("with no card the box draws exactly what it drew before (the old one-line cargo text)",
       not any("BOARD SHIP" in t or "HOLD FULL" in t for t in words(old_style)))

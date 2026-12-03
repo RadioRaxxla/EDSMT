@@ -6,6 +6,8 @@ commander has it switched on in Settings > Overlay > Streaming.
 
     /overlay      a page made to sit over a capture of the game
     /viewer       a small card for a corner of the stream or a panel picture
+    /cards        the Earnings cards the commander switched on, in one row
+                  that wraps - its own Browser Source, placed where he likes
     /state.json   what both of them show
     /card.png     the latest session card (sessioncard.py)
 
@@ -52,6 +54,36 @@ _HEX = re.compile(r"#[0-9a-fA-F]{6}")
 
 # The shape of /state.json, for the tools that read it (docs/LOCAL-DATA.md).
 SCHEMA = 1
+
+# The cards page (1.202). Which cards it shows is the commander's choice,
+# one switch each in Settings > Overlay > Streaming; these are on to start
+# with. The figures are the app's own, handed in - nothing is worked out here.
+CARDS_ON_BY_DEFAULT = ("Time", "Mined", "t/hr", "Est. value", "Cr/hr",
+                       "Rhino full", "Ship full")
+# A card with no figure.
+DASH = "\u2014"
+
+
+def card_key(name):
+    """The setting that switches a card on the cards page: "Est. value" is
+    "stream_card_est_value"."""
+    return "stream_card_" + re.sub(r"[^a-z0-9]+", "_", str(name).lower()).strip("_")
+
+
+def card_default(name):
+    """Whether a card is on before anyone has chosen."""
+    return name in CARDS_ON_BY_DEFAULT
+
+
+def card_switches(settings, names):
+    """{card: on} for `names`, from the settings: a switch never saved takes
+    its default, so an install that has not seen these gets the usual set."""
+    settings = settings if isinstance(settings, dict) else {}
+    out = {}
+    for name in names:
+        value = settings.get(card_key(name))
+        out[name] = value if isinstance(value, bool) else card_default(name)
+    return out
 
 
 def _whole(value, low=0):
@@ -214,10 +246,28 @@ def doing_now(mined=None, rig_types=None, rigs_down=0, in_rhino=False):
     return "Surveying" if in_rhino is True or in_rhino == 1 else ""
 
 
+def _card_rows(cards, hide):
+    """The cards as /state.json lists them: [{"name", "figure", "on"}], in
+    the order given. A figure goes through streamer mode's rule like every
+    other line of text, though none of them is a name today."""
+    rows = []
+    for card in cards or ():
+        if not isinstance(card, dict):
+            continue
+        name = str(card.get("name") or "").strip()
+        if not name:
+            continue
+        figure = card.get("figure")
+        figure = DASH if figure is None or not str(figure).strip() else str(figure).strip()
+        rows.append({"name": name, "figure": str(hide(figure) or DASH),
+                     "on": card.get("on") is True})
+    return rows
+
+
 def stream_state(cmdr="", system="", body="", mined=None, seconds=0, running=False,
                  paused=False, cr_hr=0, merits=None, merits_estimated=False,
                  rigs_down=0, near=None, find=None, colours=None, hide=None, now=None,
-                 version="", rig_types=None, in_rhino=False):
+                 version="", rig_types=None, in_rhino=False, cards=None, cards_label=""):
     """What /state.json says, from plain values. Never raises.
 
     `rig_types` is what each rig that is down stands on and `in_rhino`
@@ -272,6 +322,8 @@ def stream_state(cmdr="", system="", body="", mined=None, seconds=0, running=Fal
         "nearest": nearest_deposit(near),
         "last_find": found,
         "colours": _colours(colours),
+        "cards": _card_rows(cards, hide),
+        "cards_label": str(cards_label or "").strip(),
         "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ",
                                  time.gmtime(time.time() if now is None else now)),
     }
@@ -299,8 +351,8 @@ body { font-family: Consolas, "Cascadia Mono", "DejaVu Sans Mono", monospace;
        line-height: 1.3; color: var(--text);
        text-shadow: 0 0 3px #000, 0 2px 4px #000; }
 .gone { opacity: 0; }
-.row { display: flex; justify-content: space-between; gap: 28px; }
-.label { color: var(--dim); letter-spacing: 1px; padding-top: 3px; }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 28px; }
+.label { color: var(--dim); letter-spacing: 1px; }
 .value { font-weight: bold; text-align: right; }
 .good { color: var(--green); }
 %s
@@ -364,7 +416,7 @@ _OVERLAY_STYLE = """body { font-size: 28px; }
 .where { font-size: 28px; color: var(--amber); }
 .system { font-size: 24px; color: var(--dim); margin-bottom: 8px; }
 .label { font-size: 24px; }
-.item { display: flex; justify-content: space-between; gap: 28px; font-size: 26px; padding-left: 22px; }
+.item { display: flex; justify-content: space-between; align-items: baseline; gap: 28px; font-size: 26px; padding-left: 22px; }
 .note { font-size: 24px; color: var(--dim); }"""
 
 _OVERLAY_PAINT = """  function paint(s) {
@@ -429,8 +481,33 @@ _VIEWER_PAINT = """  function paint(s) {
     }
   }"""
 
+# The Earnings cards (1.202): the same look and clearness as the overlay, no
+# panel behind the page, a small panel for each card.
+_CARDS_STYLE = """body { font-size: 24px; }
+#hud { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin: 12px;
+       transition: opacity 0.6s; }
+.which { flex: 0 0 100%; font-size: 20px; color: var(--dim); letter-spacing: 1px; }
+.card { box-sizing: border-box; max-width: 100%; padding: 8px 16px 10px;
+        background: var(--panel); border-top: 4px solid var(--orange); border-radius: 4px; }
+.title { font-size: 20px; color: var(--dim); letter-spacing: 1px; }
+.figure { font-size: 30px; font-weight: bold; overflow-wrap: anywhere; }"""
+
+_CARDS_PAINT = """  function paint(s) {
+    theme(s, 0.62);
+    hud.appendChild(el("div", "which", String(s.cards_label || "") || "NO SESSION"));
+    (s.cards || []).forEach(function (c) {
+      if (c.on !== true) { return; }
+      var box = el("div", "card");
+      var worth = (c.name === "Est. value" || c.name === "Cr/hr") && c.figure !== "\\u2014";
+      box.appendChild(el("div", "title", c.name));
+      box.appendChild(el("div", "figure" + (worth ? " good" : ""), c.figure));
+      hud.appendChild(box);
+    });
+  }"""
+
 OVERLAY_PAGE = _HEAD % ("EDSMT - Rhino session", _OVERLAY_STYLE, _OVERLAY_PAINT)
 VIEWER_PAGE = _HEAD % ("EDSMT - viewer card", _VIEWER_STYLE, _VIEWER_PAINT)
+CARDS_PAGE = _HEAD % ("EDSMT - cards", _CARDS_STYLE, _CARDS_PAINT)
 
 # The browser is told the same thing the pages promise: their own address
 # and nothing else.
@@ -441,7 +518,7 @@ PAGE_POLICY = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsaf
 # -- the server ----------------------------------------------------------------
 
 class _Handler(http.server.BaseHTTPRequestHandler):
-    """Four addresses, GET and HEAD only, nothing written to a console."""
+    """Five addresses, GET and HEAD only, nothing written to a console."""
 
     server_version = "EDSMT"
     sys_version = ""
@@ -477,8 +554,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if not self._host_ok():
             return self._send(403, "text/plain; charset=utf-8", b"Not from here.")
         path = urllib.parse.urlsplit(self.path).path
-        if path in ("/", "/overlay", "/viewer"):
-            page = VIEWER_PAGE if path == "/viewer" else OVERLAY_PAGE
+        if path in ("/", "/overlay", "/viewer", "/cards"):
+            page = {"/viewer": VIEWER_PAGE, "/cards": CARDS_PAGE}.get(path, OVERLAY_PAGE)
             return self._send(200, "text/html; charset=utf-8", page.encode("utf-8"),
                               {"Content-Security-Policy": PAGE_POLICY})
         if path == "/state.json":

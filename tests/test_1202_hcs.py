@@ -93,6 +93,35 @@ check("nothing is said about what a code is worth", not re.search(r"\d\s*%|off\b
 app = read("edsmt.py")
 check("the welcome window shows those words", "text=WL.hcs_words()" in app)
 
+print("== three products beside the store ==")
+# Asked for by HCS on 2 December 2026: three product pages, each built from
+# the product's handle with the same reference and the same label.
+from urllib.parse import urlsplit  # noqa: E402
+
+products = getattr(WL, "HCS_PRODUCTS", ())
+check("there are three", len(products) == 3, len(products))
+want = {"Commander Pass": "/products/commander-pass",
+        "Stream Deck connector": "/products/streamdeck-connector",
+        "Mobile connector": "/products/hcs-mobile-connector"}
+check("named plainly", [row[0] for row in products] == list(want), [row[0] for row in products])
+for row in products:
+    name, address, note = (tuple(row) + ("", "", ""))[:3]
+    bits = urlsplit(address)
+    check("%s: the store's own page for it, over https" % name,
+          bits.scheme == "https" and bits.netloc == "www.hcsvoicepacks.com" and bits.path == want.get(name), address)
+    check("%s: the reference whole, then EDSMT's label, and nothing else" % name,
+          bits.query == "sca_ref=4748595.5BP6LlL1r0&" + KEY + "=" + OURS and not bits.fragment, bits.query)
+    check("%s: its note says what opens and that it is an affiliate link" % name,
+          "HCS store" in note and "affiliate link" in note.lower(), note)
+    check("%s: no price and no sale" % name,
+          not re.search(r"[\u00a3$\u20ac]|\d\s*%|\bsale\b|discount|\boff\b|\bfree\b", name + " " + note, re.I), note)
+check("the welcome window draws them", "in WL.HCS_PRODUCTS" in app)
+if "in WL.HCS_PRODUCTS" in app:
+    check("under the HCS button and its affiliate line, above Useful links",
+          app.index("text=WL.hcs_words()") < app.index("in WL.HCS_PRODUCTS") < app.index('hud_header(body, "Useful links"'))
+check("the guide says they are there", "Commander Pass" in read("docs", "GUIDE.md"))
+check("the patch notes say so", "Commander Pass" in read("CHANGELOG.md"))
+
 print("== run with the rest ==")
 check("this file is in the list", "test_1202_hcs.py" in read("tests", "run_all.py"))
 

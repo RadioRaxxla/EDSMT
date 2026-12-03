@@ -31,6 +31,7 @@ import urllib.error
 import urllib.request
 
 import certstore as CS
+import redirects as RD
 
 TAG = "eddn"
 SETTING = "eddn_upload"
@@ -217,10 +218,23 @@ def envelope(item, cmdr, version):
             "message": item["message"]}
 
 
+_senders = []
+
+
+def _send(request, timeout=20.0, context=None):
+    """Send with this module's own trust, and with a redirected POST kept
+    whole (1.202): urlopen given a context makes a plain opener each time,
+    which sends a moved POST again as a GET with nothing in it."""
+    if not _senders:
+        _senders.append(urllib.request.build_opener(
+            urllib.request.HTTPSHandler(context=context), RD.KeepPost()))
+    return _senders[0].open(request, timeout=timeout)
+
+
 def upload(env, opener=None, timeout=20.0):
     """POST one message: (HTTP code, what came back). 0 when there was no
     answer at all. Never raises."""
-    opener = opener or urllib.request.urlopen
+    opener = opener or _send
     request = urllib.request.Request(UPLOAD_URL, data=json.dumps(env).encode("utf-8"), method="POST")
     request.add_header("Content-Type", "application/json")
     request.add_header("User-Agent", "%s/%s" % (SOFTWARE, env.get("header", {}).get("softwareVersion", "")))

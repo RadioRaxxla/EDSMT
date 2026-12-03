@@ -97,8 +97,13 @@ check("an unwritable place is a problem string, not a crash", bad[0] == "" and b
 check("a missing data folder still backs up the settings",
       SBK.run(os.path.join(TMP, "nodata"), settings,
               place=type("P", (), {"folder": lambda s: dest})(), when=when + 120)[1] == 1)
+# 1.202: the checks are run with EDSMT_BACKUP_DIR set, so that none of them
+# writes into the real folder; the default is read with it put aside.
+_set_aside = os.environ.pop("EDSMT_BACKUP_DIR", None)
 check("the default place is under EDTools/Backup/RadioRaxxla/EDSMT",
       SBK.Place().folder().replace("\\", "/").endswith("EDTools/Backup/RadioRaxxla/EDSMT"))
+if _set_aside is not None:
+    os.environ["EDSMT_BACKUP_DIR"] = _set_aside
 
 print("== folder facts (map pictures) ==")
 pics = os.path.join(TMP, "pics")

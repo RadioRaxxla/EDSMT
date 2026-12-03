@@ -40,6 +40,8 @@ names are hidden in it exactly as they are on screen.
 | `nearest` | The nearest deposit not worked out, or null: `commodity`, `distance_m` and `distance` as text, `bearing` in degrees and `compass`. |
 | `last_find` | Your newest find, or null: `commodity`, `amount`, `rigs`, `where`, `ago_s` (seconds) and `ago` as text. |
 | `colours` | The theme's colours by name, for a page to match EDSMT: `orange`, `amber`, `text`, `dim`, `void`, `green`, `red` and `cyan`, each as #rrggbb. |
+| `cards` | The Earnings cards of the cards page, every one, in order: a list of `name`, `figure` as text (a dash when there is none) and `on` (true when it is switched on in Settings). The figures are the Map tab band's. |
+| `cards_label` | Which session the cards are of: CURRENT SESSION, CURRENT SESSION - PAUSED or LAST SESSION; empty when there is none to show, and then every figure is a dash. |
 | `updated` | When this answer was made, UTC. |
 
 ## The schema number

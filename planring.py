@@ -37,6 +37,22 @@ def place_at(system, body, east_m, north_m, lat, lon, radius_m):
     return make(system, body, plat, plon)
 
 
+def placed_since(ring, before, system, body):
+    """Where staff have put the circle since `before` (the circle as it was):
+    (lat, lon) when it is new or moved and on this body, "elsewhere" when it
+    is new or moved but on another body, None when there is none or it is
+    where it was."""
+    if not isinstance(ring, dict) or ring == before:
+        return None
+    try:
+        place = (float(ring["lat"]), float(ring["lon"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if ring.get("system") != system or ring.get("body") != body:
+        return "elsewhere"
+    return place
+
+
 def offset(ring, system, body, lat, lon, radius_m):
     """Where the circle's centre is from (lat, lon), as (east, north) in
     metres, or None when it is on another body or cannot be placed."""

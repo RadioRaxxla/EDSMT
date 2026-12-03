@@ -170,7 +170,7 @@ _extra = sorted(n[:-4] for n in os.listdir(_pack) if n.endswith(".wav") and n[:-
 # 1.201: her later takes are a supporter's pack, fetched from the API; that
 # each is recorded with its words is checked where the pack is kept.
 check("her later takes are not in the free install", len(_extra) == 0, _extra[:5])
-check("seventy later takes have their words", len(VO.TAKE_WORDS["celestia"]) == 70, len(VO.TAKE_WORDS["celestia"]))
+check("a hundred and fifty-two later takes have their words (seventy before 1.202)", len(VO.TAKE_WORDS["celestia"]) == 152, len(VO.TAKE_WORDS["celestia"]))
 _hits = [VO.TAKE_FILE.match(n + ".wav") for n in _extra]
 check("each is a take of a line of the pack",
       all(h and h.group("stem") in VO.TAKES and int(h.group("n")) >= 2 for h in _hits))

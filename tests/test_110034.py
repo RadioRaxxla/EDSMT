@@ -137,12 +137,12 @@ data = os.path.join(TMP, "data")
 store = SV.Survey(data)
 store.set_location("Ega", "Ega 1", 1, 12.0, -45.0, 1.2e6)
 os.makedirs(os.path.join(data, "coverage"), exist_ok=True)
-with open(os.path.join(data, "coverage", "Ega_Ega_1-abc.json"), "w") as fh:
+with open(os.path.join(data, "coverage", "Ega_Ega_1-abc.json"), "w", encoding="utf-8") as fh:
     fh.write('{"points": [[1, 2]]}')
 os.makedirs(os.path.join(data, "settings-history"), exist_ok=True)
-with open(os.path.join(data, "settings-history", "settings-20261007-120000.json"), "w") as fh:
+with open(os.path.join(data, "settings-history", "settings-20261007-120000.json"), "w", encoding="utf-8") as fh:
     fh.write('{"app_theme": "gold"}')
-with open(os.path.join(data, "settings.json"), "w") as fh:
+with open(os.path.join(data, "settings.json"), "w", encoding="utf-8") as fh:
     fh.write('{"app_theme": "gold", "overlay_preset": "streamer"}')
 out = os.path.join(TMP, "backups")
 zip_path, count = store.backup_to(out)
@@ -157,11 +157,11 @@ check("the count says so", count == len(names), (count, len(names)))
 fresh = os.path.join(TMP, "fresh")
 SV.Survey(fresh)
 os.makedirs(os.path.join(fresh, "coverage"), exist_ok=True)
-with open(os.path.join(fresh, "coverage", "Ega_Ega_1-abc.json"), "w") as fh:
+with open(os.path.join(fresh, "coverage", "Ega_Ega_1-abc.json"), "w", encoding="utf-8") as fh:
     fh.write('{"points": []}')
 restored = SV.Survey(fresh).restore_from(zip_path)
 check("restoring puts the coverage back",
-      json.load(open(os.path.join(fresh, "coverage", "Ega_Ega_1-abc.json")))["points"] == [[1, 2]])
+      json.load(open(os.path.join(fresh, "coverage", "Ega_Ega_1-abc.json"), encoding="utf-8"))["points"] == [[1, 2]])
 check("and the settings copies",
       os.path.isfile(os.path.join(fresh, "settings-history", "settings-20261007-120000.json")))
 check("what was there is kept beside it, renamed",
@@ -419,8 +419,8 @@ check("Where to land says how many came from the public database, and that it is
       "still reading older journals", "from the public body database" in str(said)
       and "reading your older journals" in str(said), said)
 check("the source tree lists the new file, and both builds carry it",
-      "bodybook.py" in open(os.path.join(os.path.dirname(HERE), "CONTRIBUTING.md")).read()
-      and all('"bodybook"' in open(os.path.join(os.path.dirname(HERE), "build", n)).read()
+      "bodybook.py" in open(os.path.join(os.path.dirname(HERE), "CONTRIBUTING.md"), encoding="utf-8").read()
+      and all('"bodybook"' in open(os.path.join(os.path.dirname(HERE), "build", n), encoding="utf-8").read()
               for n in ("EDSMT.spec", "EDSMT-onefile.spec")))
 
 # ---------------------------------------------------------------------------
@@ -554,10 +554,10 @@ check("written to disk", A.save_rigs(r.rigs_at, rigfile))
 back = A.load_rigs(rigfile)
 check("and read back exactly", back and [x["n"] for x in back["rigs"]] == [1, 2]
       and back["system"] == "Ega" and abs(back["rigs"][1]["lat"] - r.rigs_at["rigs"][1]["lat"]) < 1e-12)
-with open(rigfile, "w") as fh:
+with open(rigfile, "w", encoding="utf-8") as fh:
     fh.write("{not json")
 check("a broken file is no rigs, not a crash", A.load_rigs(rigfile) is None)
-with open(rigfile, "w") as fh:
+with open(rigfile, "w", encoding="utf-8") as fh:
     json.dump({"rigs_at": {"system": "Ega", "body": "Ega 1",
                            "rigs": [{"n": "x"}, {"n": 2, "lat": 1, "lon": 2}]}}, fh)
 check("a rig without a position is dropped, the good one kept",
@@ -645,7 +645,7 @@ check("the game's low-fuel flag in the SRV puts SRV FUEL LOW on the boxes",
 f.watcher.in_srv = False
 check("and not in the ship", f.overlay_hazard() is None)
 status_dir = os.path.join(TMP, "status"); os.makedirs(status_dir)
-with open(os.path.join(status_dir, "Status.json"), "w") as fh:
+with open(os.path.join(status_dir, "Status.json"), "w", encoding="utf-8") as fh:
     json.dump({"timestamp": "2026-10-07T20:00:00Z", "event": "Status",
                "Flags": (1 << 26) | (1 << 19) | (1 << 21), "Latitude": 1.0,
                "Longitude": 2.0, "Heading": 10, "BodyName": "Ega 1",
@@ -957,7 +957,7 @@ check("no wrong note left on the mark boxes",
 
 print("== staff can take a wrong find off the map ==")
 check("the client can ask", callable(getattr(EDO.CommunityClient, "remove", None))
-      if hasattr(EDO, "CommunityClient") else "def remove(" in open(EDO.__file__).read())
+      if hasattr(EDO, "CommunityClient") else "def remove(" in open(EDO.__file__, encoding="utf-8").read())
 check("Find offers it to staff", "self.remove_find(r)" in SRC
       and "def _removable" in SRC and '"remove"' in SRC)
 

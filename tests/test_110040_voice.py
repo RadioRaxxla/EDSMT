@@ -231,7 +231,9 @@ FIXED = ["online", "voice_test", "update_ready", "backup_done", "signal_logged",
          # 1.2: the 17 lines approved 19 Nov 2026
          "value_top", "value_best", "rich_patch", "sell_here", "hold_full", "nearly_out",
          "plenty_left", "due_check", "guide_far", "landed_marked", "pin_skipped", "import_done",
-         "ribbon_earned", "live_on", "live_off", "rhino_full_soon", "ship_full_soon"]
+         "ribbon_earned", "live_on", "live_off", "rhino_full_soon", "ship_full_soon",
+         # 1.202: the question, recorded in every voice (71 lines a voice, 70 before)
+         "still_there"]
 RIGS =["rig_%s_%d" % (kind, n) for kind in ("down", "up") for n in range(1, 7)]
 
 
@@ -715,6 +717,10 @@ class FakeSpeaker:
     def say_direction(self, lead, metres, bearing, theme=None, place=None, detail=None, text=None):
         return self.say_words(text, theme)
 
+    # 1.202: a pin, a waypoint or a rig goes through say_clock the same way.
+    def say_clock(self, metres, offset_deg, theme=None, place=None, detail=None, text=None):
+        return self.say_words(text, theme)
+
     def set_device(self, device):
         pass
 
@@ -770,7 +776,8 @@ SPOKEN = [("log_location", "signal_logged"), ("set_survey_border", "border_set")
           ("watch_rigs", "rig_lost"), ("planner_trace", "plan_trace_start"),
           ("finish_trace", "plan_ready"), ("cancel_trace", "plan_cancelled"),
           ("update_downloaded", "update_ready"), ("backup_before_update", "backup_done"),
-          ("follow_deposit", "arrived"), ("follow_gravity", "high_gravity"),
+          # 1.202: follow_deposit hands the arrival to arrival_cue.
+          ("arrival_cue", "arrived"), ("follow_gravity", "high_gravity"),
           ("follow_voice", "pin_reached")]
 
 
@@ -1050,7 +1057,7 @@ def _app_profile():
           and "Import Profile" in words, words)
     check("and which commands have no key", '"next waypoint" and "lock overlay"' in words, words)
     bad = os.path.join(TMP, "a-file")
-    open(bad, "w").close()
+    open(bad, "w", encoding="utf-8").close()
     path, words = app.make_voiceattack_profile(dict(A.DEFAULT_SETTINGS), folder=bad)
     check("a folder it cannot write to is said, not raised", path == "" and "Could not" in words,
           words)

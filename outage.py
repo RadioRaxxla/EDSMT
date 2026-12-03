@@ -78,8 +78,10 @@ class Outage:
         if self._said is not None and now - self._said < REMIND_S:
             return ""
         self._said = now
-        return ("%s has not answered since %s (%s). That is %s, not EDSMT."
-                % (self.name, clock(since, now), span(now - since), self.name))
+        # Since when and for how long, and not whose fault (1.202): this
+        # line blamed a service for five days for a fault that was EDSMT's.
+        return ("%s has not answered since %s (%s)."
+                % (self.name, clock(since, now), span(now - since)))
 
     def worked(self, now):
         """A good answer. One line when it had been down, else ""."""

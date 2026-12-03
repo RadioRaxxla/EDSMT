@@ -121,8 +121,9 @@ def _e6():
 def _e1():
     # 1.201: MINED OUT is called Deposit depleted.
     check("the question", RC.ASK == "Still there? UPDATE or DEPOSIT DEPLETED")
-    check("it is spoken by the Windows voice, no recording",
-          VO.SPOKEN_ONLY.get("still_there") and "update" in VO.SPOKEN_ONLY["still_there"].lower())
+    # 1.202: recorded in every voice (a line of the pack); the Windows voice reads its words.
+    check("it is a line of the pack, read by the Windows voice and recorded in the others",
+          "still_there" in VO.LINES and "update" in VO.line_text("still_there", "windows").lower())
     check("leaving without answering is one line naming the deposit",
           "Platinum" in RC.left_line("Platinum") and "UPDATE" in RC.left_line("Platinum"))
     settings = {}
@@ -279,11 +280,15 @@ if HAVE_DISPLAY:
     app.speak = lambda line, *a, **k: spoken.append(line) or True
 
 
+LEAVES = [0]     # 1.202: a visit ends with the body, not by distance
+
+
 def on_deposit(row, in_srv=True, moving_away=False):
     lat, lon = (10.0, 20.0 + (5.0 if moving_away else 0.0)) if row is None else (
         float(row["lat"]), float(row["lon"]))
     app.game = types.SimpleNamespace(has_position=True, in_srv=in_srv, lat=lat, lon=lon, radius_m=R,
                                      detected_type="", detected_density="", heading=None,
+                                     body_leaves=LEAVES[0],
                                      body_profile=lambda *a, **k: {"planet_class": "", "gravity": 0, "temperature_k": 0, "volcanism": ""}, mining_signals=lambda: 0,
                                      target_signal="", landed=False)
     return app.game
@@ -362,6 +367,7 @@ def _drive():
     check("and the deposit is on the visited list", app.visits.ids() == [row["id"]], app.visits.ids())
     # Answering: UPDATE and MINED OUT while the question stands.
     said.clear(); spoken.clear(); flashed.clear()
+    LEAVES[0] += 1       # 1.202: the game says you left the planet
     app.follow_deposit(on_deposit(row))
     check("asked again on the next visit", spoken.count("still_there") == 1, spoken)
     app.selected = row

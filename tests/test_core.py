@@ -1265,7 +1265,10 @@ try:
     _said = _message(lambda: EDO.get_json("https://example.invalid/x"))
     check("a real server error is still a real server error, not a check page",
           "500" in _said and _said != EDO.CHALLENGE_SAYS, _said)
-    check("and it says whose end the trouble is at", "EDSMT" in _said, _said)
+    # 1.202: the server's own word (a 5xx) and no more. It used to add
+    # "Nothing is wrong with EDSMT", which the app cannot know.
+    check("and it says whose end the trouble is at, in the server's own word",
+          "at its end" in _said and "EDSMT" not in _said, _said)
     EDO.urllib.request.urlopen = _serve(200, '{"ok": true}', as_error=False)
     check("and a good answer still comes back parsed",
           EDO.get_json("https://example.invalid/x") == {"ok": True})

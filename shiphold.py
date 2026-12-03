@@ -27,6 +27,15 @@ CAPACITY_FILE = "ship_capacity.json"
 RHINO_HOLD_T = 72                       # the largest Rhino tick seen, WATCH
 _LOADOUT = b'"Loadout"'
 
+# What the card says when it cannot give a figure. None of it asks the
+# commander to do anything: going aboard would lose every rig out on
+# the surface, so a figure is worked out from what the journal records
+# (CargoTransfer) and read from the next report the game makes.
+CAPACITY_LATER = ("capacity not known - read the next time the game reports "
+                  "the ship's loadout")
+HOLD_COUNTED = "total not seen - counting what is moved to it"
+HOLD_NOT_SEEN = "total not seen yet - counted from what is moved to it"
+
 
 def _whole(value):
     try:
@@ -241,12 +250,13 @@ def hold_card(reader, book=None):
             card["state"] = "near" if card["fraction"] >= 0.9 else "ok"
     elif known:
         card["title"] = "SHIP %d t" % tonnes
-        card["detail"] = ("capacity out of date - board the ship" if stale
-                          else "capacity not known yet")
+        # 1.202: never an order to go aboard - that takes every rig left on the
+        # surface with it. The capacity is read from the next Loadout.
+        card["detail"] = CAPACITY_LATER
         card["state"] = "ok"
     else:
         card["title"] = ("SHIP +%d t this trip" % trip) if trip else "SHIP hold not seen"
-        card["detail"] = "BOARD SHIP FOR FULL HOLD"
+        card["detail"] = HOLD_COUNTED if trip else HOLD_NOT_SEEN
         card["state"] = "unknown"
     bits = [card["title"], card["detail"]]
     if known and trip:

@@ -1754,13 +1754,31 @@ check("nothing on it is smaller than 9pt",
 check("no font tuple is typed into a widget call any more",
       not _re.search(r'\("Consolas",\s*\d', src),
       _re.findall(r'\("Consolas",\s*\d+[^)]*\)', src)[:4])
+# 1.202: a stat card's two fonts are read from its one table of looks
+# (STAT_CARD, and STAT_CARD_COMPACT for the small type), so that every card
+# wears the same; the table itself is held to the scale just below.
+_CARD_FONTS = ("title_font", "figure_font")
+
+
+def _from_card_look(value):
+    return (isinstance(value, _ast.Subscript) and isinstance(value.value, _ast.Name)
+            and value.value.id == "look" and isinstance(value.slice, _ast.Constant)
+            and value.slice.value in _CARD_FONTS)
+
+
 _offscale = ["line %d" % n.lineno for n in _ast.walk(_tree)
              if isinstance(n, _ast.Call)
              for kw in n.keywords
              if kw.arg == "font" and not (
                  isinstance(kw.value, _ast.Name) and kw.value.id in SCALE
-                 or isinstance(kw.value, _ast.Tuple))]
+                 or isinstance(kw.value, _ast.Tuple)
+                 or _from_card_look(kw.value))]
 check("every font= on screen names a step of the scale", not _offscale, _offscale)
+_steps = {tuple(getattr(A, n)) for n in SCALE}
+_card_off = [(k, tuple(table[k])) for table in (A.STAT_CARD, A.STAT_CARD_COMPACT)
+             for k in _CARD_FONTS if tuple(table[k]) not in _steps]
+check("and the fonts a stat card reads from its table are steps of the scale",
+      not _card_off, _card_off)
 
 print("== every section heading goes through the one helper ==")
 check("there is a shared helper", callable(A.hud_header))
@@ -2572,7 +2590,7 @@ _SURFACE = os.path.join(TMP, "surface")
 os.makedirs(_SURFACE, exist_ok=True)
 
 def _status_file(**kw):
-    with open(os.path.join(_SURFACE, "Status.json"), "w") as fh:
+    with open(os.path.join(_SURFACE, "Status.json"), "w", encoding="utf-8") as fh:
         json.dump(kw, fh)
 
 _POS = dict(Latitude=12.3456, Longitude=-45.6789, Heading=270,
@@ -2673,14 +2691,14 @@ print("== UPDATE writes the Amount onto the deposit you are standing on ==")
 # the deposit's own and does not.
 _UD = os.path.join(TMP, "update-deposit"); os.makedirs(_UD, exist_ok=True)
 _UJ = os.path.join(_UD, "journal"); os.makedirs(_UJ, exist_ok=True)
-with open(os.path.join(_UJ, "Journal.2026-09-23T100000.01.log"), "w") as _fh:
+with open(os.path.join(_UJ, "Journal.2026-09-23T100000.01.log"), "w", encoding="utf-8") as _fh:
     for _e in ({"timestamp": "2026-09-23T10:00:00Z", "event": "Fileheader", "part": 1},
                {"timestamp": "2026-09-23T10:00:01Z", "event": "Commander", "Name": "Jameson"},
                {"timestamp": "2026-09-23T10:00:02Z", "event": "Location",
                 "StarSystem": "HR 7280", "Body": "HR 7280 A 3", "BodyType": "Planet"}):
         _fh.write(json.dumps(_e) + "\n")
 def _ustatus(lat, lon):
-    open(os.path.join(_UJ, "Status.json"), "w").write(json.dumps(
+    open(os.path.join(_UJ, "Status.json"), "w", encoding="utf-8").write(json.dumps(
         {"timestamp": "2026-09-23T10:00:05Z", "event": "Status",
          "Flags": (1 << 21) | (1 << 26), "Latitude": lat, "Longitude": lon,
          "Heading": 10, "BodyName": "HR 7280 A 3", "PlanetRadius": R}))
@@ -2820,9 +2838,10 @@ check("they are asked for again once they are stale",
       up.want_shared("HR 7280", "HR 7280 A 3") and len(asks) == 2, asks)
 _redraw_src = open(os.path.join(os.path.dirname(HERE), "edsmt.py"),
                       encoding="utf-8").read()
+# 1.202: the merge, with each spot listed once, is App.near_targets (onespot.py).
 check("the map and the overlay are both handed the merged list",
       "rows = rows + self.shared_near(" in _redraw_src
-      and _redraw_src.index("rows = rows + self.shared_near(")
+      and _redraw_src.index("rows = self.near_targets(system, body, centre, radius)")
           < _redraw_src.index("self.plan.show(rows, heading=heading, caption=caption,"))
 
 print("== the survey area: know when the whole of it has been swept ==")
@@ -2973,7 +2992,7 @@ check("no temp file is left lying about",
 _mine2 = dict(_mine, overlay_theme="phosphor")
 A.save_settings(_mine2)
 check("the file being replaced becomes the backup",
-      json.load(open(A.settings_backup_path()))["overlay_theme"] == "ice")
+      json.load(open(A.settings_backup_path(), encoding="utf-8"))["overlay_theme"] == "ice")
 
 for _label, _junk in (("an empty file - an app closed mid-save", b""),
                       ("half a file", b'{"overlay_theme": "pho'),

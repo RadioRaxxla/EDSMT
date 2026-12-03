@@ -47,10 +47,23 @@ COMPASS = (("north", "north"), ("north_north_east", "north-north-east"),
            ("west", "west"), ("west_north_west", "west-north-west"),
            ("north_west", "north-west"), ("north_north_west", "north-north-west"))
 
+# 1.202: the twelve places on a clock face, clockwise from dead ahead
+# (clock_0 "dead ahead", clock_3 "three o'clock", clock_6 "behind you"):
+# (block id, words). A spoken direction to a pin, a waypoint or a rig is a
+# distance and one of these.
+CLOCK = (("clock_0", "dead ahead"), ("clock_1", "one o'clock"), ("clock_2", "two o'clock"),
+         ("clock_3", "three o'clock"), ("clock_4", "four o'clock"), ("clock_5", "five o'clock"),
+         ("clock_6", "behind you"), ("clock_7", "seven o'clock"), ("clock_8", "eight o'clock"),
+         ("clock_9", "nine o'clock"), ("clock_10", "ten o'clock"), ("clock_11", "eleven o'clock"))
+
 WORDS = dict(DISTANCES)
 WORDS.update(dict(COMPASS))
-# Every block, in the order of a recording sheet.
-ALL_BLOCKS = tuple(ident for ident, _w in DISTANCES) + tuple(ident for ident, _w in COMPASS)
+WORDS.update(dict(CLOCK))
+# The 304 number blocks: every distance and the sixteen compass points.
+NUMBER_BLOCKS = tuple(ident for ident, _w in DISTANCES) + tuple(ident for ident, _w in COMPASS)
+# Every block, in the order of a recording sheet: the number blocks, then the
+# clock positions.
+ALL_BLOCKS = NUMBER_BLOCKS + tuple(ident for ident, _w in CLOCK)
 
 # Joins: silence this quiet at the ends of a recording is not part of it, and
 # the first and last few milliseconds are faded so a join cannot click.
@@ -101,6 +114,29 @@ def compass_blocks(bearing):
     if math.isnan(degrees) or math.isinf(degrees):
         return None
     return [COMPASS[int(math.floor((degrees % 360.0) / 22.5 + 0.5)) % 16][0]]
+
+
+def clock_blocks(offset_deg):
+    """The clock position of a turn in degrees (0 dead ahead, +60 to the
+    right is two o'clock, 180 behind you, -90 nine o'clock), as a one-block
+    list, or None for what is not a number. The same hour as
+    voice.clock_words says."""
+    try:
+        degrees = float(offset_deg)
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(degrees) or math.isinf(degrees):
+        return None
+    return [CLOCK[int(math.floor(degrees / 30.0 + 0.5)) % 12][0]]
+
+
+def clock_direction_blocks(metres, offset_deg):
+    """A whole spoken direction by the clock: the distance, the clock
+    position. None when either cannot be said."""
+    distance, hour = distance_blocks(metres), clock_blocks(offset_deg)
+    if distance is None or hour is None:
+        return None
+    return distance + hour
 
 
 def direction_blocks(lead, metres, bearing):

@@ -1277,10 +1277,14 @@ class Survey:
         return False
 
     def at(self, system, body, location=None):
+        # The two names are put in their comparing form once, not once for
+        # every find on every body (1.202: this ran eight times a tick).
+        wanted_system, wanted_body = _key(system), _key(body)
         out = [d for d in self.deposits
-               if _same(d["system"], system) and _same(d["body"], body)]
+               if _key(d["system"]) == wanted_system and _key(d["body"]) == wanted_body]
         if location is not None:
-            out = [d for d in out if _same(d["location"], location)]
+            wanted_location = _key(location)
+            out = [d for d in out if _key(d["location"]) == wanted_location]
         return out
 
     # -- every place you have been -----------------------------------------
@@ -1784,6 +1788,9 @@ class Earnings:
         # One session across several trips, for hauling back and forth to a
         # station: set from the Earnings window's box, kept in settings.
         self.multi = False
+        # Told of each session as it closes (1.202): the app's "Help fix
+        # EDSMT" switch listens here. Never allowed to stop the books.
+        self.on_closed = None
         # The ship's hold when the commander's Rhino last went out (#256).
         self._launch_hold = None
         # The game's own count at the last login, and how the sessions since
@@ -2197,6 +2204,11 @@ class Earnings:
         if notes:
             row["notes"] = (str(row.get("notes") or "") + "\n" + notes).strip()
         self._rate(row)
+        if self.on_closed is not None:
+            try:
+                self.on_closed(row)
+            except Exception:                       # noqa: BLE001
+                pass
 
     def _touch(self, row, when=None):
         stamp = str(when or "").strip() or utc_now()

@@ -88,7 +88,7 @@ check("what was there is kept beside it", any(n.startswith("settings.json.before
                                                for n in os.listdir(E.DATA_DIR)), os.listdir(E.DATA_DIR))
 check("the always-on switches still hold", fresh.get("community_enabled", True) is True)
 try:
-    open(os.path.join(TMP, "bad.json"), "w").write("{not json")
+    open(os.path.join(TMP, "bad.json"), "w", encoding="utf-8").write("{not json")
     E.load_settings_file(os.path.join(TMP, "bad.json"), now)
     check("a bad file is refused", False)
 except ValueError:

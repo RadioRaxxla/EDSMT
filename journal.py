@@ -525,15 +525,12 @@ def _part_and_name(path):
     return part, name
 
 
-def earlier_commander(folder, current):
-    """Who is playing, read from the earlier parts of the session the journal
-    file `current` carries on from. "" when it cannot be told - and never a
-    name from another session: each file looked at must be a lower-numbered
-    part than the one after it. Reads only; changes nothing."""
+def _sorted_journals(folder):
+    """The folder's Journal*.log paths, oldest modification time first."""
     try:
         names = [f for f in os.listdir(folder) if JOURNAL_PATTERN.match(f)]
     except OSError:
-        return ""
+        return []
     stamped = []
     for f in names:
         path = os.path.join(folder, f)
@@ -542,7 +539,26 @@ def earlier_commander(folder, current):
         except OSError:
             continue
     stamped.sort()
-    paths = [path for _when, path in stamped]
+    return [path for _when, path in stamped]
+
+
+def previous_journal(folder, current):
+    """The one journal before `current`, by modification time, in the same
+    folder; "" when there is none."""
+    paths = _sorted_journals(folder)
+    try:
+        index = paths.index(os.path.abspath(current))
+    except ValueError:
+        return ""
+    return paths[index - 1] if index > 0 else ""
+
+
+def earlier_commander(folder, current):
+    """Who is playing, read from the earlier parts of the session the journal
+    file `current` carries on from. "" when it cannot be told - and never a
+    name from another session: each file looked at must be a lower-numbered
+    part than the one after it. Reads only; changes nothing."""
+    paths = _sorted_journals(folder)
     try:
         index = paths.index(os.path.abspath(current))
     except ValueError:
@@ -663,6 +679,11 @@ def skipped(name):
         if len(_SKIPPED) < 2000:
             _SKIPPED[name] = found
     return found
+
+
+# The events that say you have left a body (1.202). Lifting off, docking the
+# Rhino and logging out where you stand are not leaving.
+LEAVES_BODY = ("LeaveBody", "SupercruiseEntry", "FSDJump", "CarrierJump")
 
 
 class JournalWatcher:
@@ -786,6 +807,8 @@ class JournalWatcher:
         self.ship_type = ""
         self.ship_label = ""           # the game's own words for the ship, to show
         self.ship_name = ""            # the name the commander gave it
+        self._login_ship = None        # the ship as it was before a login named one
+        self._earlier_tried = False    # the journal before this one has been looked at
         self.ranks = {}                # Rank: the journal's numbers, as given
         self.capacities = {}           # ship ID -> (CargoCapacity, when)
         self.max_jump_ly = None        # Loadout MaxJumpRange, the ship's own
@@ -802,6 +825,16 @@ class JournalWatcher:
         # The last body approached, with its system - the guide's second
         # step, "pick where to land", is done once you head for one.
         self.approached = ("", "")
+        # The body whose orbital cruise you are in, with its system: set by
+        # the game's ApproachBody and by nothing else, ended when the game
+        # says you left (1.202). The high-gravity warning reads it: dropping
+        # out of supercruise beside a planet is not a landing.
+        self.orbital_body = ("", "")
+        # How many times the game has said you left a body (LeaveBody,
+        # supercruise, a jump). Only goes up; recheck.Stay reads it (1.202).
+        self.body_leaves = 0
+        # When it last said so, in seconds; None until it has.
+        self.left_body_at = None
         # Which vehicle the commander is in, by the game's own ID. A Panther
         # Clipper carries two Rhinos and a Nomad: seen in a real 1.10032-era
         # journal, the commander parks one Rhino, flies off, launches the
@@ -812,6 +845,9 @@ class JournalWatcher:
         self.vehicle_id = None
         self.vehicle_kinds = {}
         self.last_rhino = None         # the Rhino most recently driven
+        # Every Rhino driven, in the order each was first (1.202): the first
+        # is Rhino A and the second Rhino B, for the rig keys.
+        self.rhino_ids = []
         # Touchdown and Liftoff name the nearest mining location:
         # "$SAA_Unknown_Signal:#type=$PlanetaryMiningLocation_Name;:#index=4;".
         # Nearest, not selected - a hint, never the last word.
@@ -865,6 +901,11 @@ class JournalWatcher:
             return self.vehicle_id
         return self.last_rhino
 
+    def _note_rhino(self, vid):
+        """Remember a Rhino the first time it is driven."""
+        if vid is not None and vid not in self.rhino_ids:
+            self.rhino_ids.append(vid)
+
     def _vehicle(self, name, event):
         """Follow the commander from vehicle to vehicle by the game's IDs.
 
@@ -890,6 +931,7 @@ class JournalWatcher:
             self.vehicle_id = None
         if srv and kind in ("rhino", "srv"):
             self.last_rhino = vid
+            self._note_rhino(vid)
         if not srv:
             return None
         return {"event": "SRVEmbark" if name == "Embark" else "SRVDisembark",
@@ -1309,6 +1351,7 @@ class JournalWatcher:
             self._journal = newest
             self._pos = 0
             self._tail = b""
+            self._earlier_tried = False
             try:
                 self._handle = open(newest, "rb", 0)     # unbuffered - see below
             except OSError:
@@ -1404,12 +1447,31 @@ class JournalWatcher:
                 if event.get("FID"):
                     self.fid = str(event["FID"])
                 if name == "LoadGame":
-                    self._note_ship(event)
+                    # 1.202: logging in aboard the Rhino or on foot names
+                    # that as the "ship", with its own ID. It is not another
+                    # ship: the hold being counted is kept. What the ship was
+                    # is held until Location says where you are.
+                    self._login_ship = None
+                    if JR.login_is_ship(event):
+                        self._login_ship = (self.ship_id, self.ship_total, self.ship_total_at,
+                                            self.ship_type, self.ship_label, self.ship_name)
+                        self._note_ship(event)
+                    else:
+                        self._earlier_ship()
                     self.game_started = SV._epoch(event.get("timestamp")) or None
                     # A new game session: nobody is in any vehicle until the
                     # journal or Status.json says so again.
                     self.vehicle_id = None
                 continue
+
+            # 1.202: the game says you logged in aboard an SRV or on foot,
+            # whatever LoadGame called it - the ship is the one it was.
+            if name == "Location" and getattr(self, "_login_ship", None) is not None:
+                before, self._login_ship = self._login_ship, None
+                if event.get("InSRV") or event.get("OnFoot"):
+                    (self.ship_id, self.ship_total, self.ship_total_at,
+                     self.ship_type, self.ship_label, self.ship_name) = before
+                    self._earlier_ship()
 
             # What the commander typed in the game's chat (1.10035). Only
             # SendText - the commander's own - is ever kept; what other
@@ -1467,6 +1529,7 @@ class JournalWatcher:
                             self.vehicle_id = vid
                             if note["rhino"]:
                                 self.last_rhino = vid
+                                self._note_rhino(vid)
                     elif self.vehicle_id == vid:
                         # Docked or destroyed with the commander in it.
                         self.vehicle_id = None
@@ -1617,6 +1680,7 @@ class JournalWatcher:
 
             if name == "ApproachBody" and body:
                 self.approached = (self.system, str(body))
+                self.orbital_body = (self.system, str(body))
             # Dropping out of supercruise right at a planet is arriving at it
             # too. A commander who never enters orbital cruise gets no
             # ApproachBody at all - a tester's journal, 1 October: SupercruiseExit
@@ -1641,6 +1705,10 @@ class JournalWatcher:
                 self.touchdown_signal = ""
             if name in ("FSDJump", "CarrierJump", "SupercruiseEntry"):
                 self.body = ""
+            if name in LEAVES_BODY:
+                self.orbital_body = ("", "")
+                self.body_leaves += 1
+                self.left_body_at = SV._epoch(event.get("timestamp")) or self.left_body_at
 
     def _record_body(self, name, event):
         """Remember what the DSS and the scanner said about a body.
@@ -1707,6 +1775,12 @@ class JournalWatcher:
         """Surface temperature in kelvin. Rig efficiency depends on it."""
         return self.body_facts.get(body or self.body, {}).get("temperature_k")
 
+    def body_landable(self, body=None):
+        """True or False as the scan said this world can be landed on; None
+        when no scan has said (1.202)."""
+        said = self.body_facts.get(body or self.body, {}).get("landable")
+        return said if isinstance(said, bool) else None
+
     def body_profile(self, body=None):
         """Everything the scan said about this world, ready to file.
 
@@ -1750,10 +1824,15 @@ class JournalWatcher:
             return
         if not raw:
             return
+        # The same text as last time is the same market: not parsed again
+        # (1.202). The file is still read every tick.
+        if raw == getattr(self, "_market_raw", None):
+            return
         try:
             data = json.loads(raw)
         except ValueError:
             return
+        self._market_raw = raw
         stamp = str(data.get("timestamp") or "")
         market_id = str(data.get("MarketID") or "")
         token = stamp + "|" + market_id
@@ -2113,6 +2192,41 @@ class JournalWatcher:
                 hold = dict(self._hold_keys.get(vessel) or {})
                 hold[key] = max(0, hold.get(key, 0) + sign * count)
                 self._set_hold(vessel, hold)
+
+    def _earlier_ship(self):
+        """1.202: the commander logged in aboard the Rhino or on foot and no
+        ship is known (EDSMT started fresh): this journal names none, has no
+        Loadout and its Cargo is the Rhino's. Read the ONE journal before it,
+        through this same reader, for the ship, its capacity and its hold.
+        A hold is kept only when it was counted for the ship that journal
+        ends in (a ship change forgets it, as live); otherwise it stays
+        unknown. Never more than that one file, and only once per journal."""
+        if self._earlier_tried or self.ship_id is not None or not self._journal:
+            return
+        self._earlier_tried = True
+        path = previous_journal(self.directory, self._journal)
+        if not path:
+            return
+        before = JournalWatcher(self.directory)
+        try:
+            with open(path, "rb") as handle:
+                batch = []
+                for line in handle:
+                    batch.append(line)
+                    if len(batch) >= 4000:
+                        before._consume(b"".join(batch).decode("utf-8", errors="replace"))
+                        batch = []
+                before._consume(b"".join(batch).decode("utf-8", errors="replace"))
+        except OSError:
+            return
+        if before.ship_id is None:
+            return
+        self.ship_id, self.ship_type = before.ship_id, before.ship_type
+        self.ship_label, self.ship_name = before.ship_label, before.ship_name
+        self.ship_total, self.ship_total_at = before.ship_total, before.ship_total_at
+        self.capacities = dict(before.capacities)
+        if before.cargo_capacity is not None:
+            self.cargo_capacity = before.cargo_capacity
 
     def _note_ship(self, event):
         """Which ship this is, and what its hold was rated at when last

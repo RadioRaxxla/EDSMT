@@ -191,7 +191,7 @@ def _guide():
     check("and a new run of the program finds it, on the same waypoint, whatever the case",
           again and again.index == 4 and again.total == len(points) and again.key == key, again and again.index)
     bad = os.path.join(folder, WP.FILE_NAME)
-    open(bad, "w").write("{not json")
+    open(bad, "w", encoding="utf-8").write("{not json")
     check("a damaged file is an empty book, not a crash", WP.WaypointBook(folder).get("Ega", "Ega 1") is None)
     check("a different centre or border is a different survey",
           WP.area_key(cmap.centre, cmap.border_m, 2000) != WP.area_key(cmap.centre, cmap.border_m + 500, 2000))
@@ -286,7 +286,7 @@ def _plan_book():
     again.put(dict(rec, fit=9))
     check("the same ground again replaces the plan rather than doubling it",
           len(again.plans) == 1 and again.plans[0]["fit"] == 9)
-    open(os.path.join(folder, RP.PLAN_FILE), "w").write("[[[")
+    open(os.path.join(folder, RP.PLAN_FILE), "w", encoding="utf-8").write("[[[")
     check("a damaged file is an empty book", RP.PlanBook(folder).plans == [])
     many = RP.PlanBook(tempfile.mkdtemp(prefix="plans-"))
     for k in range(RP.PLAN_KEEP + 20):

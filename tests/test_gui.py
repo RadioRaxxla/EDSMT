@@ -520,14 +520,17 @@ def press(widget, keysym, _char=""):
     widget.event_generate("<KeyRelease>", keysym=keysym, when="now")
     settle(2)
 
-def settle_until(cond, tries=25):
+def settle_until(cond, seconds=10.0):
     """On Windows a generated key's character can land a few event loops
     late (it comes back through the system's own message queue). Wait for
-    what the check is about rather than for a fixed number of loops."""
-    for _ in range(tries):
+    what the check is about, up to a deadline, rather than for a number of
+    loops: 25 loops are over in a moment on a quick PC."""
+    end = time.time() + seconds
+    while time.time() < end:
         if cond():
             return True
         settle(1)
+        time.sleep(0.02)
     return bool(cond())
 
 app.deiconify(); app.lift(); app.focus_force(); settle(4)
@@ -1346,8 +1349,8 @@ for ch, sym in ((",", "comma"), (" ", "space"), ("s", "s"), ("a", "a"), ("p", "p
     press(fe, sym, ch)
     # One key at a time: on a slow runner the box tidies itself after a
     # comma a few loops late, and a key typed before that is lost.
-    settle_until(lambda c=ch: fe.get().endswith(c), tries=40)
-settle_until(lambda: fe.get().endswith(", sap"), tries=40)
+    settle_until(lambda c=ch: fe.get().endswith(c))
+settle_until(lambda: fe.get().endswith(", sap"))
 check("typing after a comma filters on the new word only",
       fc.suggest._shown and fc.suggest._shown[0] == "Sapphire", fc.suggest._shown[:3])
 press(fe, "Return")
@@ -1360,8 +1363,8 @@ check("a click takes it off again", fc.get() == "Monazite, Ruby", fc.get())
 fe.icursor("end")
 for ch, sym in ((",", "comma"), ("q", "q"), ("q", "q")):
     press(fe, sym, ch)
-    settle_until(lambda c=ch: fe.get().endswith(c), tries=40)
-settle_until(lambda: fe.get().endswith("qq"), tries=40)
+    settle_until(lambda c=ch: fe.get().endswith(c))
+settle_until(lambda: fe.get().endswith("qq"))
 check("a word that matches nothing shows nothing - not a lone Any",
       not fc.suggest.visible(), fc.suggest._shown)
 press(fe, "Return")

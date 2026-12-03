@@ -99,8 +99,8 @@ check("no bearing: nothing to say", VO.direction_text("Nearest deposit", 340, No
 
 print("== the list for the recording sheet ==")
 every = VB.ALL_BLOCKS
-check("304 blocks: 288 distances and the 16 points",
-      len(every) == 304 and len(set(every)) == 304, len(every))
+check("316 blocks: 288 distances, the 16 points and, from 1.202, the 12 clock positions (304 before)",
+      len(every) == 316 and len(set(every)) == 316 and len(VB.NUMBER_BLOCKS) == 304, len(every))
 check("they are the ids the line is made of", set(VB.direction_blocks("", 12500, 337.5)) <= set(every))
 folders = [os.path.join(TMP, "list")]
 check("a theme with nothing lacks all of them", VO.missing_blocks("on_air", folders) == sorted(every))
@@ -124,7 +124,7 @@ for ident in ("dist_m_340", "north"):
     put("on_air", ident, root)
 left = VO.missing_blocks("on_air", [root])
 check("what is recorded is not listed, the rest is", "dist_m_340" not in left and "north" not in left
-      and len(left) == 302, len(left))
+      and len(left) == 314, len(left))
 check("a take counts as the block recorded", (put("on_air", "dist_m_350", root, take="_2") or True)
       and "dist_m_350" not in VO.missing_blocks("on_air", [root]))
 check("a tenth of a kilometre is not a take of the whole one",
@@ -311,6 +311,10 @@ if A is not None:
             self.said.append(("blocks", lead, metres, bearing, theme, text))
             return True
 
+        def say_clock(self, metres, offset_deg, theme, place=None, detail=None, text=None):
+            self.said.append(("clock", metres, offset_deg, theme, text))
+            return VO.reads_words(theme) or theme == "on_air"
+
     app = A.EDSMT.__new__(A.EDSMT)
     app.settings = {"voice_directions": True, "voice_theme": "on_air", "voice_comms": False}
     app.directions = None
@@ -328,16 +332,16 @@ if A is not None:
     view = {"rhino": True, "moving": True,
             "pin": {"key": "pin:2", "name": "Pin 2", "range_m": 80.0, "offset": 0.0}}
     words = app.say_directions(view, now=2000.0)
-    check("a pin has no compass bearing: its words are asked of the voice picked, which has none (1.201)",
-          app.voice.said and app.voice.said[0][0] == "text" and app.voice.said[0][2] == "on_air" and words == "",
-          (app.voice.said, words))
+    check("a pin has no compass bearing: it goes to say_clock, the distance and the clock position (1.202)",
+          app.voice.said and app.voice.said[0][:4] == ("clock", 80.0, 0.0, "on_air")
+          and app.voice.said[0][4] == "Pin 2, 80 metres, dead ahead", app.voice.said)
     app.voice.said.clear()
     app.settings["voice_theme"] = "windows"
     app.directions = None
     words = app.say_directions(view, now=3000.0)
     check("with Windows voice picked they are read, as before",
-          app.voice.said and app.voice.said[0][:2] == ("text", words) and words.startswith("Pin 2, 80 metres"),
-          (app.voice.said, words))
+          app.voice.said and app.voice.said[0][0] == "clock" and app.voice.said[0][4] == words
+          and words.startswith("Pin 2, 80 metres"), (app.voice.said, words))
 
 print("\nFAILURES: %d" % len(fails))
 sys.exit(1 if fails else 0)

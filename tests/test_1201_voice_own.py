@@ -144,16 +144,20 @@ check("Chatty with only the first take: the first take, never words", got is Tru
 got, lines, _sp = heard(lambda sp: sp.say_line("deposit_marked", "celestia", detail="short"), [root])
 check("Short with no Short recording: the same", got is True and lines == ["W " + usual], lines)
 
-print("== the question with no recording in any voice ==")
-check("it is a line of the Windows voice only", "still_there" in VO.SPOKEN_ONLY)
-check("and asks with the names the buttons have now",
-      "deposit depleted" in VO.SPOKEN_ONLY["still_there"].lower()
-      and "mined out" not in VO.SPOKEN_ONLY["still_there"].lower(), VO.SPOKEN_ONLY["still_there"])
+print("== the question with no recording in a voice ==")
+# 1.202: "Still there?" is a recorded line of all four voices; before, it was
+# read by the Windows voice alone (SPOKEN_ONLY held it). A recorded voice
+# without the file still says nothing, and nothing reads it in its place.
+check("it is a line of the pack now, not of the Windows voice alone",
+      "still_there" in VO.LINES and "still_there" not in VO.SPOKEN_ONLY)
+check("and asks with the names the buttons have",
+      "deposit depleted" in VO.line_text("still_there", "windows").lower()
+      and "mined out" not in VO.line_text("still_there", "windows").lower(), VO.line_text("still_there", "windows"))
 for theme in RECORDED:
     got, lines, _sp = heard(lambda sp, t=theme: sp.say_line("still_there", t), [EMPTY])
-    check("%s does not have it read for it" % theme, got is False and lines == [], lines)
+    check("%s with no recording of it does not have it read for it" % theme, got is False and lines == [], lines)
 got, lines, _sp = heard(lambda sp: sp.say_line("still_there", "windows"), [EMPTY])
-check("the Windows voice asks it", got is True and lines == ["S " + VO.SPOKEN_ONLY["still_there"]], lines)
+check("the Windows voice asks it", got is True and lines == ["S " + VO.line_text("still_there", "windows")], lines)
 
 print("== the Windows voice, picked, reads every Basic line ==")
 got, lines, _sp = heard(lambda sp: sp.say_line("signal_logged", "windows"), [EMPTY])
@@ -212,6 +216,7 @@ if A is not None:
     class FakeSpeaker:
         def __init__(self):
             self.words, self.directions, self.folders, self.vault = [], [], [], None
+            self.clocks = []
             self.comms = True
 
         def set_rate(self, rate):
@@ -226,6 +231,12 @@ if A is not None:
 
         def say_direction(self, lead, metres, bearing, theme=None, place=None, detail=None, text=None):
             self.directions.append((lead, theme, text))
+            return VO.reads_words(theme)
+
+        # 1.202: a pin, a waypoint or a rig is a distance and a clock position,
+        # asked of the voice picked as a deposit's compass point is.
+        def say_clock(self, metres, offset_deg, theme=None, place=None, detail=None, text=None):
+            self.clocks.append((metres, offset_deg, theme, text))
             return VO.reads_words(theme)
 
     def app_with(**settings):
@@ -246,18 +257,18 @@ if A is not None:
     app = app_with(voice_theme="windows")
     said = app.say_directions(PIN, now=1000.0)
     check("Windows voice picked: the pin's distance and clock face are read",
-          said == "Pin 3, 340 metres, two o'clock" and app.voice.words == [(said, "windows")],
-          (said, app.voice.words))
+          said == "Pin 3, 340 metres, two o'clock" and app.voice.clocks == [(340.0, 60.0, "windows", said)],
+          (said, app.voice.clocks))
 
     for theme in RECORDED:
         app = app_with(voice_theme=theme)
         said = app.say_directions(PIN, now=1000.0)
-        check("%s picked: the pin is asked of that voice, and nothing is said for it" % theme,
-              said == "" and app.voice.words == [("Pin 3, 340 metres, two o'clock", theme)],
-              (said, app.voice.words))
+        check("%s picked: the pin is asked of that voice, as a distance and a clock position (1.202)" % theme,
+              said == "" and app.voice.clocks == [(340.0, 60.0, theme, "Pin 3, 340 metres, two o'clock")]
+              and not app.voice.words, (said, app.voice.clocks))
         again = app.say_directions(PIN, now=1000.5)
-        check("%s: and it is not asked again every tick" % theme, again == "" and len(app.voice.words) == 1,
-              app.voice.words)
+        check("%s: and it is not asked again every tick" % theme, again == "" and len(app.voice.clocks) == 1,
+              app.voice.clocks)
 
     app = app_with(voice_theme="celestia")
     said = app.say_directions(DEPOSIT, now=1000.0)

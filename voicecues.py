@@ -61,7 +61,11 @@ EVENTS = set(REACTIONS) | {"Cargo", "CargoTransfer", "Disembark", "MarketSell",
 LORE = ("lore_raxxla", "lore_dark_wheel", "lore_void", "lore_thargoids", "lore_guardians",
         "lore_rocks", "lore_bubble", "lore_signal", "lore_rhino", "lore_stars",
         "lore_patience", "lore_company", "lore_radio_quiet", "lore_radio_drive",
-        "lore_radio_humming", "lore_radio_rocks")
+        "lore_radio_humming", "lore_radio_rocks",
+        # 1.202: twelve more asides, chosen the same way.
+        "lore_rift", "lore_jameson", "lore_numbers", "lore_guardian_lights", "lore_sag_a",
+        "lore_colonia", "lore_neutron", "lore_federation", "lore_barnards_loop", "lore_flags",
+        "lore_radio_reach", "lore_favourite")
 
 
 # An event older than this by its own timestamp was read back from earlier

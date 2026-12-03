@@ -11,11 +11,14 @@ time; it keeps the loads it has timed. The *_text functions are the words.
 Pure: no window, no journal of its own.
 """
 
+import time as _time
+
 import shiphold as SH
+import survey as SV
 
 RHINO_FULL_T = SH.RHINO_HOLD_T
-# The average is of the newest loads: a different site or Rhino changes it.
-LOADS_AVERAGED = 5
+# The average is of every load timed this session (1.202): the number shown
+# beside it is how many that is.
 # A rate needs this much to go on, or the first few tonnes say nonsense.
 RATE_MIN_T = 3
 RATE_MIN_S = 60.0
@@ -34,6 +37,7 @@ class FillClock:
         self._first_t = 0        # the Rhino's tonnes then
         self._whole = False      # it began from an empty Rhino
         self._timed = False      # this load has been timed already
+        self.session = ""        # the session these loads belong to
 
     def note(self, rhino_t, when):
         """What the Rhino holds now, and the time (seconds). None - the
@@ -69,9 +73,9 @@ class FillClock:
         return self.loads[-1] if self.loads else None
 
     def average(self):
-        """Seconds a full load takes, over the newest few, or None."""
-        recent = self.loads[-LOADS_AVERAGED:]
-        return sum(recent) / len(recent) if recent else None
+        """Seconds a full load takes, over every load timed this session,
+        or None."""
+        return sum(self.loads) / len(self.loads) if self.loads else None
 
     def this_load(self, now):
         """(seconds since its first tonne, tonnes in the Rhino) for the load
@@ -93,6 +97,69 @@ class FillClock:
         return added / elapsed * 3600.0
 
 
+def to_now(run, now=None):
+    """The session's row with its clock run on to `now`: the drive between
+    deposits is still the session. Every figure that counts the session's
+    hours - the cards, the timers, the overlay's lines - counts them off this
+    one row, so none can be a few minutes older than another (1.202)."""
+    if not run:
+        return run
+    now = _time.time() if now is None else float(now)
+    stamp = _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime(now))
+    if SV._epoch(stamp) > SV._epoch(run.get("ended")):
+        run = dict(run, ended=stamp)
+    return run
+
+
+def too_early(run):
+    """True while the session has run for under RATE_MIN_S: a rate an hour
+    over a few seconds is not a figure to show. `run` is the session as
+    to_now() gives it."""
+    return not run or SV.session_hours(run) * 3600.0 < RATE_MIN_S
+
+
+def t_hr_now(run, now=None):
+    """The overlay's tonnes an hour: the t/hr card's figure, over the same
+    hours (the session's clock run on to now), and None in the first minute
+    (1.202). None for no session."""
+    if not run:
+        return None
+    run = to_now(run, now)
+    return None if too_early(run) else SV.tonnes_per_hour(run)
+
+
+def session_rate(run, now=None):
+    """Tonnes an hour over the whole session so far: tonnes refined divided
+    by the time the session has been running (pauses left out), to `now` -
+    the t/hr card's own figure, so the cards agree and do not swing with the
+    last few minutes (1.202). None with too little to go on: under RATE_MIN_T
+    tonnes or RATE_MIN_S seconds."""
+    if not run:
+        return None
+    run = to_now(run, now)
+    tonnes = sum(SV.unpack_counts(run.get("mined")).values())
+    seconds = SV.session_hours(run) * 3600.0
+    if tonnes < RATE_MIN_T or seconds < RATE_MIN_S:
+        return None
+    return SV.tonnes_per_hour(run) or None
+
+
+EARLY = "  (too early for a time)"
+
+
+def clock_for(clock, session):
+    """The load clock for this session (its start time, "" for none running):
+    the one handed in while it is still that session's, a new one once
+    another session has begun. A clock made before any session belongs to
+    the first that starts; between sessions it is kept."""
+    session = str(session or "")
+    if clock is None or (session and clock.session and clock.session != session):
+        clock = FillClock()
+    if session and not clock.session:
+        clock.session = session
+    return clock
+
+
 def span_text(seconds):
     """"24m", "3h 10m", "<1m"; "" for nothing."""
     try:
@@ -103,7 +170,9 @@ def span_text(seconds):
         return ""
     if seconds < 30:
         return "<1m"
-    minutes = int(round(seconds / 60.0))
+    # Half-up, and never "0m": Python's round() takes 30 s to nought and
+    # 150 s to two minutes but 210 s to four (1.202).
+    minutes = max(1, int(seconds / 60.0 + 0.5))
     if minutes < 60:
         return "%dm" % minutes
     return "%dh %02dm" % divmod(minutes, 60)

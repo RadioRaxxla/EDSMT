@@ -231,7 +231,7 @@ check("VoiceAttack's Sounds folder looked for where VoiceAttack and Steam instal
 check("no pack is named in looking for one",
       not any(word in open(VA.__file__, encoding="utf-8").read().lower() for word in ("h" "cs", "h" "cspack")))
 SOUNDS = tempfile.mkdtemp(prefix="edsmt-sounds-")
-open(os.path.join(SOUNDS, "empty.txt"), "w").close()
+open(os.path.join(SOUNDS, "empty.txt"), "w", encoding="utf-8").close()
 check("a Sounds folder with only VoiceAttack's own file in it: no pack", not VA.has_sound_packs([SOUNDS]))
 os.makedirs(os.path.join(SOUNDS, "Some Voice"))
 check("a folder in it is a pack, as VoiceAttack's own guide has them",

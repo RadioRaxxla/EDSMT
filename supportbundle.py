@@ -38,6 +38,28 @@ REMOVED = "[removed]"
 TRACE_LOG = "file-trace.log"
 TRACE_MAX_BYTES = 2 * 1024 * 1024
 
+# Every file a bundle can hold, and what it is in plain words. The Settings
+# page says what is sent from this list, and the community server takes only
+# these names (1.202), so a file added to a bundle is added here first.
+MEMBER_WORDS = {
+    "about.txt": "the app version and build, and your operating system",
+    "settings.json": "your settings, with every key, token and webhook taken out",
+    "crash.log": "crash.log, the record of any crash",
+    "journal-mining-events.log": "the log of mining events read from the journal",
+    APP_LOG: "the newest lines of the app log, which are the lines on the status line",
+    "data-folder.txt": "a list of the files in the data folder with their sizes",
+    TRACE_LOG: "the trace, when trace mode wrote one",
+}
+MEMBER_NAMES = tuple(MEMBER_WORDS)
+# What never goes, in plain words.
+NEVER_WORDS = (
+    "your Inara key",
+    "your community token",
+    "any Discord webhook address",
+    "your wing code or member ID",
+    "the name of your home folder (it reads \"~\")",
+)
+
 # Settings named outright, whatever they are called by the time a new one is
 # added: the pattern below catches the rest.
 SECRET_KEYS = {"inara_api_key", "community_token", "discord_webhook",
@@ -207,16 +229,17 @@ def describe(version, build=""):
         ""])
 
 
-def bundle_name(version, when=None):
-    return "EDSMT-support-%s-%s.zip" % (str(version).replace(" ", ""),
+def bundle_name(version, when=None, prefix="EDSMT-support"):
+    return "%s-%s-%s.zip" % (prefix, str(version).replace(" ", ""),
                                         time.strftime("%Y%m%d-%H%M%S", time.gmtime(when)))
 
 
-def make_bundle(dest_dir, data_dir, settings, version, build="", when=None):
+def make_bundle(dest_dir, data_dir, settings, version, build="", when=None,
+                prefix="EDSMT-support"):
     """Write the zip into `dest_dir` and return its path. OSError is the
     caller's to report."""
     os.makedirs(dest_dir, exist_ok=True)
-    path = os.path.join(dest_dir, bundle_name(version, when))
+    path = os.path.join(dest_dir, bundle_name(version, when, prefix))
     secrets = secret_values(settings)
     listing = []
     try:

@@ -13,7 +13,7 @@ to the community map, and listed in Due a check saying whose each is.
 
 From 1.202 the question is for coming back to a site, not for working it:
 Stay keeps the deposits dealt with on this visit, and none of them is asked
-about again until you have left.
+about again until you have left the body (never by distance).
 
 Pure: it is handed the deposits, the clock and where you are. It opens no
 window and asks nobody for anything.
@@ -33,10 +33,12 @@ CONFIRM_DAYS = 7
 KEY = "visited_not_updated"
 # Another commander's find somebody reported this recently is not asked about.
 THEIRS_FRESH_S = 86400.0
-# Farther than this from a deposit and you have left its site (1.202). A
-# site is worked from the ship to the rigs and back, a few hundred metres at
-# most; the next mining location is kilometres off.
-AWAY_M = 2000.0
+# A rig counts as on the deposit nearest it, if that one is within this (the
+# same reach as standing on a deposit).
+RIG_ON_M = 100.0
+# With nothing to say you left the body, tonnes off a deposit this recently
+# are this visit's: a relog or a new start of the app is not leaving (1.202).
+WORKED_S = 6 * 3600.0
 
 
 def left_line(commodity):
@@ -112,30 +114,43 @@ def checked_changes(now=None):
     return {"checked_at": RG.stamp(time.time() if now is None else now)}
 
 
+def mined_this_visit(deposit, left_at, now):
+    """True when tonnes last came off this deposit after the game last said
+    you left a body (left_at, seconds; None when it has not said so), and
+    within WORKED_S of now. Read from the time the deposit itself keeps, so
+    a new start of the app does not forget it (1.202). Pure."""
+    at = RG.when_of((deposit or {}).get("mined_at"))
+    if not at or not 0 <= now - at < WORKED_S:
+        return False
+    return left_at is None or at > left_at
+
+
 class Stay:
-    """The deposits dealt with on this visit to a site (1.202).
+    """The deposits dealt with on this visit to a body (1.202).
 
     "Still there?" is for coming back. A deposit asked about, marked,
-    updated or answered on this visit is kept here and not asked about
-    again until you have left it: farther than AWAY_M away, on another
-    body, or in another system. Driving round the site, docking the Rhino
-    and logging out where you stand are not leaving - with no position
-    there is nothing to say you have gone anywhere. Kept in memory only: a
-    new start of the app is a new visit."""
+    updated, answered or mined from on this visit is kept here and not
+    asked about again until you have left the body: another body, another
+    system, or the game saying you have left the planet (a count of the
+    journal's LeaveBody, supercruise and jump events). Distance never ends a
+    visit: the ship may be parked kilometres from the rigs. Driving round the
+    site, docking the Rhino and logging out where you stand are not leaving.
+    Kept in memory only: a new start of the app is a new visit."""
 
     def __init__(self):
         self._held = {}
+        self._worked = set()
+        self._left_said = set()
+        # Lines said once on this visit (1.202): key -> (system, body).
+        self._said = {}
+        self._exits = None
 
     def note(self, deposit):
         """A deposit dealt with now."""
         ident = str((deposit or {}).get("id") or "")
         if not ident:
             return
-        try:
-            place = (float(deposit["lat"]), float(deposit["lon"]))
-        except (KeyError, TypeError, ValueError):
-            place = None
-        self._held[ident] = (SV.fold(deposit.get("system")), SV.fold(deposit.get("body")), place)
+        self._held[ident] = (SV.fold(deposit.get("system")), SV.fold(deposit.get("body")))
 
     def has(self, deposit_id):
         return str(deposit_id or "") in self._held
@@ -143,26 +158,133 @@ class Stay:
     def ids(self):
         return list(self._held)
 
-    def moved(self, system, body, lat=None, lon=None, radius_m=None):
-        """Where you are now. Every deposit you have left is forgotten; how
-        many were. A blank system or body, or no position, says nothing."""
+    def work(self, deposit):
+        """Tonnes came off this deposit. True the first time on this visit
+        (and the deposit is then dealt with), False after."""
+        ident = str((deposit or {}).get("id") or "")
+        if not ident:
+            return False
+        self.note(deposit)
+        if ident in self._worked:
+            return False
+        self._worked.add(ident)
+        return True
+
+    def worked(self, deposit_id):
+        return str(deposit_id or "") in self._worked
+
+    def say_left(self, deposit_id):
+        """True the first time on this visit that the deposit may be spoken
+        of as left without an answer."""
+        ident = str(deposit_id or "")
+        if not ident or ident in self._left_said:
+            return False
+        self._left_said.add(ident)
+        return True
+
+    def said(self, key):
+        """True when the line of that key has been said on this visit."""
+        return str(key) in self._said
+
+    def mark_said(self, key, system="", body=""):
+        """Note that the line of that key has been said on this visit, here."""
+        self._said[str(key)] = (SV.fold(system), SV.fold(body))
+
+    def moved(self, system, body, exits=None):
+        """Where you are now, and how many times the game has said you left
+        a body (exits, a count that only goes up). Every deposit you have
+        left is forgotten; how many were. A blank system or body says
+        nothing."""
         system, body = SV.fold(system), SV.fold(body)
-        try:
-            here = (float(lat), float(lon), float(radius_m))
-        except (TypeError, ValueError):
-            here = None
         gone = []
-        for ident, (its_system, its_body, place) in self._held.items():
+        for ident, (its_system, its_body) in self._held.items():
             if system and its_system and system != its_system:
                 gone.append(ident)
             elif system and body and its_body and body != its_body:
                 gone.append(ident)
-            elif here and here[2] > 0 and place and SV.surface_range_m(
-                    here[0], here[1], place[0], place[1], here[2]) > AWAY_M:
-                gone.append(ident)
+        everything = False
+        if exits is not None:
+            everything = self._exits is not None and exits != self._exits
+            self._exits = exits
+        if everything:
+            gone = list(self._held)
+        for key, (its_system, its_body) in list(self._said.items()):
+            if everything or (system and its_system and system != its_system) \
+                    or (system and body and its_body and body != its_body):
+                del self._said[key]
         for ident in gone:
             del self._held[ident]
+            self._worked.discard(ident)
+            self._left_said.discard(ident)
+        if everything:
+            self._worked.clear()
+            self._left_said.clear()
         return len(gone)
+
+
+def session_mined_here(run, system, body):
+    """True when the Rhino session in progress (a row of the session book, or
+    None) has tonnes mined and was dug up on this body. A paused session is
+    still running. Pure."""
+    if not isinstance(run, dict) or str(run.get("closed") or "").strip():
+        return False
+    if SV.fold(run.get("system")) != SV.fold(system) or SV.fold(run.get("body")) != SV.fold(body):
+        return False
+    return sum(SV.unpack_counts(run.get("mined")).values()) > 0
+
+
+def said_this_visit(book, key, left_at, now):
+    """True when the line of that key was said (book: key -> stamp, kept in
+    the settings) after the game last said you left a body, and within
+    WORKED_S of now: said earlier on this visit, before a new start of the
+    app. Pure."""
+    at = RG.when_of((book or {}).get(str(key)))
+    if not at or not 0 <= now - at < WORKED_S:
+        return False
+    return left_at is None or at > left_at
+
+
+def remember_said(book, key, now):
+    """Write that the line was said now into the book, dropping what is too
+    old to matter."""
+    for old in [k for k, stamp in book.items()
+                if not (RG.when_of(stamp) and 0 <= now - RG.when_of(stamp) < WORKED_S)]:
+        del book[old]
+    book[str(key)] = RG.stamp(now)
+
+
+def rigged_ids(rigs, deposits, radius_m, within_m=None):
+    """The ids of the deposits that have a rig on them now. A rig is on the
+    deposit nearest it - of its own commodity when it names one - if that is
+    within RIG_ON_M. With four deposits a few metres apart, each rig is on
+    one of them. Pure; a rig or deposit with no position says nothing."""
+    within = RIG_ON_M if within_m is None else within_m
+    try:
+        radius = float(radius_m)
+    except (TypeError, ValueError):
+        return set()
+    if radius <= 0:
+        return set()
+    out = set()
+    for rig in rigs or ():
+        try:
+            at = (float(rig["lat"]), float(rig["lon"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        wanted = SV.fold(SV.canonical(rig.get("commodity")) or rig.get("commodity") or "")
+        best = None
+        for row in deposits or ():
+            if wanted and SV.fold(row.get("commodity")) != wanted:
+                continue
+            try:
+                metres = SV.surface_range_m(at[0], at[1], float(row["lat"]), float(row["lon"]), radius)
+            except (KeyError, TypeError, ValueError):
+                continue
+            if metres <= within and (best is None or metres < best[0]):
+                best = (metres, row)
+        if best is not None and best[1].get("id"):
+            out.add(str(best[1]["id"]))
+    return out
 
 
 class Visits:
@@ -318,9 +440,14 @@ def visit_lines(deposit, centre_words="", away=None, metres_text=str):
 
 HOWTO_TITLE = "Keeping the map right"
 HOWTO_WORDS = (
-    "The map is only as good as the last person to check it. When you drive "
-    "the SRV onto a deposit you have marked, EDSMT asks once, on the overlay, "
-    "and aloud with Windows voice picked: Still there? UPDATE or DEPOSIT DEPLETED. UPDATE puts the Amount, "
+    "The map is only as good as the last person to check it. When you come "
+    "back to a body and drive the SRV onto a deposit you have marked, EDSMT "
+    "asks once, on the overlay, and aloud with Windows voice picked: Still "
+    "there? UPDATE or DEPOSIT DEPLETED. It is a question for coming back, not "
+    "for working a site: it is not asked for a deposit with a rig on it or one "
+    "you have mined from, and not again for any deposit until the game says "
+    "you have left the body. A trip to the ship to unload, however far it is "
+    "parked, is not leaving. UPDATE puts the Amount, "
     "Density or rigs you can see now onto it. DEPOSIT DEPLETED marks it worked out "
     "and sends the tonnes it gave, so everyone can see what a deposit like it "
     "holds."

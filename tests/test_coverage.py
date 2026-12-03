@@ -319,7 +319,7 @@ check("valid JSON of the wrong shape is set aside too",
       C.CoverageBook(TMP).maps_on("Ega", "Ega 4") == [] and glob.glob(wrong + ".unreadable-*"))
 check("save of something that is not a map is refused", book.save("nope") is False)
 blocked = C.CoverageBook(os.path.join(TMP, "a-file"))
-open(os.path.join(TMP, "a-file"), "w").close()
+open(os.path.join(TMP, "a-file"), "w", encoding="utf-8").close()
 check("save into a folder that cannot exist returns False", blocked.save(C.CoverageMap("A", "B", R)) is False)
 
 print("== fast enough for every position update ==")

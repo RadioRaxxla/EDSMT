@@ -57,7 +57,7 @@ hiddenimports += ["survey", "planview", "journal", "edonline", "overlay",
 # Guided survey and the pointers (1.10035): the window imports both.
 hiddenimports += ["waypoints", "guidance"]
 # 1.10040: the welcome window, the logo, the chrome and the hub manifest.
-hiddenimports += ["voiceask", "voiceblocks", "nowstatus", "audiodev", "welcome", "logo", "hubmanifest", "tabstrip", "uichrome", "pairing", "sitecard", "shipview", "signing", "weekcard", "squadshare", "eddnsend", "signalcsv", "commfx", "voicecues", "installkey", "planring", "richpresence", "perks", "packs"]
+hiddenimports += ["voiceask", "voiceblocks", "nowstatus", "audiodev", "welcome", "logo", "hubmanifest", "tabstrip", "uichrome", "pairing", "sitecard", "shipview", "signing", "weekcard", "squadshare", "eddnsend", "signalcsv", "commfx", "voicecues", "installkey", "planring", "richpresence", "perks", "packs", "tickcache"]
 # Map pictures (1.10035) are drawn with Pillow. It is imported inside
 # functions, so name it: a build that left it out would still start, and
 # every picture button would then say the library is missing.
@@ -122,7 +122,11 @@ if LINUX:
 hiddenimports += ["ownmarks", "farguide"]
 # 1.10042: tonnes left for everyone, and keeping the map right (checks).
 hiddenimports += ["tonnesleft", "recheck"]
-hiddenimports += ["ownfinds", "outage", "pricerules"]
+hiddenimports += ["ownfinds", "outage", "pricerules", "sitewalk"]
+# 1.202: taking your own find off the map, and tidying doubles.
+hiddenimports += ["mapremoval", "tidyfinds", "onespot", "highgravity", "testerbundle", "redirects"]
+# 1.202: the rig keys for two Rhinos, and the swept-ground module, by name.
+hiddenimports += ["rigkeys", "coverage", "cardflow"]
 
 a = Analysis([os.path.join(ROOT, "edsmt.py")], pathex=[ROOT],
              binaries=[], datas=datas,

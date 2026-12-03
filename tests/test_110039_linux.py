@@ -517,7 +517,7 @@ def _updater():
         check("a frozen single file on Windows is the portable build, as before",
               A.build_kind("nt") == "portable")
         os.makedirs(os.path.join(here, "_internal"), exist_ok=True)
-        with open(os.path.join(here, "unins000.exe"), "w") as handle:
+        with open(os.path.join(here, "unins000.exe"), "w", encoding="utf-8") as handle:
             handle.write("x")
         check("and Setup's folder build is the installed one", A.build_kind("nt") == "installed")
         check("the same frozen file on Linux is neither: there is no Windows package for it",

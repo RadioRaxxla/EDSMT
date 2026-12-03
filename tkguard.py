@@ -54,6 +54,26 @@ def cancel_timers(widget):
     return cancelled
 
 
+def cancel_all(widget):
+    """Cancel every timer still waiting in the widget's interpreter: the
+    whole app's, for the moment it is closed (1.202). A timer left waiting
+    when the window goes can still be run by a later update, against widgets
+    that are gone. Returns how many. Never raises."""
+    try:
+        interp = widget.tk
+        jobs = interp.splitlist(interp.call("after", "info"))
+    except _ERRORS:
+        return 0
+    cancelled = 0
+    for job in jobs:
+        try:
+            interp.call("after", "cancel", job)
+            cancelled += 1
+        except _ERRORS:
+            continue
+    return cancelled
+
+
 def _destroy(self):
     # Once, at the widget the destroying starts from: its children are
     # destroyed inside this call and are already covered.

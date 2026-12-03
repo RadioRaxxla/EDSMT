@@ -225,7 +225,7 @@ check("the app's online module installs it when it loads",
 check("and the trust it will make is a real one, still checking",
       CS.installed().verify_mode == ssl.CERT_REQUIRED and CS.installed().check_hostname is True)
 src = open(os.path.join(REPO, "edonline.py"), encoding="utf-8").read()
-check("edonline installs the trust itself", "CS.install()" in src or "certstore.install()" in src)
+check("edonline installs the trust itself", "CS.install(" in src or "certstore.install(" in src)
 
 import eddnsend as ES     # noqa: E402
 names = [dict(pair[0] for pair in info.get("subject", ())).get("commonName") for info in ES.context().get_ca_certs()]

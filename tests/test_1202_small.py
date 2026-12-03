@@ -57,7 +57,7 @@ check("nor the one after", down.failed("the same", T0 + 600) == "")
 later = down.failed("the same", T0 + OT.REMIND_S + 5)
 check("after a while it is said again, with since when and for how long",
       later.startswith("Inara has not answered since 02:47") and "(%s)" % OT.span(OT.REMIND_S + 5) in later
-      and "not EDSMT" in later, later)
+      and "not EDSMT" not in later, later)
 check("since when is kept with the settings, so a restart does not forget it",
       json.loads(json.dumps(book)) == book and OT.Outage("Inara", book).since == T0, book)
 again = OT.Outage("Inara", book)

@@ -36,6 +36,7 @@ os.environ["LOCALAPPDATA"] = os.path.join(TMP, "appdata")
 os.environ["XDG_DATA_HOME"] = os.path.join(TMP, "xdg")
 os.environ["HOME"] = TMP
 
+import mapremoval as MR   # noqa: E402
 import ownfinds as OF     # noqa: E402
 import survey as SV       # noqa: E402
 
@@ -197,6 +198,10 @@ class Community:
         self.calls.append(("upload", cmdr, len(rows)))
         return True
 
+    def own_remove(self, cmdr, system, planet, commodity, lat, lon):
+        self.calls.append(("own_remove", cmdr, system, planet, commodity))
+        return True
+
 
 def new_app(cmdr="The Announcer", at=AGAIN, commodity="Monazite"):
     app = A.EDSMT.__new__(A.EDSMT)
@@ -235,6 +240,9 @@ def new_app(cmdr="The Announcer", at=AGAIN, commodity="Monazite"):
     app.crowd_figures = lambda: Thing(regrow_days=None, tonnes=None)
     app.deposit_cues = lambda *a, **kw: None
     app.remember_body = lambda *a: None
+    app.map_removals = MR.Queue(folder)
+    app._map_removal_said = False
+    app._map_removal_try = 0.0
     return app
 
 
@@ -362,7 +370,10 @@ answer(app, (466, "The Announcer", "Monazite", OLD[0], OLD[1]))
 record = app.store.at(SYSTEM, BODY)[0]
 app.delete_deposit(record["id"])
 check("deleted from your records", app.store.at(SYSTEM, BODY) == [])
-check("and it says the map keeps its copy", any("community map keeps its copy" in line for line in app.lines), app.lines)
+# Changed on purpose (1.202, delete and clean-up): Delete no longer leaves the
+# map's copy; it asks the map to take it off (tests/test_1202_delete.py).
+check("and it asks the map to take its copy off", any(c[0] == "own_remove" for c in app.community.calls)
+      and not any("keeps its copy" in line for line in app.lines), (app.community.calls, app.lines))
 answer(app, (466, "The Announcer", "Monazite", OLD[0], OLD[1]))
 check("the map's next answer does not bring it back", app.store.at(SYSTEM, BODY) == [], app.store.at(SYSTEM, BODY))
 moved = new_app()
@@ -434,6 +445,67 @@ check("ownfinds is in both build specs", all('"ownfinds"' in read("build", s)
                                               for s in ("EDSMT.spec", "EDSMT-onefile.spec")))
 guide = read("docs", "GUIDE.md")
 check("the guide says a find under your name is yours", "under your CMDR name" in guide and "brought back" in guide)
+
+print("-- editing a find of your own takes the old copy off the map (1.202) --")
+
+
+def edit_app(commodity="Monazite"):
+    app = new_app(commodity=commodity)
+    app.galactic_position = lambda: {}
+    answer(app, (466, "The Announcer", commodity, OLD[0], OLD[1]))
+    record = app.store.at(SYSTEM, BODY)[0]
+    app.community.calls.clear()
+    app.lines.clear()
+    return app, record
+
+
+def removals(app):
+    return [c for c in app.community.calls if c[0] == "own_remove"]
+
+
+app, record = edit_app()
+app.deposit_edited(record["id"], {"commodity": "Gold"})
+check("changed to another commodity: the old copy is asked off, under the old commodity",
+      len(removals(app)) == 1 and removals(app)[0][1:] == ("The Announcer", SYSTEM, BODY, "Monazite"), app.community.calls)
+sent = app.map_removals.inflight
+check("the request is for where it was, with the edited find as the one to keep",
+      sent and sent["lat"] == "%.6f" % float(OLD[0]) and sent["edit"] is True
+      and sent["reshare"]["type"] == "Gold", sent)
+app.own_removed(True, json.dumps({"ok": True, "removed": 1}))
+check("and when the map has done it, it says so plainly",
+      app.lines[-1] == "Corrected, and the old copy is off the community map.", app.lines[-1])
+check("nothing is left kept", app.map_removals.count == 0)
+
+app, record = edit_app()
+app.deposit_edited(record["id"], {"lat": "-37.960000"})
+check("moved beyond the map's one spot: the old copy is asked off", len(removals(app)) == 1, app.community.calls)
+
+app, record = edit_app()
+app.deposit_edited(record["id"], {"lat": "%.6f" % (float(OLD[0]) + 0.0004)})
+check("moved within the one spot: nothing is taken off", removals(app) == [] and app.map_removals.count == 0)
+
+for changes in ({"rigs": "6"}, {"amount": "Low"}, {"density": "High"},
+                {"rigs": "5", "amount": "Medium", "density": "Low"}, {"commodity": "monazite"}):
+    app, record = edit_app()
+    app.deposit_edited(record["id"], dict(changes))
+    check("an edit of %s removes nothing" % ", ".join(sorted(changes)),
+          removals(app) == [] and app.map_removals.count == 0, (changes, app.community.calls))
+
+app, record = edit_app()
+app.community.ready = False
+app.deposit_edited(record["id"], {"commodity": "Gold"})
+check("with the map out of reach it is kept, to go when it can", app.map_removals.count == 1
+      and MR.Queue(app.store.folder).count == 1)
+app.community.ready = True
+app.map_removals_check(None, now=1000.0)
+check("and goes on the next tick", len(removals(app)) == 1)
+
+app, record = edit_app()
+app.deposit_edited(record["id"], {"commodity": "Gold"})
+app.own_removed(False, "refused it (HTTP 429): The map takes 20 of your own deletes a day. "
+                       "Try again after 2026-12-03 00:00 UTC.", now=1796212800.0)
+check("an edit counts toward the day's cap like a delete: capped, it is kept and said once",
+      app.map_removals.count == 1 and app.lines[-1].startswith("The map takes 20"), app.lines[-3:])
 
 print("\nFAILURES: %d" % len(fails))
 sys.exit(1 if fails else 0)

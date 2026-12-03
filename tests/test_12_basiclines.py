@@ -102,7 +102,9 @@ check("arriving is not marking: no rich patch on arrival",
       "rich_patch" not in app.deposit_cues({"id": "p1x", "commodity": "Water"}))
 check("a deposit with no id: nothing", app.deposit_cues({"commodity": "Water"}, marking=True) == [])
 check("marking says them", "self.deposit_cues(record, marking=True)" in source("mark_deposit"))
-check("driving onto one says them", "self.deposit_cues(deposit)" in source("follow_deposit"))
+# 1.202: driving onto one says one line at most, through arrival_cue.
+check("driving onto one says them", "self.arrival_cue(deposit)" in source("follow_deposit")
+      and "self.deposit_cues(deposit, one=True)" in source("arrival_cue"))
 check("the patch rows are the Sites window's own", "STR.deposits(" in source("patch_rows")
       and "golden_radius" in source("patch_rows"))
 check("left from what it holds less what was mined", "STR.left(" in source("left_now")
@@ -122,7 +124,10 @@ print("== the Rhino and the ship filling ==")
 app = new_app()
 app.watcher = Thing(in_srv=True, srv_total=60)
 app.ship_card = lambda: {"known": True, "capacity": 400, "tonnes": 100}
-app.fill_clock = Thing(rate=lambda now: 300.0)
+# 1.202: the rate is the session's own average, the cards' figure (1000 s in,
+# 84 t mined: 302 t/hr), not the load under way's.
+app.earnings = Thing(rhino={"started": "1970-01-01T00:00:01Z", "ended": "1970-01-01T00:16:40Z",
+                            "mined": "Iridium:84", "sold": "", "paused": "0"})
 app.settings.update(voice_theme="ship_computer", voice_detail="normal")
 check("five minutes from full", app.fill_cues(now=1000.0) == ["rhino_full_soon"], app.heard)
 app.watcher.srv_total = 72
@@ -133,7 +138,7 @@ check("out of the Rhino: nothing", app.fill_cues(now=1030.0) == [])
 her = new_app()
 her.watcher = Thing(in_srv=True, srv_total=72)
 her.ship_card = lambda: None
-her.fill_clock = Thing(rate=lambda now: 300.0)
+her.earnings = Thing(rhino=None)
 her.settings.update(voice_theme="celestia", voice_detail="chatty")
 check("Celestia, Chatty: her own reaction says the Rhino is full, not twice",
       her.fill_cues(now=1000.0) == [])

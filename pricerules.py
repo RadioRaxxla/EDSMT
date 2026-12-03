@@ -68,3 +68,36 @@ def takes(count, demand, carrier=False):
     if wanted <= 0:
         return 0 if carrier else count
     return min(count, wanted)
+
+
+def mined_name(name):
+    """The list's own spelling of a commodity the Rhino digs, or "" when it
+    is not one (1.202). Uses the survey's list, the one every other table
+    already follows."""
+    import survey
+    return survey.known_commodity(name)
+
+
+def mined_rows(rows, picked=(), unnamed=False):
+    """Price rows for what the Rhino digs and nothing else (1.202), each
+    under the list's own name. A commander's market read holds everything on
+    the board - tissue samples, artefacts, data, alloys - and none of that is
+    mined. `picked` is the "for" box: when it names commodities, only those
+    stay, for every row alike. A row that names no commodity - an answer to
+    a question about one commodity - is kept only when `unnamed` says so."""
+    import survey
+    wanted = {survey.fold(name) for name in picked or () if survey.fold(name)}
+    out = []
+    for row in rows or ():
+        if not isinstance(row, dict):
+            continue
+        if unnamed and not str(row.get("commodity") or "").strip():
+            out.append(dict(row))
+            continue
+        name = mined_name(row.get("commodity"))
+        if not name:
+            continue
+        if wanted and survey.fold(name) not in wanted:
+            continue
+        out.append(dict(row, commodity=name))
+    return out

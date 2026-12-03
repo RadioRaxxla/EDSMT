@@ -28,6 +28,11 @@ class Place:
     """Where the backups go. The tests hand the app one of their own."""
 
     def folder(self):
+        # The checks set EDSMT_BACKUP_DIR so that a build never writes into
+        # the commander's real backup folder.
+        chosen = os.environ.get("EDSMT_BACKUP_DIR", "")
+        if chosen:
+            return chosen
         if os.name == "nt":
             return os.path.join("C:\\", "EDTools", "Backup", "RadioRaxxla", "EDSMT")
         return os.path.join(os.path.expanduser("~"), "EDTools", "Backup",

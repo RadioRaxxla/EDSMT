@@ -164,11 +164,17 @@ if HAVE_DISPLAY:
             app.update_idletasks()
             app.update()
 
-    def settle_until(cond, tries=30):
-        for _ in range(tries):
+    def settle_until(cond, seconds=15.0):
+        """Wait for what the check is about, up to a deadline - never for a
+        number of loops. A build stopped on 3 December 2026 on two checks
+        here that read the table four loops after the answer: on a busy PC
+        the table had not been given its height yet and showed one row."""
+        end = time.time() + seconds
+        while time.time() < end:
             if cond():
                 return True
             pump(1)
+            time.sleep(0.02)
         return bool(cond())
 
     pump()
@@ -322,7 +328,7 @@ def _hidden():
           and win._filters.far_box.get() == "25 Ly")
     win.min_rigs.set("0")
     win.results("sites", json.dumps(SITES), True)
-    pump(4)
+    settle_until(lambda: all(n in A_texts(win.table) for n in ("Near 0", "Near 1", "Near 2")))
     found = [t for t in A_texts(win.table) if t in ("Near 0", "Near 1", "Near 2")]
     check("From 25 Ly, Pad and Powerplay state, set for prices, hide no site",
           len(found) == 3 and win.status.cget("text").startswith("3 result"),
@@ -372,19 +378,20 @@ def _tables():
     win = app.open_find()
     pick_mode(win, "Sites")
     win.results("sites", json.dumps(SITES), True)
-    pump(4)
+    settle_until(lambda: "Near 0" in A_texts(win.table))
     check("the sites are drawn", "Near 0" in A_texts(win.table))
     pick_mode(win, "Sell prices")
     check("Sell prices does not show the sites under its own filters",
           "Near 0" not in A_texts(win.table) and not win._rows, A_texts(win.table)[:5])
     check("and says what to do", "Search" in win.status.cget("text"), win.status.cget("text"))
     pick_mode(win, "Sites")
+    settle_until(lambda: "Near 0" in A_texts(win.table))
     check("back on Sites, the sites are still there", "Near 0" in A_texts(win.table)
           and len(win._rows) == 3)
     win.results("market", json.dumps({"prices": [
         {"commodity": "Ruby", "station": "Port A", "system": "Sys A", "sell": 300000,
          "demand": 50, "distance_ly": 5, "seen": NOW}]}), True)
-    pump(4)
+    settle_until(lambda: "Port A" in A_texts(win.table))
     check("a price answer brings Sell prices up with it", win.mode == "prices"
           and win.mode_switch.get() == "Sell prices" and "Port A" in A_texts(win.table))
     pick_mode(win, "Sites")

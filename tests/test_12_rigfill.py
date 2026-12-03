@@ -108,10 +108,10 @@ check("and in words, saying it is counted from the journal",
 check("on another body: nothing", app.rig_fill(tonne("Platinum", T0 + 60, body="Ega 2")) is None)
 check("each refined tonne goes to it", "self.rig_fill(note)" in inspect.getsource(A.EDSMT.tick))
 check("the rigs note shows each rig's count", "RF.text(" in inspect.getsource(A.EDSMT.refresh_rigs_note))
-check("nothing reads the screen", "ImageGrab" not in open(os.path.join(REPO, "rigfill.py")).read())
+check("nothing reads the screen", "ImageGrab" not in open(os.path.join(REPO, "rigfill.py"), encoding="utf-8").read())
 for spec in ("EDSMT.spec", "EDSMT-onefile.spec"):
-    check("%s bundles rigfill" % spec, '"rigfill"' in open(os.path.join(REPO, "build", spec)).read())
-check("the whole suite runs this", "test_12_rigfill.py" in open(os.path.join(HERE, "run_all.py")).read())
+    check("%s bundles rigfill" % spec, '"rigfill"' in open(os.path.join(REPO, "build", spec), encoding="utf-8").read())
+check("the whole suite runs this", "test_12_rigfill.py" in open(os.path.join(HERE, "run_all.py"), encoding="utf-8").read())
 
 print("\nFAILURES: %d" % len(fails))
 sys.exit(1 if fails else 0)
