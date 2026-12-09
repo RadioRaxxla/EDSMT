@@ -150,11 +150,15 @@ def _rigs(value, max_rigs):
     return str(int(found))
 
 
-def _location(value):
+def placed(value):
+    """Whether another tool's location number is a real one. Theirs is 0, or
+    nothing, when the number was not known."""
     found = _number(value)
-    if found is None or found != int(found) or not 1 <= found <= 999:
-        return "1"
-    return str(int(found))
+    return found is not None and found == int(found) and 1 <= found <= 999
+
+
+def _location(value):
+    return str(int(_number(value))) if placed(value) else "1"
 
 
 def _stamp(value):
@@ -249,11 +253,21 @@ def read_lines(text, max_rigs=SITE_RIGS):
         if record is None:
             source.skip(SKIP_UNREADABLE)
             continue
-        _find(source, record.get("system"), record.get("planet_name"),
-              record.get("commodity"), record.get("latitude"),
-              record.get("longitude"), record.get("location_index"),
-              record.get("rigs"), record.get("amount"), record.get("density"),
-              record.get("planet_radius"), max_rigs=max_rigs)
+        entry = _find(source, record.get("system"), record.get("planet_name"),
+                      record.get("commodity"), record.get("latitude"),
+                      record.get("longitude"), record.get("location_index"),
+                      record.get("rigs"), record.get("amount"), record.get("density"),
+                      record.get("planet_radius"), max_rigs=max_rigs)
+        if entry is None:
+            continue
+        # 1.202: a share line is a find somebody posted for others to use.
+        # It is kept for whoever pastes it and is never theirs to share.
+        entry["not_mine"] = True
+        entry["pasted"] = True
+        # A line carries the other tool's number, and theirs is 0 or nothing
+        # when it was not known - never signal 1.
+        if not placed(record.get("location_index")):
+            entry["location"] = NO_LOCATION
     if not source.rows:
         source.error = "No share lines found in that text."
     return source
@@ -333,7 +347,6 @@ def read_bookmarks(path, max_rigs=SITE_RIGS, force_fallback=False):
         amount = pick("amount")
         if depleted_at:
             amount = "Depleted"
-        raw_place = _number(pick("location_index"))
         entry = _find(source, pick("system"), pick("planet_name"), pick("commodity"),
                       record.get("latitude"), record.get("longitude"),
                       pick("location_index"), pick("rigs"), amount,
@@ -342,7 +355,7 @@ def read_bookmarks(path, max_rigs=SITE_RIGS, force_fallback=False):
                       max_rigs=max_rigs)
         if entry is None:
             continue
-        if raw_place is None or raw_place != int(raw_place) or not 1 <= raw_place <= 999:
+        if not placed(pick("location_index")):
             entry["location"] = NO_LOCATION
         entry["ext_id"] = row["id"]
         entry["not_mine"] = str(record.get("commander") or "").strip() == SHARED_COMMANDER
@@ -640,10 +653,14 @@ class Plan:
         if nowhere:
             out.append("%d with no location recorded: filed under that name, not under "
                        "signal 1, and not sent to the community map." % nowhere)
-        strangers = sum(1 for f in new if f.get("not_mine"))
+        pasted = sum(1 for f in new if f.get("pasted"))
+        strangers = sum(1 for f in new if f.get("not_mine")) - pasted
         if strangers:
             out.append("%d came to the other tool from other people: kept here, marked as "
                        "not yours, and never sent." % strangers)
+        if pasted:
+            out.append("%d from pasted share lines: kept here, marked as not yours, and "
+                       "never sent to the community map." % pasted)
         norigs = sum(1 for f in new if f.get("no_rigs"))
         if norigs:
             out.append("%d with no rigs: brought in without a rig count." % norigs)
@@ -768,6 +785,14 @@ def _plan_maps(plan, source, book):
             plan.maps.append({"map": cmap, "item": item})
 
 
+def shareable(plan):
+    """Whether anything a plan would add may go to the community map: a find
+    of the commander's own with a location number. Somebody else's find and
+    one with no number stay on the PC."""
+    return any(not find.get("not_mine") and find.get("location") != NO_LOCATION
+               for find in getattr(plan, "new", None) or [])
+
+
 def sharing_line(settings, community, always=()):
     """What the preview says about sharing, from the settings that decide it.
 
@@ -787,12 +812,25 @@ def sharing_line(settings, community, always=()):
                                     else "without your name"))
 
 
+IMPORT_NOTE = "Imported from "
+
+
+def imported(row):
+    """Whether an import made this deposit row: its note begins with the
+    import's own line (see _notes_for). A row the commander logged, whatever
+    its note says further down, is not."""
+    first = str((row or {}).get("notes") or "").split("\n", 1)[0]
+    return first.startswith(IMPORT_NOTE)
+
+
 def _notes_for(find, label):
     """The note a new deposit begins with, and a dated line for each thing the
     other tool said about it. The import line stays first: it is how a row an
     import made is told from one you logged."""
-    note = SV.stamp_note("", "Imported from %s" % label)
-    if find.get("not_mine"):
+    note = SV.stamp_note("", IMPORT_NOTE + label)
+    if find.get("pasted"):
+        note += "\nNot yours: it came from a pasted share line. Kept for you, never sent."
+    elif find.get("not_mine"):
         note += "\nNot yours: the other tool had taken this from somebody else's shared line. Kept for you, never sent."
     if find["location"] == NO_LOCATION:
         note += "\nThe other tool had no location number for it."
@@ -862,7 +900,7 @@ def apply(plan, store, backup_folder, within_m=100.0, marks=None, coverage=None,
                             "first could not be written (%s)." % problem)
         return result
     result["backup"] = backup or ""
-    note = SV.stamp_note("", "Imported from %s" % plan.label)
+    note = SV.stamp_note("", IMPORT_NOTE + plan.label)
     made = set()
     for find in plan.new:
         depleted = SV.is_depleted(find["amount"])

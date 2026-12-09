@@ -21,6 +21,7 @@ names it would hide on screen are hidden here the same way.
 
 Pure logic and the standard library: no Tk.
 """
+import base64
 import http.server
 import json
 import os
@@ -30,6 +31,7 @@ import threading
 import time
 import urllib.parse
 
+import hologram as HG
 import mapimage as MI
 import planview as PV
 import survey as SV
@@ -505,6 +507,303 @@ _CARDS_PAINT = """  function paint(s) {
     });
   }"""
 
+# 1.202: the hologram, for a browser source of its own - a streamer puts it
+# where they like in the scene. The page asks, ten times a second, what the
+# voice is saying, and then keeps time by its own clock: the same PC, so the
+# same clock as the app. It plays a voice's film for what is being said when
+# the app has one - the frame found from how far through the recording the
+# player is, the light following the loudness - and draws
+# what stands for a voice with no film otherwise - a loop of line drawings
+# the app hands over; nothing at all while no voice speaks. A browser that
+# cannot play the films shows that sign.
+HOLOGRAM_PAGE = """<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EDSMT - hologram</title>
+<style>
+html, body { margin: 0; padding: 0; height: 100%; background: transparent; overflow: hidden; }
+#face, #ring { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; }
+</style>
+</head>
+<body>
+<canvas id="face"></canvas><canvas id="ring"></canvas>
+<script>
+(function () {
+  var FADE_IN = 300, HOLD = 450, FADE_OUT = 500, LOW = 0.72;
+  var SCAN_GAIN = 0.62, SCAN_EVERY = 2, SCAN_ROWS = 90;
+  var SWEEP_EVERY = 4000, SWEEP = 1100, FLICKER_LOW = 0.8, TINT_PALE = 0.7;
+  var face = document.getElementById("face"), ring = document.getElementById("ring");
+  var state = { busy: false }, levels = [], parts = [], films = {}, signs = {}, rest = null;
+  var alpha = 0, last = 0, upSince = 0, quietSince = 0, rising = false, colour = "#ff7a18";
+  var shown = "", painted = "", decoding = false;
+  function bytes(text) {
+    var raw = "", out = [], i;
+    try { raw = atob(text || ""); } catch (e) { raw = ""; }
+    for (i = 0; i < raw.length; i += 1) { out.push(raw.charCodeAt(i)); }
+    return out;
+  }
+  function address(voice, name) {
+    return "hologram/" + encodeURIComponent(voice) + "/" +
+      String(name).replace(/\\.wav$/, ".avif").split("/").map(encodeURIComponent).join("/");
+  }
+  function film(url) {
+    var held = films[url];
+    if (held) { return held; }
+    held = films[url] = { decoder: null, frames: 0, failed: false };
+    if (typeof ImageDecoder === "undefined") { held.failed = true; return held; }
+    fetch(url)
+      .then(function (answer) { if (!answer.ok) { throw new Error(answer.status); } return answer.arrayBuffer(); })
+      .then(function (data) {
+        var decoder = new ImageDecoder({ data: data, type: "image/avif" });
+        return decoder.tracks.ready.then(function () {
+          held.frames = decoder.tracks.selectedTrack.frameCount;
+          held.decoder = decoder;
+        });
+      })
+      .catch(function () { held.failed = true; });
+    return held;
+  }
+  function forget() {
+    Object.keys(films).forEach(function (url) {
+      var wanted = (rest && rest.url === url) || parts.some(function (part) { return part.url === url; });
+      if (wanted) { return; }
+      try { if (films[url].decoder) { films[url].decoder.close(); } } catch (e) { /* gone already */ }
+      delete films[url];
+    });
+  }
+  function take(s) {
+    var i, list;
+    if (s.busy && s.n !== state.n) {
+      levels = bytes(s.levels); parts = []; list = s.film || [];
+      for (i = 0; i < list.length; i += 1) {
+        parts.push({ start: list[i][0], end: list[i][1], url: address(s.voice, list[i][2]),
+                     offset: list[i][3], length: list[i][4] });
+        film(parts[i].url);
+      }
+      forget();
+    }
+    if (/^#[0-9a-f]{6}$/.test(s.colour || "")) { colour = s.colour; }
+    if (!s.busy && state.busy) {
+      quietSince = Date.now();
+      s = { busy: false, voice: state.voice, sign: state.sign, tint: state.tint };
+    } else if (!s.busy) {
+      s = { busy: false, voice: state.voice, sign: state.sign, tint: state.tint };
+    }
+    state = s;
+  }
+  function ask() {
+    fetch("hologram.json", { cache: "no-store" })
+      .then(function (answer) { if (!answer.ok) { throw new Error(answer.status); } return answer.json(); })
+      .then(take)
+      .catch(function () { take({ busy: false }); })
+      .then(function () { setTimeout(ask, 100); });
+  }
+  function where(ms) {
+    var chosen = parts[0], i, into;
+    if (!chosen) { return null; }
+    for (i = 0; i < parts.length && ms >= parts[i].start; i += 1) { chosen = parts[i]; }
+    into = Math.min(Math.max(0, ms - chosen.start), chosen.end - chosen.start);
+    return { url: chosen.url, part: Math.min(1, (chosen.offset + into) / chosen.length) };
+  }
+  function levelAt(ms) {
+    var at = ms / (state.step || 40), i = Math.floor(at), here, there;
+    if (!levels.length || ms < 0 || i >= levels.length) { return 0; }
+    here = levels[i]; there = i + 1 < levels.length ? levels[i + 1] : 0;
+    return (here + (there - here) * (at - i)) / 255;
+  }
+  function flicker(s) {
+    var shimmer = 0.985 + 0.015 * Math.sin(2 * Math.PI * 13 * s) * Math.sin(2 * Math.PI * 1.7 * s);
+    var dipped = (s % 3.1) > 3.04 || ((s % 5.3) > 1.30 && (s % 5.3) < 1.36);
+    return Math.max(FLICKER_LOW, Math.min(1, shimmer * (dipped ? FLICKER_LOW : 1)));
+  }
+  function sweep(s) { var at = (s * 1000) % SWEEP_EVERY; return at < SWEEP ? at / SWEEP : null; }
+  function reveal(solid, up) { return solid >= 1 ? [0, 1] : (up ? [0, solid] : [1 - solid, 1]); }
+  function signFor(kind, voice) {
+    var url = "hologram/sign/" + encodeURIComponent(kind) + "/" + encodeURIComponent(voice) + ".json";
+    var held = signs[url];
+    if (held) { return held; }
+    held = signs[url] = { fps: 12, frames: [] };
+    fetch(url)
+      .then(function (answer) { if (!answer.ok) { throw new Error(answer.status); } return answer.json(); })
+      .then(function (data) { held.fps = data.fps || 12; held.frames = data.frames || []; })
+      .catch(function () { held.frames = []; });
+    return held;
+  }
+  function drawSign(age) {
+    // What stands for a voice with no film: the loop of line drawings the app hands over.
+    var w = ring.clientWidth, h = ring.clientHeight, ctx, held, lines, side, left, top, i, j, pts, period, y;
+    if (ring.width !== w || ring.height !== h) { ring.width = w; ring.height = h; }
+    ctx = ring.getContext("2d");
+    ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, w, h);
+    if (!state.sign || state.sign === "none") { return false; }
+    held = signFor(state.sign, state.voice || "");
+    if (!held.frames.length) { return true; }
+    lines = held.frames[Math.floor(age * held.fps) % held.frames.length];
+    side = Math.min(w, h); left = (w - side) / 2; top = (h - side) / 2;
+    ctx.strokeStyle = colour; ctx.lineWidth = Math.max(2, side / 80); ctx.lineJoin = "round";
+    for (i = 0; i < lines.length; i += 1) {
+      pts = lines[i][1];
+      ctx.globalAlpha = lines[i][0] ? 1 : 0.4;
+      ctx.beginPath(); ctx.moveTo(left + pts[0] * side, top + pts[1] * side);
+      for (j = 2; j < pts.length; j += 2) { ctx.lineTo(left + pts[j] * side, top + pts[j + 1] * side); }
+      ctx.stroke();
+    }
+    // The see-through rows a hologram is drawn in.
+    period = Math.max(3, Math.round(side / SCAN_ROWS));
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = "destination-out"; ctx.fillStyle = "#000";
+    for (y = 0; y < side; y += period) { ctx.fillRect(left - 2, top + y, side + 4, 1); }
+    ctx.globalCompositeOperation = "source-over";
+    return true;
+  }
+  function oneColour(ctx, x, y, pw, ph) {
+    // The film in the one colour, as the game shows a hologram: dark to that colour to nearly white.
+    var data = ctx.getImageData(x, y, pw, ph), px = data.data, i, lum, k;
+    var r = parseInt(colour.slice(1, 3), 16), g = parseInt(colour.slice(3, 5), 16), b = parseInt(colour.slice(5, 7), 16);
+    for (i = 0; i < px.length; i += 4) {
+      lum = (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]) / 255;
+      if (lum < 0.5) {
+        k = lum * 2; px[i] = r * k; px[i + 1] = g * k; px[i + 2] = b * k;
+      } else {
+        k = (lum - 0.5) * 2 * TINT_PALE;
+        px[i] = r + (255 - r) * k; px[i + 1] = g + (255 - g) * k; px[i + 2] = b + (255 - b) * k;
+      }
+    }
+    ctx.putImageData(data, x, y);
+  }
+  function paint(image, index, age) {
+    var w = face.clientWidth, h = face.clientHeight, ctx, scale, pw, ph, x, y, period, thick, row, line;
+    if (face.width !== w || face.height !== h) { face.width = w; face.height = h; }
+    ctx = face.getContext("2d");
+    ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, w, h);
+    scale = Math.min(w / image.displayWidth, h / image.displayHeight);
+    pw = Math.max(1, Math.floor(image.displayWidth * scale));
+    ph = Math.max(1, Math.floor(image.displayHeight * scale));
+    x = Math.floor((w - pw) / 2); y = h - ph;
+    ctx.drawImage(image, x, y, pw, ph);
+    if (state.tint) { oneColour(ctx, x, y, pw, ph); }
+    // The dimmed rows, moving down a row every few frames.
+    period = Math.max(3, Math.round(ph / SCAN_ROWS)); thick = Math.max(1, Math.floor(period / 3));
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = "rgba(0,0,0," + (1 - SCAN_GAIN) + ")";
+    for (row = Math.floor(index / SCAN_EVERY) % period; row < ph; row += period) {
+      ctx.fillRect(x, y + row, pw, thick);
+    }
+    // The bright line that crosses it now and then: only where the face is.
+    line = sweep(age);
+    if (line !== null) {
+      ctx.globalCompositeOperation = "source-atop"; ctx.globalAlpha = 0.55; ctx.fillStyle = colour;
+      ctx.fillRect(x, y + Math.floor(line * ph), pw, Math.max(2, thick));
+    }
+    ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
+  }
+  function showFilm(at, age) {
+    // true: this film is on show; null: it is not ready yet; false: it cannot be played.
+    var held = films[at.url] || film(at.url), index, mark;
+    if (held.failed) { return false; }
+    if (!held.decoder) { return null; }
+    index = Math.min(held.frames - 1, Math.floor(at.part * held.frames));
+    mark = at.url + "#" + index;
+    if (shown !== mark && !decoding) {
+      decoding = true;
+      held.decoder.decode({ frameIndex: index }).then(function (result) {
+        paint(result.image, index, age); result.image.close();
+        shown = mark; painted = at.url; decoding = false;
+      }).catch(function () { held.failed = true; decoding = false; });
+    }
+    return painted === at.url ? true : null;
+  }
+  function frame() {
+    var now = Date.now(), step = last ? Math.min(1000, now - last) : 16;
+    var level = 0, t, light, at = null, age, cut, clip, drawn;
+    last = now;
+    if (state.busy) {
+      if (alpha <= 0) { upSince = now; }
+      alpha = Math.min(1, alpha + step / FADE_IN); rising = true;
+    } else if (alpha > 0 && now - quietSince > HOLD) {
+      alpha = Math.max(0, alpha - step / FADE_OUT); rising = false;
+    }
+    if (alpha > 0) {
+      age = (now - upSince) / 1000;
+      if (state.busy) {
+        if (state.start !== null && state.start !== undefined && now >= state.start) {
+          t = now - state.start;
+          level = levels.length ? levelAt(t)
+            : (state.ms ? 0 : 0.25 + 0.45 * (0.5 - 0.5 * Math.cos(2 * Math.PI * 2.4 * t / 1000)));
+          at = where(t - (state.lead || 0));
+        } else {
+          at = where(-1);
+        }
+        rest = where(Infinity);
+      } else {
+        at = rest;
+      }
+      light = Math.min(1, 2 * alpha) * (LOW + (1 - LOW) * level) * flicker(age);
+      cut = reveal(alpha, rising);
+      clip = "inset(" + (cut[0] * 100) + "% 0 " + ((1 - cut[1]) * 100) + "% 0)";
+      drawn = at ? showFilm(at, age) : false;
+      if (drawn === false) {
+        ring.style.clipPath = clip; ring.style.opacity = drawSign(age) ? light : 0; face.style.opacity = 0;
+      } else {
+        face.style.clipPath = clip; face.style.opacity = drawn ? light : 0; ring.style.opacity = 0;
+      }
+    } else if (face.style.opacity !== "0" || ring.style.opacity !== "0") {
+      face.style.opacity = 0; ring.style.opacity = 0;
+    }
+    window.requestAnimationFrame(frame);
+  }
+  ask();
+  window.requestAnimationFrame(frame);
+}());
+</script>
+</body>
+</html>
+"""
+HOLOGRAM_FILM = ".avif"
+
+
+def hologram_state(playing, faces, now, colour="", sign="", tint=True):
+    """What the hologram page is told: {"busy": False} while no voice
+    speaks; else which voice, when its sound was first heard (ms on this
+    PC's clock; None, not yet), how long it is, how far in the words begin,
+    its loudness, and its films - [start, end, recording name, offset,
+    length] in ms for each recording of the line, [] for the sign. The films
+    are named only for a voice in `faces`: the voices whose films the server
+    has been handed. `sign` is what stands for a voice with no film and
+    `tint` whether a film is shown in the one colour, both as Settings has
+    them. `playing` is hologram.Timeline.playing(); `now` the clock's time
+    for the same moment."""
+    if not playing:
+        return {"busy": False}
+    since = playing.get("since")
+    film = [list(part) for part in playing.get("film") or ()] if playing.get("theme") in (faces or ()) else []
+    out = {"busy": True, "n": int(playing.get("n") or 0), "voice": str(playing.get("theme") or ""),
+           "film": film, "sign": HG.clean_sign(sign), "tint": bool(tint),
+           "start": None if since is None else int(round((now - since) * 1000.0)),
+           "ms": int(playing.get("ms") or 0), "lead": int(playing.get("lead_ms") or 0),
+           "levels": base64.b64encode(bytes(playing.get("levels") or b"")).decode("ascii"),
+           "step": int(playing.get("step_ms") or 40)}
+    if isinstance(colour, str) and _HEX.fullmatch(colour.strip()):
+        out["colour"] = colour.strip().lower()
+    return out
+
+
+def hologram_sign(name):
+    """The loop of line drawings for "<sign>/<voice>.json", as the page
+    draws it - {"fps", "frames": [[[weight, [x, y, x, y, ...]], ...], ...]} -
+    or b"" for a sign or a voice there is none of."""
+    kind, _slash, rest = str(name or "").partition("/")
+    voice = rest[:-5] if rest.endswith(".json") else ""
+    if kind not in (HG.SIGN_TARGET, HG.SIGN_SCANNER, HG.SIGN_PORTRAIT) or not re.fullmatch(r"[a-z0-9_]{1,40}", voice):
+        return b""
+    frames = [[[weight, [value for point in points for value in point]] for weight, points in frame]
+              for frame in HG.sign_frames(kind, voice)]
+    return json.dumps({"fps": HG.SIGN_FPS, "frames": frames}, separators=(",", ":")).encode("utf-8")
+
+
 OVERLAY_PAGE = _HEAD % ("EDSMT - Rhino session", _OVERLAY_STYLE, _OVERLAY_PAINT)
 VIEWER_PAGE = _HEAD % ("EDSMT - viewer card", _VIEWER_STYLE, _VIEWER_PAINT)
 CARDS_PAGE = _HEAD % ("EDSMT - cards", _CARDS_STYLE, _CARDS_PAINT)
@@ -518,7 +817,7 @@ PAGE_POLICY = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsaf
 # -- the server ----------------------------------------------------------------
 
 class _Handler(http.server.BaseHTTPRequestHandler):
-    """Five addresses, GET and HEAD only, nothing written to a console."""
+    """A handful of addresses, GET and HEAD only, nothing written to a console."""
 
     server_version = "EDSMT"
     sys_version = ""
@@ -564,6 +863,22 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             card = stream.card_bytes()
             if card:
                 return self._send(200, "image/png", card)
+        # 1.202: the hologram - its page, what the voice is saying, and the
+        # films of a voice's face.
+        if path == "/hologram":
+            return self._send(200, "text/html; charset=utf-8", HOLOGRAM_PAGE.encode("utf-8"),
+                              {"Content-Security-Policy": PAGE_POLICY})
+        if path == "/hologram.json":
+            return self._send(200, "application/json; charset=utf-8", stream.hologram_bytes())
+        if path.startswith("/hologram/sign/"):
+            sign = hologram_sign(urllib.parse.unquote(path[len("/hologram/sign/"):]))
+            if sign:
+                return self._send(200, "application/json; charset=utf-8", sign)
+            return self._send(404, "text/plain; charset=utf-8", b"Not found.")
+        if path.startswith("/hologram/"):
+            film = stream.film_bytes(urllib.parse.unquote(path[len("/hologram/"):]))
+            if film:
+                return self._send(200, "image/avif", film)
         return self._send(404, "text/plain; charset=utf-8", b"Not found.")
 
     # HEAD is GET without the body; _send leaves it out.
@@ -607,6 +922,12 @@ class StreamServer:
         self._lock = threading.Lock()
         self._state = json.dumps(stream_state()).encode("utf-8")
         self._card = b""
+        # 1.202: what the hologram page is told, and the films it may ask
+        # for - {voice: {recording name: film's path}} and what reads one,
+        # both handed over by the app.
+        self._hologram = json.dumps(hologram_state(None, (), 0.0)).encode("utf-8")
+        self.films = {}
+        self.read_film = None
         self._listener = None
         self._thread = None
         self._wanted = None
@@ -705,6 +1026,37 @@ class StreamServer:
         """Hand the server the latest session card, as PNG bytes."""
         with self._lock:
             self._card = bytes(data or b"")
+
+    def publish_hologram(self, state):
+        """Hand the server what the hologram page shows. True when it is
+        not what the page was already being told."""
+        data = json.dumps(state, sort_keys=True).encode("utf-8")
+        with self._lock:
+            if data == self._hologram:
+                return False
+            self._hologram = data
+        return True
+
+    def hologram_bytes(self):
+        with self._lock:
+            return self._hologram
+
+    def film_bytes(self, name):
+        """The film for "<voice>/<recording's path>.avif", or b"" - only a
+        film the app has handed over, found by the recording's name: no path
+        is ever made from the address."""
+        voice, _slash, rest = str(name or "").partition("/")
+        if not rest.lower().endswith(HOLOGRAM_FILM):
+            return b""
+        films = self.films if isinstance(self.films, dict) else {}
+        path = (films.get(voice) or {}).get(rest[:-len(HOLOGRAM_FILM)].lower() + ".wav")
+        reader = self.read_film
+        if not path or not callable(reader):
+            return b""
+        try:
+            return bytes(reader(path) or b"")
+        except Exception:
+            return b""          # a film that cannot be read is the sign on the page
 
     def state_bytes(self):
         with self._lock:

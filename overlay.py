@@ -30,6 +30,7 @@ import ctypes
 import json
 import math
 import os
+import time
 
 import planview as PV
 import planring as PRG
@@ -40,6 +41,7 @@ import gametheme as GT
 import streamer as ST
 import statuslines as SL
 import tickcache as TC
+import hologram as HG
 
 # The window is filled with this colour and Windows is told to treat it as
 # transparent, which is how a rectangular window becomes a floating HUD.
@@ -542,6 +544,12 @@ TARGETS = "targets"
 STATUS = "status"
 DEPOSIT = "deposit"
 GUIDE = "guide"
+# 1.202: the hologram - the face of the voice that is speaking, or a signal
+# ring for a voice with no face. Not one of the boxes of words: it has a
+# place and a size like them, but it is up only while a voice speaks (or
+# while the boxes are being arranged), and it is drawn by set_hologram, many
+# times a second while it is up and not at all otherwise.
+HOLOGRAM = "hologram"
 
 # The work keys as they ship: Left Alt and the number row, numbered in the
 # order a signal is worked, so the key for step 3 is Alt+3. The rigs take
@@ -652,7 +660,8 @@ def rig_keys_words(settings, up=False, second=False):
 PANEL_ORDER = (STRIP, RADAR, TARGETS, STATUS, DEPOSIT, GUIDE)
 PANEL_TITLE = {STRIP: "COMPASS", RADAR: "SCOPE",
                TARGETS: "TARGETS", STATUS: "STATUS",
-               DEPOSIT: "MINERAL DEPOSIT", GUIDE: "GUIDE"}
+               DEPOSIT: "MINERAL DEPOSIT", GUIDE: "GUIDE",
+               HOLOGRAM: "HOLOGRAM"}
 PANEL_WHAT = {
     STRIP: "the compass tape - which way to turn",
     RADAR: "the scope - the patch from above",
@@ -688,12 +697,32 @@ DEFAULT_LAYOUT = {
     DEPOSIT: {"x": 0.3000, "y": 0.6400, "w": 0.4000, "h": 0.2300},
     GUIDE:   {"x": 0.0034, "y": 0.5380, "w": 0.2186, "h": 0.1625},
 }
+# 1.202: where the hologram starts - the left edge, above the scope, clear
+# of the compass, the scope and the guide on every screen shape. A face is
+# upright, about 3 by 4. Kept apart from the boxes of words: it is not one
+# of them, and is not switched, reset or preset with them.
+HOLOGRAM_LAYOUT = {"x": 0.0034, "y": 0.1150, "w": 0.0990, "h": 0.2350}
 
 # Below these a panel has nothing left to say, so a slip of the mouse on the
 # resize grip cannot turn one into a sliver you then cannot grab again.
 MIN_PANEL = {STRIP: (260, 74), RADAR: (200, 200),
              TARGETS: (180, 96), STATUS: (220, 48),
              DEPOSIT: (420, 170), GUIDE: (240, 128)}
+HOLOGRAM_MIN = (96, 128)
+
+
+def default_spec(key):
+    """Where a box starts when nothing is saved for it."""
+    if key == HOLOGRAM:
+        return HOLOGRAM_LAYOUT
+    return DEFAULT_LAYOUT.get(key, DEFAULT_LAYOUT[STRIP])
+
+
+def min_panel(key):
+    """The least a box may be made, in pixels."""
+    if key == HOLOGRAM:
+        return HOLOGRAM_MIN
+    return MIN_PANEL.get(key, (180, 60))
 
 # Layout presets (1.10033): a whole HUD in one pick, then drag from there.
 # Asked for on a 3440x1440 screen: "disable all other windows and have the
@@ -807,13 +836,13 @@ def panel_pixels(spec, screen_w, screen_h, key=STRIP):
     not to the coordinates it was saved at.
     """
     spec = dict(spec or {})
-    fallback = DEFAULT_LAYOUT.get(key, DEFAULT_LAYOUT[STRIP])
+    fallback = default_spec(key)
     def part(name):
         try:
             return float(spec.get(name, fallback[name]))
         except (TypeError, ValueError):
             return float(fallback[name])
-    min_w, min_h = MIN_PANEL.get(key, (180, 60))
+    min_w, min_h = min_panel(key)
     width = int(round(clamp(part("w"), 0.0, 1.0) * screen_w))
     height = int(round(clamp(part("h"), 0.0, 1.0) * screen_h))
     width = int(clamp(width, min(min_w, screen_w), screen_w))
@@ -1398,8 +1427,12 @@ class Panel:
 
         try:
             win.update_idletasks()
-            win.deiconify()
-            win.lift()
+            if self.key == HOLOGRAM:
+                # Out of sight until there is something to show in it.
+                win.withdraw()
+            else:
+                win.deiconify()
+                win.lift()
         except Exception:
             pass
         self.window, self.canvas = win, canvas
@@ -1484,7 +1517,7 @@ class Panel:
         if how == "move":
             self.window.geometry("+%d+%d" % (wx + dx, wy + dy))
             return
-        min_w, min_h = MIN_PANEL.get(self.key, (180, 60))
+        min_w, min_h = min_panel(self.key)
         self.window.geometry("%dx%d+%d+%d" % (max(min_w, ww + dx),
                                               max(min_h, wh + dy), wx, wy))
 
@@ -1497,6 +1530,8 @@ class Panel:
         self._drag = None
         self.remember()
         self.overlay.save_layout()
+        if self.key == HOLOGRAM:
+            self.overlay.hologram_apply(force=True)
 
     # -- being shaped (1.10039) --------------------------------------------
 
@@ -1521,6 +1556,8 @@ class Panel:
         """A press on one of the shaping controls, if it is on one. True
         when it was: the press is then about the box's shape, not its
         place, and the box does not move or resize."""
+        if self.key == HOLOGRAM:
+            return False          # a picture: it has no shape to bend
         found = self.shape_controls(width, height)
         what = WP.hit(found, event.x, event.y)
         if what is None:
@@ -1650,7 +1687,8 @@ class Panel:
             offset = 4 + step * 5
             canvas.create_line(width - 3, height - offset,
                                width - offset, height - 3, fill=CYAN)
-        self.shape_chrome(width, height)
+        if self.key != HOLOGRAM:
+            self.shape_chrome(width, height)
 
 
 class Overlay:
@@ -1694,6 +1732,20 @@ class Overlay:
         # 1.202: what each box was last drawn from (tickcache.Unchanged), so
         # a box whose picture has not changed is not drawn again.
         self._drawn_with = {}
+        # 1.202: the hologram. Its box; what makes a film's frames ready
+        # (hologram.Projector, handed over by the app - None is the sign
+        # for every voice); the picture in the box; what there is to show;
+        # what the window was last told, so it is touched only when that
+        # changes; and, for a box up without the others, when the game was
+        # last asked whether it is in front, and its answer.
+        self.holo_panel = None
+        self.holo_projector = None
+        self.holo_make_photo = None     # a check's own; None is the toolkit's picture
+        self._holo_photo = None
+        self._holo_view = HG.NOTHING
+        self._holo_state = None
+        self._holo_front = (None, True)
+        self._holo_blind = False        # True once the toolkit could not show a picture
 
     # -- lifecycle -------------------------------------------------------
 
@@ -1722,6 +1774,7 @@ class Overlay:
                 panel.shaping = False
                 panel._shape_drag = None
         self.apply_click_through()
+        self.hologram_apply(force=True)
         return bool(value)
 
     def layout(self):
@@ -1920,7 +1973,7 @@ class Overlay:
         if not isinstance(saved, dict):
             if key in (STRIP, RADAR) and key == self.mode():
                 return self.placement(win)
-            saved = DEFAULT_LAYOUT[key]
+            saved = default_spec(key)
         screen_w, screen_h = self.screen(win)
         return panel_pixels(saved, screen_w, screen_h, key)
 
@@ -1940,6 +1993,7 @@ class Overlay:
         # that reached for .window still find one.
         primary = self.panels[self.active()[0]]
         self.window, self.canvas = primary.window, primary.canvas
+        self.open_hologram()
         self.apply_click_through()
         self.apply_transparency()
         self.draw([], 0.0, "overlay on - waiting for the game")
@@ -1950,7 +2004,10 @@ class Overlay:
         Used after a layout reset and after Save in settings, so a change
         lands on the screen instead of at the next restart.
         """
-        for key, panel in self.panels.items():
+        boxes = list(self.panels.items())
+        if self.holo_panel is not None:
+            boxes.append((HOLOGRAM, self.holo_panel))
+        for key, panel in boxes:
             if panel.window is None:
                 continue
             try:
@@ -1958,6 +2015,7 @@ class Overlay:
                                       % self.panel_geometry(key, panel.window))
             except Exception:
                 pass
+        self.hologram_apply(force=True)
 
     def windows(self):
         """Every real window this overlay owns.
@@ -1969,6 +2027,10 @@ class Overlay:
         found = [panel.window for panel in self.panels.values()
                  if panel.window is not None]
         if found:
+            # 1.202: the hologram's box is one of them - locked, a click
+            # goes through it like any other.
+            if self.holo_panel is not None and self.holo_panel.window is not None:
+                found.append(self.holo_panel.window)
             return found
         return [self.window] if self.window is not None else []
 
@@ -2048,6 +2110,9 @@ class Overlay:
                     win.attributes(name, value)
                 except Exception:
                     pass                          # an older Tk; still usable
+        # The hologram's own light was just written over: put it back.
+        if self.holo_panel is not None:
+            self.hologram_apply(force=True)
 
     def follow_game(self):
         """Put the boxes up while the game is in front, take them down when
@@ -2076,6 +2141,7 @@ class Overlay:
                 except Exception:
                     pass
             self._shown = wanted
+            self.hologram_apply(force=True)
         return wanted
 
     # -- a word over the game, when a key is pressed -----------------------
@@ -2276,6 +2342,9 @@ class Overlay:
             panel.close()
         self.panels = {}
         self._shown = None
+        # 1.202: the hologram's box stays when it is set to show whenever a
+        # voice speaks; with the other boxes only, it goes with them.
+        self.sync_hologram()
         if self.window is not None:
             try:
                 self.window.destroy()
@@ -2304,6 +2373,9 @@ class Overlay:
         """
         self.settings = settings
         if not self.panels:
+            # 1.202: with the boxes down, the hologram's own box still
+            # follows its settings - there, or not, as they now say.
+            self.sync_hologram()
             if self.window is None:
                 return
             try:
@@ -2330,8 +2402,318 @@ class Overlay:
         primary = next(iter(self.panels.values()), None)
         self.window = primary.window if primary else None
         self.canvas = primary.canvas if primary else None
+        self.sync_hologram()
         self.reposition()
         self.apply_click_through()
+
+    # -- the hologram (1.202) ------------------------------------------------
+
+    def hologram_on(self):
+        """Whether the hologram is switched on in Settings (it is unless it
+        has been switched off)."""
+        return (self.settings or {}).get("hologram", True) is not False
+
+    def hologram_alone(self):
+        """Whether the hologram is set to show whenever a voice speaks -
+        in the ship and on foot too, with the other boxes down - and not
+        only while the overlay is up. Never with the overlay switched off
+        altogether: nothing is put over the game then."""
+        settings = self.settings or {}
+        return (self.hologram_on() and bool(settings.get("overlay_enabled", True))
+                and HG.clean_when(settings.get("hologram_when")) == HG.WHEN_VOICE)
+
+    def sync_hologram(self):
+        """Have the hologram's box open or closed as the settings and the
+        other boxes now stand: open with them, and without them too when it
+        is set to show whenever a voice speaks."""
+        if self.hologram_on() and (self.panels or self.hologram_alone()):
+            self.open_hologram()
+            self.hologram_apply(force=True)
+        else:
+            self.close_hologram()
+
+    def open_hologram(self):
+        """Open the hologram's box, out of sight until there is something
+        to show in it."""
+        if self.holo_panel is not None or not self.hologram_on() \
+                or not (self.panels or self.hologram_alone()):
+            return
+        panel = Panel(self, HOLOGRAM)
+        try:
+            panel.open(self.tk, self.app)
+        except Exception:
+            return
+        self.holo_panel = panel
+        self._holo_photo = None
+        self._holo_state = None
+        self.hologram_apply(force=True)
+
+    def close_hologram(self):
+        panel, self.holo_panel = self.holo_panel, None
+        self._holo_photo = None
+        self._holo_state = None
+        if panel is not None:
+            panel.close()
+        projector = self.holo_projector
+        if projector is not None:
+            try:
+                projector.clear()
+            except Exception:
+                pass
+
+    def set_projector(self, projector):
+        """What makes a voice's films ready to show (hologram.Projector), or
+        None for the sign whatever the voice. Handed over by the app."""
+        self.holo_projector = projector
+        self._holo_photo = None
+        return self.hologram_apply(force=True)
+
+    def set_hologram(self, view):
+        """What to show right now (hologram.Timeline.view). Called many
+        times a second while a voice speaks, and not at all otherwise: the
+        window is touched only when what it shows has changed. True when it
+        was."""
+        self._holo_view = view if view is not None else HG.NOTHING
+        return self.hologram_apply()
+
+    def _holo_over_game(self):
+        """For the hologram up without the other boxes: whether it may show
+        this moment - with "only over the game" on, only while the game is
+        the window in front. Windows is asked twice a second at most."""
+        if not self.settings.get("overlay_only_over_game", True):
+            return True
+        now = time.monotonic()
+        asked, answer = self._holo_front
+        if asked is None or now - asked > 0.5:
+            front = foreground_is_game()
+            answer = True if front is None else bool(front)
+            self._holo_front = (now, answer)
+        return answer
+
+    def _holo_layout(self, width, height):
+        """How the box is laid out: (the frame's style, (x, y, width,
+        height) of the part the film or the sign is drawn in, where the
+        voice's name goes or None, how tall its band is)."""
+        style = HG.clean_frame(self.settings.get("hologram_frame"))
+        if style == HG.FRAME_NONE:
+            return style, (2, 2, max(8, width - 4), max(8, height - 4)), None, 0
+        band = max(12, int(round(height * 0.085)))
+        if style == HG.FRAME_COMMS:
+            return style, (4, band + 5, max(8, width - 8), max(8, height - band - 9)), (7, band // 2 + 2), band
+        return (style, (6, 6, max(8, width - 12), max(8, height - 12 - band)),
+                (width // 2, height - 6 - band // 2), band)
+
+    def _holo_picture(self, view, box):
+        """What the box shows for a view: (picture, x, y) for a film's
+        frame; HG.WAIT while that is still being made; None for the sign.
+        A film is shown in the overlay's own colour, as the game shows a
+        hologram, unless that is switched off."""
+        film, projector = view.film, self.holo_projector
+        if not film or projector is None or self._holo_blind:
+            return None
+        try:
+            colour = HG.key_rgb(ORANGE) if self.settings.get("hologram_tint", True) is not False else None
+            found = projector.frame(film[0], film[1], (box[2], box[3]), HG.key_rgb(CHROMA), colour)
+            if isinstance(found, tuple):
+                return found[0], found[1] + box[0], found[2] + box[1]
+            return found
+        except Exception:
+            return None           # no picture is the sign, never a fault over the game
+
+    def _holo_sign(self, canvas, sign, theme, age, box, fresh):
+        """Draw, or move on, what stands for a voice with no film: the
+        sign's lines for this moment, in the overlay's own colours, with the
+        see-through rows the game's holograms are drawn in."""
+        side = min(box[2], box[3])
+        left, top = box[0] + (box[2] - side) / 2.0, box[1] + (box[3] - side) / 2.0
+        most = HG.sign_most(sign, theme)
+        if fresh:
+            thick = max(2.0, side / 80.0)
+            for index in range(most):
+                canvas.create_line(0, 0, 0, 0, fill=ORANGE, width=thick, state="hidden",
+                                   tags=("s%d" % index, "sign"))
+            for row in range(int(top), int(top + side) + 1, HG.scan_period(side)):
+                canvas.create_line(left - 2, row, left + side + 2, row, fill=CHROMA, width=1, tags=("rows",))
+        _index, lines = HG.sign_at(sign, theme, age)
+        for index in range(most):
+            if index < len(lines):
+                weight, points = lines[index]
+                canvas.coords("s%d" % index, *[value for x, y in points
+                                               for value in (left + x * side, top + y * side)])
+                canvas.itemconfigure("s%d" % index, fill=ORANGE if weight else DIM, state="normal")
+            else:
+                canvas.itemconfigure("s%d" % index, state="hidden")
+
+    def _holo_show(self, canvas, found):
+        """Put a film's frame in the box: the same Tk picture written over
+        while the size is the same, so nothing is made anew each frame."""
+        picture, x, y = found
+        kept = self._holo_photo
+        if kept is None or kept["size"] != picture.size:
+            make = self.holo_make_photo
+            if make is None:
+                from PIL import ImageTk
+                photo = ImageTk.PhotoImage(image=picture, master=self.app)
+            else:
+                photo = make(picture)
+            canvas.delete("holo")
+            canvas.create_image(x, y, anchor="nw", image=photo, tags=("holo",))
+            canvas.tag_lower("holo")
+            self._holo_photo = {"size": picture.size, "photo": photo}
+        else:
+            kept["photo"].paste(picture)
+
+    def hologram_apply(self, force=False):
+        """Bring the hologram's window into line with what there is to show.
+
+        Locked, it is up only while a voice speaks: the voice's film for
+        what it is saying, or for a line with none the sign picked in
+        Settings - after the game's target hologram, its scanner or a comms
+        portrait - in the overlay's own colours and in the box picked there.
+        Either one is drawn in from the top as it comes up, its light
+        following the loudness and never quite steady, a bright line
+        crossing it now and then. With nothing to show - or no sign wanted
+        and no film - the window is withdrawn: it covers nothing and takes
+        no click. Unlocked with the other boxes up, it is there in full with
+        its handles, so it can be placed. True when the window was told
+        anything."""
+        panel = self.holo_panel
+        if panel is None or panel.window is None or panel.canvas is None:
+            return False
+        view = self._holo_view
+        boxes = bool(self.panels)
+        arranging = boxes and not self.locked
+        seen = (self._shown is not False) if boxes else self._holo_over_game()
+        up = (arranging or view.alpha > 0.0) and seen
+        sign = HG.clean_sign(self.settings.get("hologram_sign"))
+        found, style, box, name_at, band, width, height = None, HG.FRAME_NONE, (0, 0, 8, 8), None, 0, 0, 0
+        if up:
+            if not panel.alive():
+                # Something else took the window away: a new one, next time.
+                self.close_hologram()
+                self.open_hologram()
+                return True
+            width, height = panel.size()
+            style, box, name_at, band = self._holo_layout(width, height)
+            found = None if arranging else self._holo_picture(view, box)
+            if found is None and sign == HG.SIGN_NONE:
+                if arranging:
+                    sign = HG.SIGN_TARGET         # something to see while it is placed
+                else:
+                    up = False                    # only a voice with films is shown
+        if not up:
+            if self._holo_state == ("down",) and not force:
+                return False
+            self._holo_state = ("down",)
+            try:
+                panel.window.withdraw()
+            except Exception:
+                pass
+            return True
+        level = view.level if view.speaking else 0.0
+        kind = "sign" if found is None else ("wait" if found == HG.WAIT else "film")
+        theme = str(view.theme or self.settings.get("voice_theme") or "")
+        name = HG.caption(theme) if name_at is not None and theme else ""
+        try:
+            opacity = float(self.settings.get("overlay_opacity", 0.9))
+        except (TypeError, ValueError):
+            opacity = 0.9
+        if arranging:
+            solid, top, bottom, line, age = round(opacity, 2), 0.0, 1.0, None, 0.0
+        else:
+            solid = round(opacity * HG.shine(view.alpha) * HG.pulse(level) * HG.flicker(view.age), 2)
+            top, bottom = HG.reveal(view.alpha, view.rising)
+            # The bright line: at the edge of the picture while it is drawn
+            # in or sinks away, and crossing it now and then after.
+            line = HG.sweep(view.age) if view.alpha >= 1.0 else (bottom if view.rising else top)
+            age = view.age
+        cover = (int(round(top * height)), int(round(bottom * height)))
+        line_y = None if line is None or kind == "wait" else min(height - 1, int(round(line * height)))
+        what = id(found[0]) if kind == "film" else HG.sign_at(sign, theme, age)[0]
+        scene = (kind, sign, style, name, width, height, arranging)
+        state = (scene, what, solid, cover, line_y)
+        old = self._holo_state
+        if state == old and not force:
+            return False
+        self._holo_state = state
+        canvas, win = panel.canvas, panel.window
+        try:
+            fresh = force or old is None or len(old) != 5 or old[0] != scene
+            if fresh:
+                self.theme()
+                canvas.delete("all")
+                self._holo_photo = None
+                # In the overlay's own colours - the commander's HUD colours
+                # where the theme follows the game - and the box picked.
+                lettering = ("Consolas", drawn_size(max(7, int(round(band * 0.5)))), "bold")
+                if style == HG.FRAME_CARD:
+                    rounded_frame(canvas, width, height, ORANGE)
+                    if name:
+                        canvas.create_text(name_at[0], name_at[1], text=name, fill=ORANGE, font=lettering,
+                                           tags=("name",))
+                elif style == HG.FRAME_COMMS:
+                    canvas.create_rectangle(1, 1, width - 2, height - 2, outline=ORANGE, width=1, tags=("frame",))
+                    canvas.create_rectangle(1, 1, width - 2, band + 2, fill=ORANGE, outline=ORANGE, tags=("frame",))
+                    if name:
+                        canvas.create_text(name_at[0], name_at[1], text=name, anchor="w", fill=VOID,
+                                           font=lettering, tags=("name",))
+                if kind == "sign":
+                    self._holo_sign(canvas, sign, theme, age, box, True)
+                # What hides the part not drawn in yet (the key colour: it
+                # is see-through), and the bright line.
+                canvas.create_rectangle(0, 0, 0, 0, fill=CHROMA, outline="", state="hidden",
+                                        tags=("cover",))
+                canvas.create_line(0, 0, 0, 0, fill=ORANGE, width=2, state="hidden", tags=("sweep",))
+                if arranging:
+                    panel.chrome(width, height)
+            if kind == "film":
+                if fresh or old[1] != what:
+                    try:
+                        self._holo_show(canvas, found)
+                    except Exception:
+                        # The toolkit cannot show a picture here at all:
+                        # the sign from now on, at the next look.
+                        self._holo_blind = True
+                        self._holo_state = None
+                        return True
+            elif kind == "sign" and not fresh and old[1] != what:
+                self._holo_sign(canvas, sign, theme, age, box, False)
+            if fresh or old[3] != cover:
+                if cover[0] > 0:
+                    canvas.coords("cover", 0, 0, width, cover[0])
+                    canvas.itemconfigure("cover", state="normal")
+                elif cover[1] < height:
+                    canvas.coords("cover", 0, cover[1], width, height)
+                    canvas.itemconfigure("cover", state="normal")
+                else:
+                    canvas.itemconfigure("cover", state="hidden")
+                canvas.tag_raise("cover")
+            if fresh or old[4] != line_y:
+                if line_y is None:
+                    canvas.itemconfigure("sweep", state="hidden")
+                else:
+                    canvas.coords("sweep", box[0], line_y, box[0] + box[2], line_y)
+                    canvas.itemconfigure("sweep", state="normal")
+                    canvas.tag_raise("sweep")
+            if force or old is None or len(old) != 5:
+                # Coming up. Tk shows an override-redirect window without
+                # activating it, so the game keeps the keyboard. A click
+                # must go through it the moment it is there, and the colour
+                # key is put back after the style is written (see
+                # apply_click_through).
+                win.deiconify()
+                win.lift()
+                self._click_through([win], self.locked)
+                for name, value in PLATFORM.attributes(solid):
+                    try:
+                        win.attributes(name, value)
+                    except Exception:
+                        pass                      # an older Tk; still usable
+            elif old[2] != solid:
+                win.attributes("-alpha", solid)
+        except Exception:
+            self._holo_state = None      # a window dying mid-draw: tried again at the next look
+        return True
 
     def remember_position(self):
         """Keep where everything was put, so it comes back the same.
@@ -2370,27 +2752,32 @@ class Overlay:
         windows = self.windows()
         if not windows:
             return
-        wanted = self.locked
         if PLATFORM.click_through:
-            try:
-                import ctypes
-                GWL_EXSTYLE, WS_EX_TRANSPARENT = -20, 0x20
-                user32 = ctypes.windll.user32
-                for win in windows:
-                    handle = self.handle(win)
-                    if not handle:
-                        continue
-                    style = user32.GetWindowLongW(handle, GWL_EXSTYLE)
-                    if wanted:
-                        style |= WS_EX_TRANSPARENT
-                    else:
-                        style &= ~WS_EX_TRANSPARENT
-                    user32.SetWindowLongW(handle, GWL_EXSTYLE, style)
-            except Exception:
-                pass      # the window is not realised yet
+            self._click_through(windows, self.locked)
         # Belt and braces: even though the layered bit is untouched now,
         # re-asserting costs nothing and the failure it prevents is silent.
         self.apply_transparency()
+
+    def _click_through(self, windows, wanted):
+        """Flip WS_EX_TRANSPARENT on these windows, and nothing else."""
+        if not PLATFORM.click_through:
+            return
+        try:
+            import ctypes
+            GWL_EXSTYLE, WS_EX_TRANSPARENT = -20, 0x20
+            user32 = ctypes.windll.user32
+            for win in windows:
+                handle = self.handle(win)
+                if not handle:
+                    continue
+                style = user32.GetWindowLongW(handle, GWL_EXSTYLE)
+                if wanted:
+                    style |= WS_EX_TRANSPARENT
+                else:
+                    style &= ~WS_EX_TRANSPARENT
+                user32.SetWindowLongW(handle, GWL_EXSTYLE, style)
+        except Exception:
+            pass      # the window is not realised yet
 
     def handle(self, win=None):
         """The real top-level window handle.

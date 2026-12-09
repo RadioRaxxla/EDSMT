@@ -46,6 +46,8 @@ SHIP_SIZES = {
     "anaconda": "large", "belugaliner": "large", "cutter": "large", "empire_trader": "large",
     "federation_corvette": "large", "orca": "large", "panthermkii": "large",
     "type7": "large", "type9": "large", "type9_military": "large",
+    "smallcombat01_nx": "small", "lakonminer": "medium", "mediumtransport01": "medium",
+    "mediumsmuggler01": "medium", "explorer_nx": "large", "anacondamkii": "large",
 }
 OUT_RATE = 22050
 # Silence before the voice (the key-up tone sits in it) and after it (the

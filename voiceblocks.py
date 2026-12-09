@@ -171,17 +171,44 @@ def _read(path, vault=None):
     return params, samples
 
 
-def _trim(samples, channels):
-    """The recording without the silence at its ends, faded at both."""
+def _edges(samples, channels):
+    """(first frame of sound, the frame after its last): the recording
+    without the silence at its ends. The two are equal for silence."""
     frames = len(samples) // channels
     start, end = 0, frames
     while start < end and all(abs(samples[start * channels + c]) <= GATE for c in range(channels)):
         start += 1
     while end > start and all(abs(samples[(end - 1) * channels + c]) <= GATE for c in range(channels)):
         end -= 1
+    return start, end
+
+
+def _trim(samples, channels):
+    """The recording without the silence at its ends, faded at both."""
+    start, end = _edges(samples, channels)
     if end <= start:
         return None
     return array.array("h", samples[start * channels:end * channels])
+
+
+def spans(paths, vault=None):
+    """[(ms before its sound, ms of sound, ms in all)] for each recording,
+    by the rule join_wavs trims with (1.202: the hologram shows a joined
+    line's films each in its turn). None when one cannot be read or is only
+    silence - join_wavs would not have joined them either."""
+    out = []
+    for path in paths or ():
+        got = _read(path, vault)
+        if got is None:
+            return None
+        (channels, _width, rate), samples = got
+        start, end = _edges(samples, channels)
+        if end <= start or rate <= 0:
+            return None
+        frames = len(samples) // channels
+        out.append((int(round(1000.0 * start / rate)), int(round(1000.0 * (end - start) / rate)),
+                    int(round(1000.0 * frames / rate))))
+    return out or None
 
 
 def join_wavs(paths, out_path, gap_ms=0, vault=None):

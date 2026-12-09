@@ -42,7 +42,7 @@ What EDSMT does by itself and what needs a press, in the order a site is worked.
    - **EDSMT does:** Nothing. The game records nothing when a rig is collected, so EDSMT cannot see it. A rig stays counted, and its warnings stay, until you say it is up. A Rhino can collect only its own rigs: the list puts the Rhino you are in first and says whose the others are.
    - **You press:** AltGr plus the rig's number, AltGr+4 to AltGr+9 by default. For the second Rhino's rigs, Shift+AltGr+4 to Shift+AltGr+9 by default, which asks for a second press while you are in the other Rhino. AltGr+0 for every rig of the Rhino you are in. The last one up ends the session.
 7. **Still there, or depleted**
-   - **EDSMT does:** Asks "Still there?" once when you come back to a body and drive onto a deposit of yours. Never while you work the site: not for a deposit with a rig on it or one you have mined from, and not again until you leave the body. It counts the tonnes mined from the journal. It never answers for you: a question left alone goes on a list shown at the next start.
+   - **EDSMT does:** Asks "Still there?" once when you come back to a body and drive onto a deposit of yours. Never while you work the site: not for a deposit with a rig on it or one you have mined from, and not again until you leave the body. It counts the tonnes mined from the journal. It never answers for you: a question left alone goes on a list shown once at the next start and kept under Help.
    - **You press:** UPDATE (AltGr+3 by default) if it is still there, or DEPOSIT DEPLETED if it is worked out. Both are always a press.
 8. **Leaving the body**
    - **EDSMT does:** Clears the rigs and every warning for them by itself when you leave the body.
@@ -1185,6 +1185,45 @@ when that sound is switched off, so the two never talk at once.
 voice in Settings → Audio, lists the last fifty lines the voice spoke, newest
 first, each with the time it was said.
 
+### The hologram
+
+While a voice speaks, a box over the game shows who is talking, and it is
+gone again a moment after the voice stops. Nothing is on screen in between.
+It is drawn in the overlay's own colours - your HUD colours, where the
+overlay's theme follows the game - with the voice's name, and it is drawn
+in from the top as it comes up, its light never quite steady, a bright line
+crossing it now and then.
+
+Where a voice's pack carries films of its face, the face is shown saying
+the line in step with the sound, in the one colour as the game shows a
+hologram. Films come with the rest of the pack, so there is nothing to set
+up. A line with no film shows a sign instead, and **Settings → Hologram**
+says which:
+
+- **A target hologram** - a turning wireframe, as the target panel draws
+  one: a body, or a station for the flight controller.
+- **The scanner's disc**, a ring going out from its middle.
+- **A comms portrait** - a pilot's head and shoulders, in a helmet or a
+  headset.
+- **Nothing**, so that only a voice with films is ever shown.
+
+The same tab has the rest:
+
+- **Show it** - *Whenever a voice speaks*, in the ship and on foot too with
+  the overlay's other boxes down, or *Only while the overlay is up*. With
+  the overlay switched off altogether there is no hologram either way.
+- **The box round it** - like the game's comms panel, with the name in a
+  bar across the top; the overlay's own card, with the name under the
+  picture; or no box at all.
+- **Films in the overlay's own colour** - off shows a film in its own
+  colours.
+- **Show a hologram while a voice speaks** switches it off.
+
+The box starts on the left edge above the scope, follows the overlay's
+opacity, and a click goes through it to the game. To move or resize it,
+have the overlay up and unlock it, then drag the box or pull its corner, as
+with any other box.
+
 ### A VoiceAttack profile
 
 **Settings → Keys → Make a VoiceAttack profile** writes
@@ -1293,8 +1332,11 @@ is not there. Any file you choose yourself is checked the same way.
 
 **What is kept apart.** A bookmark with no location number is filed under "no
 location recorded", never under signal 1, and is not sent to the community map.
+A pasted share line with no location number is treated the same way.
 A bookmark the other tool had itself taken from somebody else's shared line is
-kept for you, marked "not yours", and never sent. Bookmarks with no rigs are
+kept for you, marked "not yours", and never sent. So is every share line you
+paste in: it is a find somebody else posted, so it is not sent to the map
+under your name. Bookmarks with no rigs are
 counted in the preview ("3 with no rigs") and come in without a rig count.
 
 **Map pictures.** Tick "Copy its saved map pictures too" to copy them into your
@@ -1478,7 +1520,11 @@ Drive off without answering and EDSMT says so in one line and keeps the
 deposit on a short list (your own deposits only). At the next start a small
 window offers Still there, Deposit depleted or Skip for each one, and Show
 opens the deposit in My sites so you can tell which one it is. It never
-holds the start up, and it is not there when the list is empty.
+holds the start up, and it is not there when the list is empty. Close it
+without answering and those deposits stay on the list, under Help > Visited,
+not updated, and are not put up at a start again; a deposit leaves the list
+by itself after 14 days. A rig put down on a deposit, or a tonne mined from
+it, answers for it.
 
 Each row says which deposit it is, because two deposits of one commodity in
 one location have the same name: its rigs, Amount and Density, where it lies
@@ -1636,6 +1682,14 @@ The **Streamer** layout (Settings → Overlay → Layout → Apply layout) puts 
 boxes clear of a webcam and chat, and takes their text to at least 130% so
 nothing on a 1080p capture is smaller than 10 pt. A size you have set bigger
 is kept.
+
+**The hologram on stream.** With the OBS page on, **Copy hologram address**
+gives a page of its own, `/hologram`: the hologram of the voice that is
+speaking - its face where its pack has films, the sign picked in Settings →
+Hologram otherwise - on a clear background, with no box and nothing else.
+Add it as a Browser Source, make the source the size you want it, and put
+it where you like in the scene. It keeps time with the voice as the overlay's
+box does, and shows nothing while no voice speaks.
 
 **The session card.** **Session card** on Earnings → This session, or
 **card** on any row of Sessions, makes one picture of that session in the

@@ -466,8 +466,10 @@ try:
     check("on as asked to begin with",
           {n: bool(win.toggles[SO.card_key(n)].get()) for n in A.MAP_CARDS} == {n: n in ON_AT_FIRST for n in A.MAP_CARDS})
     buttons = getattr(win, "stream_copy", {})
-    check("and a Copy button for the cards address beside the other two",
-          sorted(buttons) == ["/cards", "/overlay", "/viewer"] and buttons["/cards"] in inside
+    # 9 Dec 2026: the hologram's page has one too, in the same row.
+    check("and a Copy button for the cards address beside the others",
+          sorted(buttons) == ["/cards", "/hologram", "/overlay", "/viewer"] and buttons["/cards"] in inside
+          and buttons["/hologram"] in inside and getattr(buttons["/hologram"], "_edsmt_tip", "")
           and getattr(buttons["/cards"], "_edsmt_tip", ""), sorted(buttons))
     box = win.fields.get("stream_port")
     box.delete(0, "end")

@@ -885,8 +885,9 @@ print("== Settings in tabs (#142) ==")
 built = method("SettingsWindow", "__init__")
 # 1.10039 put Theme second, so the colours are seen (#287).
 # 1.10042 (G1, #361) put Audio fourth: every voice and sound setting on one tab.
-check("nine tabs, in reading order", A.SETTINGS_TABS ==
-      ("Basics", "Theme", "Overlay", "Audio", "Keys", "Rigs", "Sharing", "Your data", "About"))
+# 1.202 put Hologram after Overlay: the hologram's choices on a tab of their own.
+check("ten tabs, in reading order", A.SETTINGS_TABS ==
+      ("Basics", "Theme", "Overlay", "Hologram", "Audio", "Keys", "Rigs", "Sharing", "Your data", "About"))
 check("built as a tab view, a scroller in each", "ctk.CTkTabview(" in built
       and "self.tabs.add(name)" in built and "ctk.CTkScrollableFrame(" in built)
 sections = re.findall(r'body = self\.pages\["([^"]+)"\]\n\s+self\._section\(body, "([^"]+)"', built)

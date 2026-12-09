@@ -41,6 +41,33 @@ RIG_ON_M = 100.0
 WORKED_S = 6 * 3600.0
 
 
+# The start-up list (1.202). An unanswered visit is kept this long; after
+# that the deposit is a matter for Due a check, not a question at a start.
+KEEP_DAYS = 14
+# In the settings: the deposits the list has already shown at a start. They
+# stay on the list; they are not brought up again.
+SHOWN_KEY = "visited_shown"
+
+
+def ask_words(update_key):
+    """The status line when the question is asked: what answers it."""
+    return ("Still there? Press UPDATE (%s) if it still has rock, or Deposit depleted if "
+            "it is mined out. Mining from it or putting a rig on it answers by itself."
+            % (update_key or "UPDATE"))
+
+
+def list_note(update_key):
+    """What the Visited, not updated list says at its top."""
+    return ("You drove onto these deposits and left without answering \"Still there?\". "
+            "Answer here, one click each: Still there if it still has rock, Deposit depleted "
+            "if it is mined out, Skip to leave it as it is. Show opens it in My sites so you "
+            "can tell which one it is. While you play, the answer is UPDATE (%s) or Deposit "
+            "depleted while you are on the deposit; mining from it or putting a rig on it "
+            "answers by itself. Close is fine too: these stay under Help > Visited, not "
+            "updated and are not put up at a start again, and a deposit leaves this list "
+            "after %d days." % (update_key or "UPDATE", KEEP_DAYS))
+
+
 def left_line(commodity):
     """The one line when you drive off without answering."""
     return ("Left the %s deposit without UPDATE or DEPOSIT DEPLETED - it is on your "
@@ -311,15 +338,52 @@ class Visits:
 
     def clear(self, deposit_id):
         self._book().pop(str(deposit_id), None)
+        self._forget_shown(str(deposit_id))
 
-    def pending(self, deposits):
+    def _shown(self):
+        shown = self.settings.get(SHOWN_KEY)
+        if not isinstance(shown, list):
+            shown = self.settings[SHOWN_KEY] = []
+        return shown
+
+    def _forget_shown(self, key):
+        shown = self.settings.get(SHOWN_KEY)
+        if isinstance(shown, list) and key in shown:
+            shown.remove(key)
+
+    def pending(self, deposits, now=None):
         """The deposits still in the store that are on the list, oldest
-        visit first. One that has gone from the store is dropped."""
+        visit first. One that has gone from the store is dropped. Given the
+        time, a visit older than KEEP_DAYS is dropped too (1.202)."""
         have = {str(row.get("id")): row for row in deposits or []}
         book = self._book()
         for key in [k for k in book if k not in have]:
             del book[key]
+            self._forget_shown(key)
+        if now is not None:
+            for key in list(book):
+                at = RG.when_of(book[key])
+                if at is not None and float(now) - at > KEEP_DAYS * 86400.0:
+                    del book[key]
+                    self._forget_shown(key)
+        shown = self.settings.get(SHOWN_KEY)
+        if isinstance(shown, list):
+            shown[:] = [key for key in shown if key in book]
         return [have[key] for key in self.ids()]
+
+    def unseen(self, deposits, now=None):
+        """Of pending(), the ones no start has shown yet (1.202)."""
+        rows = self.pending(deposits, now)
+        shown = set(self._shown())
+        return [row for row in rows if str(row.get("id")) not in shown]
+
+    def mark_shown(self, deposit_ids):
+        """The list was shown and closed: these stay on it and are not put up
+        at a start again (1.202)."""
+        book, shown = self._book(), self._shown()
+        for key in (str(i) for i in deposit_ids or ()):
+            if key in book and key not in shown:
+                shown.append(key)
 
 
 def last_touch(deposit):
@@ -462,7 +526,10 @@ HOWTO_WORDS = (
     "deposit on a short list (your own deposits only). At the next start a small window offers Still "
     "there, Deposit depleted or Skip for each one, and Show opens the deposit in "
     "My sites so you can tell which one it is. It never holds the start up, and "
-    "it is not there when the list is empty."
+    "it is not there when the list is empty. Close it without answering and those "
+    "deposits stay on the list, under Help > Visited, not updated, and are not put "
+    "up at a start again; a deposit leaves the list by itself after 14 days. A rig "
+    "put down on a deposit, or a tonne mined from it, answers for it."
     "\n\n"
     "A worked-out mark stays until you take it off, or until the first tonne "
     "is refined there. Once enough commanders have reported how long deposits "

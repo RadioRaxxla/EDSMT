@@ -78,6 +78,7 @@ import sitewalk as SW
 import ownfinds as OF
 import onespot as ONE
 import highgravity as HG
+import hologram as HOLO
 import mapremoval as MR
 import tidyfinds as TF
 import outage as OT
@@ -448,6 +449,9 @@ REFINED_SAVE_S = 20.0
 # How often the keys are read and the compass and scope redrawn, in ms. The
 # rest of the app ticks at 700 ms; these two are what you steer by.
 FAST_TICK_MS = 100
+# 1.202: how often the packs are looked at for a voice's hologram (its
+# pictures and mouth tracks): they arrive rarely, and a look is not free.
+HOLOGRAM_LOOK_S = 30.0
 # ...and shown in the details and the deposit list once none has come in
 # for this long: after the laser stops, not once a tonne.
 TONNES_QUIET_S = 4.0
@@ -1268,6 +1272,18 @@ DEFAULT_SETTINGS = {
     # a first-time commander: it is how the keys are learned, and one switch
     # turns it off.
     "overlay_show_guide": True,
+    # 1.202: the hologram over the game while a voice speaks - the voice's
+    # face where its pack carries films of it, a sign after the game's own otherwise - and
+    # when it shows: "voice", whenever a voice speaks; "overlay", only while
+    # the overlay is up.
+    "hologram": True,
+    "hologram_when": HOLO.WHEN_VOICE,
+    # What stands for a voice with no film - after the game's target
+    # hologram, its scanner or a comms portrait, or nothing; the box round
+    # it; and whether a film is shown in the overlay's own colour.
+    "hologram_sign": HOLO.SIGN_TARGET,
+    "hologram_frame": HOLO.FRAME_COMMS,
+    "hologram_tint": True,
     # Set once the guide has been followed through to its last step - signal,
     # deposit, rigs. It then switches itself off; turned back on by hand in
     # Settings, it stays on.
@@ -4476,6 +4492,15 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         self.voice = VO.Speaker(folders=voice_folders(),
                                 rate=self.settings.get("voice_rate", VO.DEFAULT_RATE),
                                 cache_dir=os.path.join(DATA_DIR, "voice-cache"))
+        # 1.202: the hologram. The speaker tells this what it plays and
+        # when; the window looks at it only while a voice is speaking.
+        self.holo = HOLO.Timeline()
+        self.voice.heard = self.holo
+        self.holo_films = {}
+        self.holo_projector = None
+        self._holo_on = False
+        self._holo_look = 0.0
+        self._holo_packs = None
         # Celestia's own lines, cued by the journal; whether VoiceAttack has
         # a voice pack is looked for a few seconds in, off the start-up path.
         self.cues = VC.Cues()
@@ -5586,6 +5611,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 ("Voice packs: HCS (affiliate link)", lambda: self.open_page(WL.HCS_URL)),
                 (SW.TITLE, lambda: self.open_site_walk()),
                 ("Tidy my finds - merge doubles", lambda: self.open_tidy()),
+                ("Visited, not updated - deposits left without an answer",
+                 lambda: self.open_visited_list()),
                 (RC.HOWTO_TITLE + " - checking deposits", lambda: self.open_keeping_right())):
             self.help_menu.add_command(label=label, command=command)
         self.btn_help = tip(ctk.CTkButton(side, text="Help", width=64, height=SPACE["button_h"],
@@ -6553,6 +6580,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         except Exception as exc:
             self.trouble("Overlay", exc)
         finally:
+            self.hologram_tick()
             self.after(FAST_TICK_MS, self.fast_tick)
 
     # -- 1.10035 input: chat tags, from range, joystick, long press (inputmix.py)
@@ -7635,7 +7663,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         return out
 
     def finds_in(self, run):
-        """How many deposits this commander marked during a session."""
+        """How many deposits this commander marked during a session. A row
+        an import added is not one of them (1.202): an undated bookmark is
+        dated by the import, so a file brought in while a session ran was
+        counted as that session's finds."""
         store = attr(self, "store")
         first, last = SV._epoch(run.get("started")), SV._epoch(run.get("ended"))
         if store is None or not first:
@@ -7644,7 +7675,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         count = 0
         for row in list(getattr(store, "deposits", None) or []):
             at = SV._epoch(row.get("recorded"))
-            if at and first <= at <= last:
+            if at and first <= at <= last and not IMP.imported(row):
                 count += 1
         return count
 
@@ -9053,7 +9084,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             self._asking = {"id": str(deposit.get("id")),
                             "commodity": deposit.get("commodity") or ""}
             self.flash(RC.ASK, str(deposit.get("commodity") or "")[:30], AMBER)
-            self.say(RC.ASK, AMBER)
+            # 1.202: the line says which key answers it.
+            self.say(RC.ask_words(self.key("update", "UPDATE")), AMBER)
             self.speak("still_there")
             return True
         except Exception as exc:
@@ -9211,19 +9243,40 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             self.save_visits()
 
     def start_checks(self):
-        """A few seconds after start: the visited-not-updated list, if there
-        is one. A small window beside the main one; nothing waits on it."""
+        """A few seconds after start: the visited-not-updated list, when a
+        deposit is on it that no start has shown yet (1.202: a list that was
+        shown and closed is not put up again; Help has it). A small window
+        beside the main one; nothing waits on it."""
         try:
+            if not self.visits.unseen(attr(self.store, "deposits", None), time.time()):
+                self.save_visits()
+                return None
             return self.show_visited_list()
         except Exception as exc:
             self.trouble("The list to check", exc)
             return None
 
+    def answer_by_use(self):
+        """A deposit on the list that has one of your rigs on it, or tonnes
+        off it this visit, is answered by that (1.202). Never raises."""
+        try:
+            waiting = set(self.visits.ids())
+            if not waiting:
+                return 0
+            cleared = 0
+            for row in list(getattr(attr(self, "store"), "deposits", []) or []):
+                if str(row.get("id")) in waiting and self.deposit_in_use(row):
+                    self.answered(row["id"])
+                    cleared += 1
+            return cleared
+        except Exception:
+            return 0
+
     def show_visited_list(self):
         """The deposits you drove onto and did not answer for, each with
         Still there / Mined out / Skip. None - and no window - when the list is
         empty."""
-        rows = self.visits.pending(attr(self.store, "deposits", None))
+        rows = self.visits.pending(attr(self.store, "deposits", None), time.time())
         if not rows:
             self.save_visits()
             return None
@@ -9236,6 +9289,18 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             pass
         self.visited_window = VisitedWindow(self)
         return self.visited_window
+
+    def open_visited_list(self):
+        """Help > Visited, not updated: the list, or a line when it is empty."""
+        window = self.show_visited_list()
+        if window is None:
+            self.say("Nothing is waiting for an answer: no deposit was left without one.", GREEN)
+            return None
+        try:
+            window.lift()
+        except Exception:
+            pass
+        return window
 
     def show_deposit(self, row):
         """Any deposit of yours, shown: My sites opens on it, its card and its
@@ -9937,6 +10002,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         except Exception:
             pass
         self.rig_event("RigDown", n)
+        # 1.202: a rig on a deposit answers "Still there?" for it.
+        self.answer_by_use()
         self.refresh_rigs_note()
         self.redraw()
         limit = self.rig_limit()
@@ -13158,6 +13225,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 self.say(said, AMBER if trouble else GREEN)
             if server.running and server.due(now):
                 server.publish(self.stream_now(now), now=now)
+                server.films = attr(self, "holo_films", None) or {}   # 1.202: for the hologram page
+                server.read_film = self.hologram_read
             return server.running
         except Exception as exc:
             self.trouble("OBS browser source", exc)
@@ -13719,6 +13788,125 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         speaker.folders = voice_folders(packs=allowed)
         speaker.vault = self.pack_vault() if allowed else None
         return allowed
+
+    # -- 1.202: the hologram (hologram.py) -----------------------------------
+
+    def hologram_load(self):
+        """Which films there are of every voice that has any, as the packs
+        now stand: handed to the speaker's timeline, and what makes their
+        frames ready handed to the overlay. Looked up again only when the
+        films there are have changed. True when they had. Never raises."""
+        try:
+            allowed = self.packs_allowed()
+            folders = voice_folders(packs=allowed)
+            found = {}
+            for theme, _name in VO.THEMES:
+                book = HOLO.films(folders, theme)
+                if book:
+                    found[theme] = book
+            projector = attr(self, "holo_projector", None)
+            if projector is None:
+                projector = self.holo_projector = HOLO.Projector(read=self.hologram_read)
+            overlay = attr(self, "overlay", None)
+            if overlay is not None:
+                if getattr(overlay, "holo_projector", None) is not projector:
+                    overlay.set_projector(projector)
+                # Set to show whenever a voice speaks, its box is open with
+                # the other boxes down.
+                if overlay.holo_panel is None and overlay.hologram_alone():
+                    overlay.sync_hologram()
+            if found == attr(self, "_holo_packs", None):
+                return False
+            self._holo_packs = found
+            self.holo_films = found
+            self.holo.films = found
+            return True
+        except Exception:
+            return False
+
+    def hologram_read(self, path):
+        """A film's bytes, opened with this PC's key when it is sealed.
+        Called from the projector's own thread."""
+        sealed = str(path).lower().endswith(HOLO.SEALED)
+        return HOLO.read_file(path, self.pack_vault() if sealed else None)
+
+    def hologram_tick(self, now=None):
+        """Ten times a second, and next to nothing each time: now and then a
+        look at the packs for a hologram, and - when a voice has just been
+        handed a line - the start of hologram_frame, which then keeps itself
+        going for as long as there is anything to show. True when it was
+        started. Never raises."""
+        try:
+            holo = attr(self, "holo", None)
+            if holo is None:
+                return False
+            now = time.monotonic() if now is None else now
+            if now >= attr(self, "_holo_look", 0.0):
+                self._holo_look = now + HOLOGRAM_LOOK_S
+                self.hologram_load()
+            if attr(self, "_holo_on", False) or not holo.busy(now):
+                return False
+            if not self.hologram_wanted():
+                return False
+            self._holo_on = True
+            self.hologram_frame()
+            return True
+        except Exception:
+            self._holo_on = False
+            return False
+
+    def hologram_wanted(self):
+        """Whether anything would show a hologram: the overlay's box, with
+        the overlay up, or the OBS page."""
+        settings = attr(self, "settings", None) or {}
+        if settings.get("hologram", True) is False:
+            return False
+        overlay = attr(self, "overlay", None)
+        if overlay is not None and getattr(overlay, "holo_panel", None) is not None:
+            return True
+        server = attr(self, "_stream", None)
+        return bool(server is not None and server.running)
+
+    def hologram_frame(self):
+        """One look at what the hologram should show, handed to the overlay
+        and the OBS page; then again in a moment, until there is nothing
+        left to show. Runs only while a voice speaks."""
+        again = False
+        try:
+            now = time.monotonic()
+            holo = self.holo
+            view = holo.view(now)
+            overlay = attr(self, "overlay", None)
+            if overlay is not None:
+                overlay.set_hologram(view)
+            self.hologram_stream(now)
+            again = holo.busy(now)
+        except Exception as exc:
+            self.trouble("Hologram", exc)
+        if again:
+            try:
+                self.after(HOLO.FRAME_MS, self.hologram_frame)
+                return
+            except Exception:
+                pass                # the window is closing
+        self._holo_on = False
+
+    def hologram_stream(self, now):
+        """What the OBS page needs to show the hologram, handed to its
+        server when it changes. Never raises."""
+        try:
+            server = attr(self, "_stream", None)
+            if server is None or not server.running:
+                return False
+            server.films = attr(self, "holo_films", None) or {}
+            server.read_film = self.hologram_read
+            settings = attr(self, "settings", None) or {}
+            return server.publish_hologram(SO.hologram_state(
+                self.holo.playing(now), set(attr(self, "holo_films", None) or ()), time.time(),
+                colour=(self.stream_colours() or {}).get("orange", ""),
+                sign=settings.get("hologram_sign"), tint=settings.get("hologram_tint", True) is not False))
+        except Exception:
+            return False
 
     def follow_packs(self, now):
         """While the packs are allowed: fetch what the API lists that this
@@ -17041,6 +17229,11 @@ SETTING_TIPS = {
     "overlay_status_fill": "In the Rhino: when the Rhino will be full (72 t), when the ship will be full by its cargo capacity, and how long your Rhino loads take, timed from the first tonne to 72 t. Rows of their own in a taller box; one short line in a small one.",
     "overlay_show_deposit": "The card for the deposit you are at.",
     "overlay_show_guide": "The step-by-step guide. It turns itself off after your first full run.",
+    "hologram": "A box over the game that is there only while a voice speaks, in the overlay's own colours: the voice's face speaking where its pack carries films of it, and otherwise the sign picked below.",
+    "hologram_when": "Whenever a voice speaks: in the ship and on foot too, with the overlay's other boxes down. Only while the overlay is up: with the other boxes, and never without them. With the overlay switched off there is no hologram either way.",
+    "hologram_sign": "What is shown for a voice that has no film. A target hologram: a turning wireframe as the game's target panel draws one - a body, or a station for Flight controller. The scanner's disc. A comms portrait: a pilot's head and shoulders. Or nothing, so only a voice with films is ever shown.",
+    "hologram_frame": "Like the comms panel: square corners and the voice's name in a bar across the top. A card: the overlay's own frame, with the name under the picture. No box: only the hologram itself.",
+    "hologram_tint": "On: a voice's film is shown in the overlay's own colour, as the game shows a hologram. Off: in the film's own colours.",
     "overlay_opacity": "How see-through the boxes are, 0.2 to 1.",
     "overlay_width": "Width of the old single overlay, in pixels. Blank fits your screen.",
     "overlay_height": "Height of the old single overlay, in pixels. Blank fits your screen.",
@@ -17290,7 +17483,7 @@ TOUR_STEPS = (
      "The F-keys for the tabs and your rig keys as you have them bound, "
      "with the spacing and the theme on the right."),
     ("tour_settings", "Settings",
-     "Nine tabs: Basics, Theme, Overlay, Audio, Keys, Rigs, Sharing, Your "
+     "Ten tabs: Basics, Theme, Overlay, Hologram, Audio, Keys, Rigs, Sharing, Your "
      "data and About. Your settings are kept in dated copies - Settings puts any "
      "of them back."),
     ("btn_help", "Help",
@@ -17474,7 +17667,7 @@ VOICE_ELSEWHERE = ("Voice Mode, the spoken directions and the proximity sonar "
                    "stay quiet. The switches are kept for when EDSMT runs on "
                    "Windows.")
 # Settings' tabs, in the order they are read (#142).
-SETTINGS_TABS = ("Basics", "Theme", "Overlay", "Audio", "Keys", "Rigs", "Sharing", "Your data", "About")
+SETTINGS_TABS = ("Basics", "Theme", "Overlay", "Hologram", "Audio", "Keys", "Rigs", "Sharing", "Your data", "About")
 # The colours a theme picker's swatch row shows, in order (1.10039).
 SWATCH_KEYS = ("ORANGE", "AMBER", "TEXT", "MUTED", "GREEN", "RED", "CYAN")
 # 1.10040 (#304): the colours offered for you on the map and the scope. The
@@ -17575,6 +17768,21 @@ class SettingsWindow(ctk.CTkToplevel):
             "The first-run tour of the main window.").pack(side="left")
 
         # 1.10042 (G1, #361): every voice and sound setting, on one tab.
+        # 1.202: the hologram has a tab of its own.
+        body = self.pages["Hologram"]
+        self._section(body, "Hologram",
+                      "A box over the game while a voice speaks, in the overlay's own "
+                      "colours. Where a voice's pack carries films of its face, the face "
+                      "is shown saying the line; otherwise the sign picked here. To move "
+                      "or resize the box, have the overlay up and unlock it. The page for "
+                      "a stream is on the Overlay tab, under Streaming.")
+        self._switch(body, "hologram", "Show a hologram while a voice speaks")
+        self._choice(body, "hologram_when", "Show it", list(HOLO.WHEN))
+        self._choice(body, "hologram_sign", "A voice with no film shows", list(HOLO.SIGNS))
+        self._choice(body, "hologram_frame", "The box round it", list(HOLO.FRAMES))
+        self._switch(body, "hologram_tint",
+                     "Films in the overlay's own colour, as the game shows a hologram")
+
         body = self.pages["Audio"]
         self._section(body, "Voice and sounds",
                       "EDSMT says what it just did - signal logged, rig two "
@@ -18373,6 +18581,15 @@ class SettingsWindow(ctk.CTkToplevel):
                      "where you like.")
         button.pack(side="left", padx=(0, 8))
         self.stream_copy["/cards"] = button
+        # 1.202: the hologram, a page of its own for the stream.
+        button = tip(ctk.CTkButton(cards_row, text="Copy hologram address", width=210, height=30,
+                                   font=F_STRONG, **BTN_SECONDARY,
+                                   command=lambda: self.copy_stream_address("/hologram")),
+                     "Copies the hologram page's address: the hologram of the voice that is speaking - "
+                     "its face where its pack has films - on a clear background. Add it "
+                     "as a Browser Source of its own and place it where you like.")
+        button.pack(side="left", padx=(0, 8))
+        self.stream_copy["/hologram"] = button
         ctk.CTkLabel(body, font=F_SMALL, text_color=DIM, anchor="w", justify="left",
                      text="Cards page: which cards it shows. A change is live at once."
                      ).pack(fill="x", padx=14, pady=(4, 0))
@@ -20112,16 +20329,12 @@ class VisitedWindow(ctk.CTkToplevel):
         self.app = app
         self.title("EDSMT - Visited, not updated")
         self.configure(fg_color=VOID)
-        self.geometry("760x380")
+        self.geometry("760x440")
         self.minsize(560, 220)
         self._buttons = []
         self._texts = []
         self.note = ctk.CTkLabel(
-            self, text="You drove onto these deposits and left without answering "
-                       "\"Still there?\". One click each: Still there if it still has rock "
-                       "to mine, Deposit depleted if it is mined out, Skip to leave it as it "
-                       "is. Show opens it in My sites with its card and map, so you can tell "
-                       "which one it is.",
+            self, text=RC.list_note(app.key("update", "UPDATE")),
             font=F_BODY, text_color=MUTED, anchor="w", justify="left", wraplength=720)
         self.note.pack(side="top", fill="x", padx=14, pady=(12, 6))
         self.body = ctk.CTkScrollableFrame(self, fg_color=VOID)
@@ -20129,11 +20342,24 @@ class VisitedWindow(ctk.CTkToplevel):
         foot = ctk.CTkFrame(self, fg_color=RAIL, corner_radius=0)
         foot.pack(side="bottom", fill="x")
         tip(ctk.CTkButton(foot, text="Close", width=110, height=32, font=F_STRONG,
-                          **BTN_SECONDARY, command=self.destroy),
-            "Closes the list. What is left on it is here at the next start.").pack(
+                          **BTN_SECONDARY, command=self.close),
+            "Closes the list. What is left on it stays under Help > Visited, not updated "
+            "and is not put up at a start again.").pack(
                 side="right", padx=14, pady=10)
-        self.bind("<Escape>", lambda _e: self.destroy())
+        self.bind("<Escape>", lambda _e: self.close())
+        self.protocol("WM_DELETE_WINDOW", self.close)
         self.refresh()
+
+    def close(self):
+        """Closed without answering everything (1.202): what is listed stays
+        on the list and is not brought up at a start again."""
+        try:
+            rows = self.app.visits.pending(attr(self.app.store, "deposits", None))
+            self.app.visits.mark_shown([row.get("id") for row in rows])
+            self.app.save_visits()
+        except Exception as exc:
+            self.app.trouble("The list to check", exc)
+        self.destroy()
 
     def refresh(self):
         for child in list(self.body.winfo_children()):
@@ -29097,7 +29323,9 @@ class ImportWindow(ctk.CTkToplevel):
                      plan.preview()]
             lines.extend(plan.details())
             lines.extend(source.notes)
-            if plan.new:
+            # Only when something in it may be shared: a pasted share line
+            # is somebody else's find and stays on this PC (1.202).
+            if IMP.shareable(plan):
                 lines.append(IMP.sharing_line(
                     getattr(self.app, "settings", None) or {},
                     attr(self.app, "community"), ALWAYS_SHARED))

@@ -90,6 +90,7 @@ DEVICE_SPEECH_SCRIPT = "\n".join((
     # device with the sound player when there is none or it cannot be used.
     "function PlayFile($path) {",
     "  if ($device -eq $null -or -not $winrt) {",
+    "    [Console]::Error.WriteLine('T')",
     "    (New-Object System.Media.SoundPlayer $path).PlaySync()",
     "    return",
     "  }",
@@ -99,6 +100,7 @@ DEVICE_SPEECH_SCRIPT = "\n".join((
     "    $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($path)) "
     "([Windows.Storage.StorageFile])",
     "    $player.Source = [Windows.Media.Core.MediaSource]::CreateFromStorageFile($file)",
+    "    [Console]::Error.WriteLine('T')",
     "    $player.Play()",
     "    $until = [DateTime]::UtcNow.AddSeconds(60)",
     "    Start-Sleep -Milliseconds 200",
@@ -128,7 +130,7 @@ DEVICE_SPEECH_SCRIPT = "\n".join((
     "    }",
     "    elseif ($what -eq 'S') {",
     "      if ($voice -eq $null) { throw 'Windows speech is not available on this PC' }",
-    "      if ($device -eq $null -or -not $winrt) { $voice.Speak($rest) }",
+    "      if ($device -eq $null -or -not $winrt) { [Console]::Error.WriteLine('T'); $voice.Speak($rest) }",
     "      else {",
     "        $tmp = Join-Path ([System.IO.Path]::GetTempPath()) "
     "('edsmt-say-' + [guid]::NewGuid().ToString('N') + '.wav')",
@@ -155,6 +157,11 @@ DEVICE_SPEECH_SCRIPT = "\n".join((
     "  } catch {",
     "    if ($what -eq 'D') { $device = $null; [Console]::Error.WriteLine('E D ' + (Why $_)) }",
     "    else { [Console]::Error.WriteLine('E ' + $what + ' ' + (Why $_)) }",
+    "  }",
+    # 1.202: as the plain script does - "T" as a sound is about to start
+    # (above, wherever one is played), "U" when an S, W or B line is over.
+    "  finally {",
+    "    if ($what -eq 'S' -or $what -eq 'W' -or $what -eq 'B') { [Console]::Error.WriteLine('U') }",
     "  }",
     "}",
 ))

@@ -800,7 +800,9 @@ def _settings():
         check("the port, as saved", box is not None and box in inside and box.get() == "8765",
               box and box.get())
         buttons = getattr(win, "stream_copy", {})
-        check("and a Copy button for each address (1.202: the cards page is the third)", sorted(buttons) == ["/cards", "/overlay", "/viewer"]
+        # 9 Dec 2026: the hologram's page is the fourth.
+        check("and a Copy button for each address (1.202: the cards page is the third, the hologram the fourth)",
+              sorted(buttons) == ["/cards", "/hologram", "/overlay", "/viewer"]
               and all(b in inside for b in buttons.values()), sorted(buttons))
         check("every one of them has its note", all(getattr(w, "_edsmt_tip", "") for w in
                                                     list(buttons.values()) + [box]))

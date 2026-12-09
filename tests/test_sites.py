@@ -289,6 +289,9 @@ check("only windows opened by a click, a typed box and the key capture do",
                         # 1.202: Tidy my finds brings its window forward when it is asked
                         # for again - from its button on My sites or from Help, each a click.
                         "open_tidy",
+                        # 1.202 (9 Dec): the Visited, not updated list is brought forward
+                        # when it is asked for from Help - a click.
+                        "open_visited_list",
                         # 1.202: open_settings brings the one Settings window forward when it
                         # is asked for again - the Settings button, Help, the welcome window
                         # or a link naming a tab, each a click.

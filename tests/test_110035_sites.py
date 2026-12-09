@@ -376,13 +376,22 @@ def _sharing():
     check("a setting the app keeps on whatever the file says wins over the file",
           "shared with the community map" in IM.sharing_line({"community_auto_share": False}, Link(),
                                                              ("community_auto_share",)))
+    # 1.202: from a file of the commander's own. A pasted share line is
+    # somebody else's find and is never sent (tests/test_1202_importrules.py).
     store = fresh_store("share")
-    result = IM.apply(IM.make_plan(IM.read_text(code(spot("Gold", 90, 900))), store), store,
+    path = make_csv(os.path.join(TMP, "share export.csv"), [csv_row("Gold", 90, 900)])
+    result = IM.apply(IM.make_plan(IM.read_path(path), store), store,
                       os.path.join(TMP, "share-backups"))
     rows = IM.community_rows(result["records"])
     check("an imported find goes up as the community takes it: a position, no galactic position",
           len(rows) == 1 and rows[0]["type"] == "Gold" and rows[0]["planet"] == "Ega 1"
           and rows[0]["lat"] is not None and "x" not in rows[0], rows)
+    pasted = fresh_store("share-pasted")
+    result = IM.apply(IM.make_plan(IM.read_text(code(spot("Gold", 90, 900))), pasted), pasted,
+                      os.path.join(TMP, "share-backups"))
+    check("a pasted share line comes in and is not sent",
+          result["ok"] and result["taken"] == 1 and result["kept"] == 1
+          and IM.community_rows(result["records"]) == [], result)
 
 
 # ---------------------------------------------------------------------------
@@ -848,10 +857,38 @@ def _import_window():
     text = win.result.cget("text")
     check("pasted share lines are previewed: one new, one known, one skipped, in one line",
           "1 new, 1 already known, 1 skipped: could not be read (1)." in text and "Share lines" in text, text)
-    check("it says the finds will be shared, and under what name",
-          "shared with the community map" in text and "under your CMDR name" in text, text)
+    # 1.202: a pasted share line is somebody else's find. It is kept on
+    # this PC, marked, and never sent - and the preview says so.
+    check("it says a pasted line is kept here and never sent",
+          "1 from pasted share lines" in text and "never sent to the community map" in text
+          and "shared with the community map" not in text, text)
     check("Import is on now, and the preview changed nothing", str(win.import_button.cget("state")) == "normal"
           and len(store.deposits) == held)
+    before_zips = len(glob.glob(os.path.join(A.DATA_DIR, "EDSMT-backup-*.zip")))
+    sent_before = len(LINK.uploads)
+    win.do_import()
+    pump()
+    check("Import adds the new find after a dated backup", len(store.deposits) == held + 1
+          and len(glob.glob(os.path.join(A.DATA_DIR, "EDSMT-backup-*.zip"))) == before_zips + 1,
+          (len(store.deposits), held))
+    check("the pasted find was not sent to the community map", len(LINK.uploads) == sent_before,
+          LINK.uploads[sent_before:])
+    check("it is stored marked as not yours",
+          [d["cmdr"] for d in store.deposits if d["body"] == "Dee 1"] == [IM.NOT_MINE],
+          [d.get("cmdr") for d in store.deposits if d["body"] == "Dee 1"])
+    check("the window says what was done and turns Import off", "Imported 1 find(s)" in win.result.cget("text")
+          and str(win.import_button.cget("state")) == "disabled", win.result.cget("text"))
+    win.preview()
+    check("the same paste again is all already known", "0 new, 2 already known" in win.result.cget("text"), win.result.cget("text"))
+
+    # A file of the commander's own: the sharing line, and it is sent.
+    win.paste.delete("1.0", "end")
+    win._path = make_csv(os.path.join(TMP, "dee survey.csv"),
+                         [csv_row("Platinum", 200, 4000, System="Dee", Body="Dee 1")])
+    win.preview()
+    text = win.result.cget("text")
+    check("a file of your own says the finds will be shared, and under what name",
+          "1 new" in text and "shared with the community map" in text and "under your CMDR name" in text, text)
     LINK.share_name = False
     win.preview()
     check("without the CMDR name it says that instead", "without your name" in win.result.cget("text"))
@@ -861,18 +898,12 @@ def _import_window():
     check("with the link not ready it says they stay on this PC", "stay on this PC" in win.result.cget("text"))
     LINK.ready = True
     win.preview()
-    before_zips = len(glob.glob(os.path.join(A.DATA_DIR, "EDSMT-backup-*.zip")))
     win.do_import()
     pump()
-    check("Import adds the new find after a dated backup", len(store.deposits) == held + 1
-          and len(glob.glob(os.path.join(A.DATA_DIR, "EDSMT-backup-*.zip"))) == before_zips + 1,
-          (len(store.deposits), held))
-    check("it was sent to the community map once", LINK.uploads and LINK.uploads[-1][1][0]["type"] == "Gold"
-          and len(LINK.uploads[-1][1]) == 1, LINK.uploads[-1:])
-    check("the window says what was done and turns Import off", "Imported 1 find(s)" in win.result.cget("text")
-          and str(win.import_button.cget("state")) == "disabled", win.result.cget("text"))
-    win.preview()
-    check("the same paste again is all already known", "0 new, 2 already known" in win.result.cget("text"), win.result.cget("text"))
+    check("it was sent to the community map once", len(LINK.uploads) == sent_before + 1
+          and LINK.uploads[-1][1][0]["type"] == "Platinum" and len(LINK.uploads[-1][1]) == 1,
+          LINK.uploads[sent_before:])
+    win._path = ""
 
     # A file chosen, a map that needs a commodity.
     data = {"system": "Dee", "body": "Dee 1", "planet_radius": R, "deposits": [

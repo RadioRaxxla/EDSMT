@@ -4,12 +4,12 @@
   "headline": "Faults found in play, fixed",
   "installer": {
     "url": "https://radioraxxla.com/EDSMT/EDSMT-Setup.exe?v=1.20200",
-    "sha256": "43beb7d9d97bb6497f2a08948c87bee3f88778c84bab7ac0c874611fb59ccb06",
-    "bytes": 41569075
+    "sha256": "23c2cd139f524398d148a144426dba6910a854f0bb8f2e82195bc2df50cd6c6e",
+    "bytes": 41621385
   },
   "portable": {
     "url": "https://radioraxxla.com/EDSMT/EDSMT.exe?v=1.20200",
-    "sha256": "2fd537f12da50d3f7fc18b014b60b1fe5e258f8ede1615a463a5735375b8682c",
-    "bytes": 50046045
+    "sha256": "ac29198eccb27ceafb9dcf2ac8238821284f9a7148bb80031cc779286063f171",
+    "bytes": 50102605
   }
 }

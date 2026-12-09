@@ -69,7 +69,7 @@ STEPS = (
          "deposit with a rig on it or one you have mined from, and not again "
          "until you leave the body. It counts the tonnes mined from the "
          "journal. It never answers for you: a question left alone goes on "
-         "a list shown at the next start.",
+         "a list shown once at the next start and kept under Help.",
          "UPDATE (AltGr+3 by default) if it is still there, or DEPOSIT "
          "DEPLETED if it is worked out. Both are always a press."),
     Step("Leaving the body",

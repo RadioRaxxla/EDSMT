@@ -125,6 +125,10 @@ hiddenimports += ["tonnesleft", "recheck"]
 hiddenimports += ["ownfinds", "outage", "pricerules", "sitewalk"]
 # 1.202: taking your own find off the map, and tidying doubles.
 hiddenimports += ["mapremoval", "tidyfinds", "onespot", "highgravity", "testerbundle", "redirects"]
+# 1.202: the hologram, and what it needs of Pillow to play a film: the
+# reader for the kind of film a pack carries, and the picture the
+# toolkit shows.
+hiddenimports += ["hologram", "PIL.ImageTk", "PIL.ImageChops", "PIL.AvifImagePlugin"]
 # 1.202: the rig keys for two Rhinos, and the swept-ground module, by name.
 hiddenimports += ["rigkeys", "coverage", "cardflow"]
 

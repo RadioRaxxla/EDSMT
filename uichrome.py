@@ -38,6 +38,12 @@ SHIP_NAMES = {
     "type9_military": "Type-10 Defender", "typex": "Alliance Chieftain",
     "typex_2": "Alliance Crusader", "typex_3": "Alliance Challenger",
     "viper": "Viper Mk III", "viper_mkiv": "Viper Mk IV", "vulture": "Vulture",
+    # The newer ships (1.202). The Copperhead's symbol is from one report and
+    # no journal yet: a wrong one does no harm, the ship is then shown as the
+    # journal names it.
+    "lakonminer": "Type-11 Prospector", "explorer_nx": "Caspian Explorer",
+    "smallcombat01_nx": "Kestrel Mk II", "mediumtransport01": "Lynx Highliner",
+    "anacondamkii": "Anaconda Mk II", "mediumsmuggler01": "Copperhead",
 }
 NONE = "-"
 STATUS_LABELS = ("CMDR", "SHIP", "SYSTEM", "BODY", "STATE", "OVERLAY")

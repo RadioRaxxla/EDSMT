@@ -56,8 +56,10 @@ check("a Chatty take is its wording: take 3 of a reminder",
       VO.script("hint_board_ship", "celestia", "chatty", 3) == 'Rigs are home. "Board the ship", and off we go.')
 
 print("== twelve more asides, chosen like the others ==")
-check("sixteen asides before, twenty-eight now, one wording each, none twice",
-      len(VO.LORE_IDS) == 28 and len(set(VO.LORE_IDS)) == 28 and all(len(VO.EXTRA[i]) == 1 for i in VO.LORE_IDS))
+# One of the first sixteen was thrown out later in 1.202 (voicecues.REJECTED).
+check("sixteen asides before, twelve more, less the one thrown out: twenty-seven, one wording each, none twice",
+      len(VO.LORE_IDS) == 28 - len(VC.REJECTED) and len(set(VO.LORE_IDS)) == len(VO.LORE_IDS)
+      and all(len(VO.EXTRA[i]) == 1 for i in VO.LORE_IDS), len(VO.LORE_IDS))
 check("the ones the app chooses from are the ones she has",
       sorted(VC.LORE) == sorted(VO.LORE_IDS), sorted(set(VC.LORE) ^ set(VO.LORE_IDS)))
 c = VC.Cues(seed=7)

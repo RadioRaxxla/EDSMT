@@ -58,10 +58,15 @@ FLAG_REACTIONS = {FLAG_OVERHEAT: "react_overheat", FLAG_LOW_FUEL: "react_low_fue
 EVENTS = set(REACTIONS) | {"Cargo", "CargoTransfer", "Disembark", "MarketSell",
                            "FSSBodySignals", "SAASignalsFound"}
 
+# Lines that were thrown out (1.202). A rejected line is not picked, has no
+# wording and no recording in the free set; a pack that still holds a
+# recording of one is never asked for it.
+REJECTED = ("lore_radio_humming",)
+
 LORE = ("lore_raxxla", "lore_dark_wheel", "lore_void", "lore_thargoids", "lore_guardians",
         "lore_rocks", "lore_bubble", "lore_signal", "lore_rhino", "lore_stars",
         "lore_patience", "lore_company", "lore_radio_quiet", "lore_radio_drive",
-        "lore_radio_humming", "lore_radio_rocks",
+        "lore_radio_rocks",
         # 1.202: twelve more asides, chosen the same way.
         "lore_rift", "lore_jameson", "lore_numbers", "lore_guardian_lights", "lore_sag_a",
         "lore_colonia", "lore_neutron", "lore_federation", "lore_barnards_loop", "lore_flags",

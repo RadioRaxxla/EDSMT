@@ -534,20 +534,41 @@ class Log:
         said.append(text)
 
 
+class Clock:
+    """The time the tick's stages are measured on, moved by hand: how long a
+    stage really takes on the machine running this must not decide which
+    stage the line names. (A build stopped on this check when a busy PC took
+    longer over a real stage than the wait put into this one.)"""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+clock = Clock()
+real_laps = A.TC.Laps
+A.TC.Laps = lambda first: real_laps(first, clock=clock)
 app.applog = Log()
 real_squad = app.squad_sweep
-app.squad_sweep = lambda *a, **k: time.sleep(0.32)
+app.squad_sweep = lambda *a, **k: setattr(clock, "now", clock.now + 0.32)
 app._slow_tick = None
 app.tick()
 app.tick()
 app.squad_sweep = real_squad
 slow_lines = [s for s in said if "Slow tick" in s]
 check("one line for two slow ticks inside a minute", len(slow_lines) == 1, said)
-check("it names the stage", bool(slow_lines) and "Squadron" in slow_lines[0], slow_lines)
-check("and the time", bool(slow_lines) and "ms" in slow_lines[0], slow_lines)
+check("it names the stage", bool(slow_lines) and "slowest stage Squadron, 320 ms" in slow_lines[0],
+      slow_lines)
+check("and the time", bool(slow_lines) and slow_lines[0].startswith("Slow tick: 320 ms"), slow_lines)
 said.clear()
+app._slow_tick = None
 app.tick()
 check("a quick tick says nothing", not any("Slow tick" in s for s in said), said)
+A.TC.Laps = real_laps
+check("the tick is measured on the real clock again",
+      A.TC.Laps("Journal").clock is time.perf_counter)
 
 try:
     app.destroy()

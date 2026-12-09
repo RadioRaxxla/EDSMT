@@ -213,13 +213,23 @@ class Vault:
 
 # -- what the API lists, fetched -------------------------------------------------
 
+# 1.202: a voice's pack may carry its hologram - a film of its face for a
+# recording - in this folder, and nowhere else.
+HOLOGRAM_FOLDER = "hologram"
+HOLOGRAM_KINDS = (".avif",)
+
+
 def store_path(root, pack, name):
     """Where a pack's file is kept - root/voice/<pack>/<name>.rrv - or None
-    for a name that is not a plain one."""
+    for a name that is not a plain one. A recording (.wav) anywhere in the
+    pack; a film only under hologram/."""
     parts = str(name or "").split("/")
     if not (PACK_NAME.match(str(pack or "")) and 1 <= len(parts) <= NAME_DEPTH
-            and all(NAME_PART.match(p) and p not in (".", "..") for p in parts)
-            and parts[-1].lower().endswith(".wav")):
+            and all(NAME_PART.match(p) and p not in (".", "..") for p in parts)):
+        return None
+    last = parts[-1].lower()
+    if not (last.endswith(".wav") or (len(parts) >= 2 and parts[0] == HOLOGRAM_FOLDER
+                                      and last.endswith(HOLOGRAM_KINDS))):
         return None
     return os.path.join(root, "voice", pack, *parts) + SEALED
 

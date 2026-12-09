@@ -466,7 +466,6 @@ EXTRA = {
                          "I promise not to sing along. Much.",),
     "lore_radio_drive": ("You know what this drive needs? Radio Raxxla. Go on, put it on. "
                          "I've already turned it up.",),
-    "lore_radio_humming": ("If you hear me humming along to Radio Raxxla... no, you didn't.",),
     "lore_radio_rocks": ("[sighs] More rocks. Put Radio Raxxla on before I start reading you the geology.",),
     # 1.202: twelve more asides, one wording each.
     "lore_rift": ("They say the Formidine Rift whispers. [curious] I'd like to whisper back.",),
@@ -1157,6 +1156,9 @@ def wing_line(first, joined, left):
 #   S <text>  say this
 #   W <path>  play this .wav to its end
 # One line at a time, in order, so nothing talks over anything else.
+# 1.202: for every S, W and B line it says, on the error stream, "T" as the
+# sound is about to start and "U" when the line is over - played or not -
+# so what is shown while a voice speaks can keep time with it.
 SPEECH_SCRIPT = "\n".join((
     "$ErrorActionPreference = 'Stop'",
     # 1.10042: what fails is reported on the error stream, one line each -
@@ -1189,17 +1191,29 @@ SPEECH_SCRIPT = "\n".join((
     "    if ($what -eq 'R') { if ($voice -ne $null) { $voice.Rate = [int]$rest } }",
     "    elseif ($what -eq 'S') {",
     "      if ($voice -eq $null) { throw 'Windows speech is not available on this PC' }",
+    "      [Console]::Error.WriteLine('T')",
     "      $voice.Speak($rest)",
     "    }",
-    "    elseif ($what -eq 'W') { (New-Object System.Media.SoundPlayer $rest).PlaySync() }",
+    "    elseif ($what -eq 'W') {",
+    "      [Console]::Error.WriteLine('T')",
+    "      (New-Object System.Media.SoundPlayer $rest).PlaySync()",
+    "    }",
     # 1.201: a recording handed over as its sound, played from memory.
     "    elseif ($what -eq 'B') {",
     "      $ms = New-Object System.IO.MemoryStream(,[Convert]::FromBase64String($rest))",
-    "      try { (New-Object System.Media.SoundPlayer $ms).PlaySync() } finally { $ms.Dispose() }",
+    "      try {",
+    "        [Console]::Error.WriteLine('T')",
+    "        (New-Object System.Media.SoundPlayer $ms).PlaySync()",
+    "      } finally { $ms.Dispose() }",
     "    }",
     "  } catch { [Console]::Error.WriteLine('E ' + $what + ' ' + (Why $_)) }",
+    "  finally {",
+    "    if ($what -eq 'S' -or $what -eq 'W' -or $what -eq 'B') { [Console]::Error.WriteLine('U') }",
+    "  }",
     "}",
 ))
+# What the script says as a sound starts and as a line is over (1.202).
+PLAY_STARTS, PLAY_OVER = "T", "U"
 # A window of its own would flash up over the game.
 CREATE_NO_WINDOW = 0x08000000
 # Lines waiting for the process; past this they are dropped - a line that
@@ -1354,6 +1368,9 @@ class Speaker:
         # What was said, the last HISTORY_KEPT lines, each with its time
         # (1.10042). Every line goes through _send, so it is noted there.
         self._said = collections.deque(maxlen=HISTORY_KEPT)
+        # 1.202: who is told what is played and when (hologram.Timeline, or
+        # anything with line, sent, started, ended and clear); None, nobody.
+        self.heard = None
 
     def history(self):
         """The lines said, newest first, as (time.time(), words). Never raises."""
@@ -1396,9 +1413,52 @@ class Speaker:
                     text = raw.decode("utf-8", "replace").strip()
                     if text.startswith("E "):
                         self._note(text)
+                    elif text in (PLAY_STARTS, PLAY_OVER):
+                        self._mark(text)
             except (OSError, ValueError):
                 pass
         threading.Thread(target=read, name="EDSMT voice errors", daemon=True).start()
+
+    def _mark(self, what):
+        """The player says a sound is starting, or a line is over (1.202)."""
+        heard = self.heard
+        if heard is None:
+            return
+        try:
+            if what == PLAY_STARTS:
+                heard.started(time.monotonic())
+            else:
+                heard.ended(time.monotonic())
+        except Exception:
+            pass          # what is shown is never a fault in what is said
+
+    def _tell(self, line, about, sound, lead_ms):
+        """Tell whoever listens what is about to be played (1.202): whose
+        voice, the sound itself, the recordings it was made from."""
+        heard = self.heard
+        if heard is None or not isinstance(line, str) or line[:2] not in ("S ", "W ", "B "):
+            return
+        about = about or {}
+        try:
+            if sound is None and line.startswith("W "):
+                try:
+                    with open(line[2:], "rb") as handle:
+                        sound = handle.read()
+                except OSError:
+                    sound = None
+            theme, sources = about.get("theme"), list(about.get("sources") or ())
+            # The recordings are measured only for a voice that has a film
+            # of every one of them: otherwise the line is a sign, and
+            # nothing more is read.
+            spans = None
+            wants = getattr(heard, "films_for", None)
+            if callable(wants) and wants(theme, sources):
+                vault = self.vault if any(str(p).endswith(SEALED) for p in sources) else None
+                spans = VB.spans(sources, vault=vault)
+            heard.sent(heard.line(theme, sound=sound, sources=sources, lead_ms=lead_ms,
+                                  gap_ms=about.get("gap_ms"), spans=spans), time.monotonic())
+        except Exception:
+            pass          # what is shown is never a fault in what is said
 
     def set_rate(self, rate):
         self.rate = clean_rate(rate)
@@ -1458,10 +1518,11 @@ class Speaker:
         if take > 1 and found and take_words(found, theme) == "" and "chatty" not in found:
             take = 1     # 1.201: the later take is not here; take 1 plays, with its words
         words = take_words(found, theme) or line_text(line_id, theme, detail, take)
+        about = {"theme": theme, "sources": [found]}
         if found and needs_comms(found, theme, self.comms) and self.cache_dir:
-            return self._sent(("FX", found, clean_place(place)), words)
+            return self._sent(("FX", found, clean_place(place)), words, about)
         if found:
-            return self._sent("W " + found, words)
+            return self._sent("W " + found, words, about)
         # No recording of it in this voice: not said. Only the Windows
         # voice reads words, and only when it is the voice picked.
         return self.say_words(line_text(line_id, theme, detail, take), theme)
@@ -1517,15 +1578,17 @@ class Speaker:
         if blocks and len(paths) == len(blocks):
             clean = not any(os.path.basename(os.path.dirname(p)) in PLACES for p in paths)
             return self._sent(("JOIN", paths, clean_place(place),
-                               bool(clean and self.comms and theme in COMMS_THEMES), words), plain)
+                               bool(clean and self.comms and theme in COMMS_THEMES), words), plain,
+                              {"theme": theme, "sources": list(paths), "gap_ms": VB.JOIN_GAP_MS})
         return self.say_words(words, theme)
 
-    def _join(self, line):
+    def _join(self, line, note=None):
         """The line for a joined recording, made here, off the window's
         thread: the blocks joined into one file in the cache (given the
         place's comm sound for a voice with comms). None - nothing is said,
         and the fault is kept - when they will not join (1.201: no other
-        voice reads it in their place)."""
+        voice reads it in their place). `note`, a dict, is told whether the
+        comm sound was given ("comms")."""
         _what, paths, place, comms, _words = line
         folder = self.cache_dir or os.path.join(tempfile.gettempdir(), "edsmt-voice")
         out = VB.joined_path(paths, folder, VB.JOIN_GAP_MS)
@@ -1540,7 +1603,10 @@ class Speaker:
             self._note(JOIN_FAULT)
             return None
         if comms and self.cache_dir:
-            out = CFX.cached(out, place, self.cache_dir, vault=vault) or out
+            with_comms = CFX.cached(out, place, self.cache_dir, vault=vault)
+            if with_comms and note is not None:
+                note["comms"] = True
+            out = with_comms or out
         return "W " + out
 
     def say_words(self, text, theme=DEFAULT_THEME):
@@ -1558,18 +1624,27 @@ class Speaker:
         words = speakable(text)
         if not words or not self.available:
             return False
-        return self._sent("S " + words, words)
+        return self._sent("S " + words, words, {"theme": WINDOWS_THEME})
 
-    def _sent(self, line, words):
-        """Send a line and, when it was taken, remember what was said."""
-        taken = self._send(line)
+    def _sent(self, line, words, about=None):
+        """Send a line and, when it was taken, remember what was said.
+        `about` (1.202): whose voice it is and the recordings it is made
+        from, for whoever is told what is played."""
+        # Handed to _send beside the line, not through it: _send keeps the
+        # one-argument shape that callers and stand-ins have always used.
+        self._about = about
+        try:
+            taken = self._send(line)
+        finally:
+            self._about = None
         if taken and words:
             self._said.append((time.time(), str(words)))
         return taken
 
     def _send(self, line):
+        about, self._about = getattr(self, "_about", None), None
         try:
-            self._queue.put_nowait((self.rate, line))
+            self._queue.put_nowait((self.rate, line, about))
         except queue.Full:
             return False
         with self._lock:
@@ -1584,16 +1659,25 @@ class Speaker:
             item = self._queue.get()
             if item is None or self.closed:
                 return
-            rate, line = item
+            rate, line, about = item
+            # 1.202: how far into the sound the voice begins (a comm sound
+            # puts a moment of its own first), and the sound when it is in hand.
+            lead_ms, sound = 0, None
             if isinstance(line, tuple) and line and line[0] == "JOIN":
-                line = self._join(line)
+                note = {}
+                line = self._join(line, note)
                 if line is None:
                     continue
+                if note.get("comms"):
+                    lead_ms = int(round(CFX.PRE_S * 1000))
             if isinstance(line, tuple) and line and line[0] == "FX":
                 # The comm sound is worked out here, off the window's thread;
                 # the plain recording if it cannot be.
                 vault = self.vault if str(line[1]).endswith(SEALED) else None
-                line = "W " + (CFX.cached(line[1], line[2], self.cache_dir, vault=vault) or line[1])
+                with_comms = CFX.cached(line[1], line[2], self.cache_dir, vault=vault)
+                if with_comms:
+                    lead_ms = int(round(CFX.PRE_S * 1000))
+                line = "W " + (with_comms or line[1])
             if isinstance(line, str) and line.startswith("W ") and line.endswith(SEALED):
                 # 1.201: a sealed recording goes to the player as its sound,
                 # from memory - never written out as a plain file.
@@ -1612,6 +1696,7 @@ class Speaker:
                     if rate != self._sent_rate:
                         self._write(proc, "R %d" % rate)
                         self._sent_rate = rate
+                    self._tell(line, about, sound, lead_ms)
                     self._write(proc, line)
                     self.sent += 1
                 except (OSError, ValueError, AttributeError):
@@ -1668,6 +1753,12 @@ class Speaker:
         and closing its input after cannot then wait on the writer."""
         if proc is self.proc:
             self.proc = None
+        heard = self.heard
+        if heard is not None:
+            try:
+                heard.clear(time.monotonic())      # 1.202: nothing is being said now
+            except Exception:
+                pass
         for step in ("kill", "close_stdin", "wait"):
             try:
                 if step == "kill":

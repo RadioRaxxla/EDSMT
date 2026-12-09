@@ -10,11 +10,32 @@ Faults found in play, fixed.
 
 ### Fixed
 
+- **Six newer ships were not known by name.** The Type-11 Prospector, Caspian
+  Explorer, Kestrel Mk II, Lynx Highliner, Anaconda Mk II and Copperhead are
+  named in the status strip whatever the journal gives, and the voice's
+  cockpit sound takes each for the size it is.
+- **A pasted share line went to the map under your name.** A share line is
+  a find somebody else posted. Pasted into Import it is now kept on this PC,
+  marked "not yours", and never sent; the preview says so. Finds from a file
+  of your own are shared as before.
+- **A pasted share line with no location number went under signal 1.**
+  Another tool's line carries 0, or nothing, when the number was not known.
+  It is now filed as "no location recorded" and kept on this PC, as a
+  bookmark from that tool's own file already was.
+- **An import counted as the session's finds.** A file brought in while a
+  session ran added its undated bookmarks to that session's count of finds.
+  The count is of what you marked.
 - **Still there? asked again and again.** It is asked once when you come back
   to a body and drive onto a deposit of yours. Never for a deposit with a rig
   on it or one you have mined from, never because you drove to the ship, and
   not again until you leave the body. "Left ... without UPDATE" is said once
   a deposit at most.
+- **The Visited, not updated list came up at every start.** It is put up
+  once. Close it without answering and those deposits stay on the list, under
+  Help > Visited, not updated, and are not brought up again; a new deposit on
+  the list brings it up, and a deposit leaves it by itself after 14 days. The
+  list and the "Still there?" line now say which key answers while you play,
+  and a rig put down on a deposit answers for it, as mining from it does.
 - **The same deposit twice on the compass.** Finds of one commodity within
   the map's one-spot distance are one target on the compass, the scope, the
   targets list, the nearest lists, the spoken directions and the map. Yours
@@ -125,6 +146,8 @@ Faults found in play, fixed.
 - **Find > Deposits has an Amount column.** Depleted finds are marked, in the
   table, Copy all and the CSV.
 - **The proximity sonar is off.** It is still under Settings > Audio.
+- **One of Celestia's lore asides has been taken out.** A line that is thrown
+  out is never said again, even by a copy that still holds its recording.
 - **A new install shows the overlay only while you drive a Rhino.** A copy
   already in use keeps what it had.
 - **Where it counts** says how old each system's Powerplay state is.
@@ -138,6 +161,19 @@ Faults found in play, fixed.
 
 ### New
 
+- **A hologram while a voice speaks.** A box over the game shows who is
+  talking and is gone a moment after the voice stops, in the overlay's own
+  colours - your HUD colours where the theme follows the game. Every voice
+  shows a sign drawn after the game's own: a target hologram (a turning
+  body, or a station for the flight controller), the scanner's disc or a
+  comms portrait - or nothing, as you pick. The app can also show a voice's
+  own face saying the line, from films in the voice's pack; no pack carries
+  any yet. Settings has a Hologram tab: when it shows (whenever a voice
+  speaks, in the ship and on foot too, or only while the overlay is up),
+  the sign, the box round it (like the comms panel, a card, or none) and a
+  switch for it. Have the overlay up and unlock it to move or resize the
+  box. For a stream there is a page of its own, `/hologram`, to add as a
+  Browser Source.
 - **Help fix EDSMT: a support bundle after each session.** One switch in Settings >
   About, off to begin with. When it is on, a Rhino session ending makes the support
   bundle and sends it to the Radio Raxxla team, at most once in ten minutes, with one
