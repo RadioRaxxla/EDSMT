@@ -128,6 +128,8 @@ hiddenimports += ["mapremoval", "tidyfinds", "onespot", "highgravity", "testerbu
 hiddenimports += ["hologram", "PIL.ImageTk", "PIL.ImageChops", "PIL.AvifImagePlugin"]
 # 1.202: the rig keys for two Rhinos, and the swept-ground module, by name.
 hiddenimports += ["rigkeys", "coverage", "cardflow"]
+# 1.203: the three voices' recorded words (voice.py reads them).
+hiddenimports += ["voicewords"]
 
 a = Analysis([os.path.join(ROOT, "edsmt.py")], pathex=[ROOT],
              binaries=[], datas=datas,

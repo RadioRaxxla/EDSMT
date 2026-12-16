@@ -276,14 +276,31 @@ def to_size(width, height, scaling=1.0):
     return False
 
 
+def screen_room():
+    """The room the screen gives a window: its size less what a taskbar and
+    a title bar take. 1.203 (row 785): GitHub's Windows machine has a
+    1920x1080 screen with a taskbar, so a window asked to be 1920x1080 came
+    out 1061 high and the check failed there. A size is asked for only
+    within the room the screen gives."""
+    return app.winfo_screenwidth(), app.winfo_screenheight() - 80
+
+
+def fitted(width, height):
+    room_w, room_h = screen_room()
+    return min(width, room_w), min(height, room_h)
+
+
 LEAST_W = A.RAIL_WIDTH + A.SCROLLBAR_W + 420
 SIZES = ((LEAST_W, 560), (LEAST_W, 700), (1024, 768), (1240, 780), (1366, 768), (1920, 1080))
+check("a size larger than the screen's room is asked for within it (row 785)",
+      fitted(99999, 99999) == screen_room() and fitted(800, 600) == (800, 600) and screen_room()[1] < app.winfo_screenheight(),
+      (screen_room(), fitted(99999, 99999)))
 seen, worst_rows, rooms, band_widths = 0, 0, [], []
 # The whole app is sized for real at 100%. The other three scalings follow
 # below by arithmetic: a change of scaling redraws every widget of the app,
 # which is seconds here and minutes on a real Windows display.
 for scaling in (1.0,):
-    for width, height in SIZES:
+    for width, height in [fitted(w, h) for w, h in SIZES]:
         got = to_size(width, height, scaling)
         check("%dx%d at %d%%: the window got to its size" % (width, height, scaling * 100), got,
               (app.winfo_width(), app.winfo_height()))
@@ -356,7 +373,7 @@ for scaling in (1.25, 1.5, 2.0):
 check("%d windows laid out for real and %d by arithmetic" % (seen, sums), seen == 6 and sums == 18)
 
 print("== laid out again when the width changes, and only then ==")
-to_size(1920, 1000)
+to_size(*fitted(1920, 1000))
 band.relayout()
 pump(4)
 wide_rows = len(band.rows)

@@ -151,8 +151,11 @@ check("Short says the brief line", VO.line_text("deposit_incomplete", "celestia"
       == "All four details, please.")
 check("a line with no short form says its Normal one",
       VO.line_text("nearest", "celestia", "short") == VO.line_text("nearest", "celestia"))
+# 1.203: every recorded voice has Chatty takes of its own (tests/test_1203_voicesfull.py);
+# the Windows voice has one take of everything.
 check("Chatty lines have more than one take", VO.take_count("online", "celestia") == 3
-      and VO.take_count("rig_limit_warning", "celestia") == 1 and VO.take_count("online", "ship_computer") == 1)
+      and VO.take_count("rig_limit_warning", "celestia") == 1 and VO.take_count("online", "ship_computer") == 3
+      and VO.take_count("online", "windows") == 1)
 check("the reminders, reactions and asides are hers",
       len(VO.HINT_IDS) == 6 and len(VO.REACTION_IDS) >= 10 and len(VO.LORE_IDS) >= 10
       and all(VO.line_text(i, "celestia") for i in VO.HINT_IDS + VO.REACTION_IDS + VO.LORE_IDS))
@@ -397,7 +400,15 @@ if A is not None:
     app.cues, app.pack_hints_found = VC.Cues(), True
     app.settings["voice_theme"] = "ship_computer"
     app.watcher = Reader([{"event": "Touchdown", "PlayerControlled": True, "timestamp": stamp(T0)}])
-    check("another voice: no reminder (they are Celestia's)", run_cues(app, T0, 40) == [])
+    said = run_cues(app, T0, 40)
+    # 1.203: every recorded voice says its own reminders (row 786); a line it
+    # has no recording of is still not said (the speaker's rule).
+    check("another recorded voice: its own reminder", said == ["hint_deploy_srv"]
+          and app.voice.lines[-1][:2] == ("hint_deploy_srv", "ship_computer"), (said, app.voice.lines[-2:]))
+    app.cues, app.pack_hints_found = VC.Cues(), True
+    app.settings["voice_theme"] = "windows"
+    app.watcher = Reader([{"event": "Touchdown", "PlayerControlled": True, "timestamp": stamp(T0)}])
+    check("the Windows voice: no reminder", run_cues(app, T0, 40) == [])
     app.settings["voice_theme"] = "celestia"
     app.cues = VC.Cues()
     app.settings["voice_mode"] = False

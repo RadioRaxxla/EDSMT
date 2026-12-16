@@ -21,6 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, REPO)
 # Never the real data folder: the app is loaded below.
+import shutil     # noqa: E402
 import tempfile   # noqa: E402
 os.environ["LOCALAPPDATA"] = os.path.join(tempfile.mkdtemp(prefix="edsmt-12-"), "appdata")
 
@@ -140,8 +141,19 @@ her.watcher = Thing(in_srv=True, srv_total=72)
 her.ship_card = lambda: None
 her.earnings = Thing(rhino=None)
 her.settings.update(voice_theme="celestia", voice_detail="chatty")
-check("Celestia, Chatty: her own reaction says the Rhino is full, not twice",
-      her.fill_cues(now=1000.0) == [])
+# 1.203: held back only when her reaction is here, with the packs
+# (tests/test_1203_voicesfull.py has the case without them).
+her.packs_allowed = lambda: True
+_held = tempfile.mkdtemp(prefix="edsmt-full-")
+os.makedirs(os.path.join(_held, "voice", "celestia"))
+open(os.path.join(_held, "voice", "celestia", "react_hold_full.wav"), "wb").close()
+_real_folders, A.voice_folders = A.voice_folders, (lambda packs=False: [_held] if packs else [])
+try:
+    check("Celestia, Chatty: her own reaction says the Rhino is full, not twice",
+          her.fill_cues(now=1000.0) == [])
+finally:
+    A.voice_folders = _real_folders
+    shutil.rmtree(_held, ignore_errors=True)
 check("every tick looks", "self.fill_cues()" in source("tick"))
 
 print("== due a check: one of yours on this body, within 2 km ==")

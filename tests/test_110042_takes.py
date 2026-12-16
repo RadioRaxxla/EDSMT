@@ -154,7 +154,13 @@ check("a take's words are its own",
 _third = VO.take_words("signal_logged_3.wav", "celestia")
 check("with no acting directions in them", "[" not in _third and _third.startswith("Found you."), _third)
 check("the first recording has none of its own", VO.take_words("signal_logged.wav", "celestia") == "")
-check("nor has a take in another voice", VO.take_words("signal_logged_2.wav", "ship_computer") == "")
+# 1.203: another recorded voice's take has that voice's own words, never hers
+# (tests/test_1203_voicesfull.py); the Windows voice has no takes.
+import voicewords as _VW   # noqa: E402
+check("a take in another voice has its own words, never hers",
+      VO.take_words("signal_logged_2.wav", "ship_computer") == _VW.WORDS["ship_computer"]["signal_logged_2.wav"]
+      != VO.take_words("signal_logged_2.wav", "celestia")
+      and VO.take_words("signal_logged_2.wav", "windows") == "")
 check("rig two's own recording is not a take of anything",
       VO.take_words("rig_down_2.wav", "celestia") == "" and VO.take_words("rig_down_2_2.wav", "celestia") == "Two's down.")
 make("celestia", "arrived.wav", "arrived_2.wav")

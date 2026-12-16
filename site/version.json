@@ -1,15 +1,15 @@
 {
-  "version": "1.20200",
+  "version": "1.20300",
   "url": "https://radioraxxla.com/EDSMT/",
-  "headline": "Faults found in play, fixed",
+  "headline": "The Ship computer as full as Celestia, and faults found in play, fixed",
   "installer": {
-    "url": "https://radioraxxla.com/EDSMT/EDSMT-Setup.exe?v=1.20200",
-    "sha256": "23c2cd139f524398d148a144426dba6910a854f0bb8f2e82195bc2df50cd6c6e",
-    "bytes": 41621385
+    "url": "https://radioraxxla.com/EDSMT/EDSMT-Setup.exe?v=1.20300",
+    "sha256": "4c0ea76de5b9edb1bd3d9c48279849c54842e315b5ed4b62cfa14f5ca69f6f8b",
+    "bytes": 41641457
   },
   "portable": {
-    "url": "https://radioraxxla.com/EDSMT/EDSMT.exe?v=1.20200",
-    "sha256": "ac29198eccb27ceafb9dcf2ac8238821284f9a7148bb80031cc779286063f171",
-    "bytes": 50102605
+    "url": "https://radioraxxla.com/EDSMT/EDSMT.exe?v=1.20300",
+    "sha256": "3fab7728a94c6b0ed494616c39f353228a3c568e3c0f5c37a5b3b1f1f36fe61f",
+    "bytes": 50123060
   }
 }

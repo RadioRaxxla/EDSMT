@@ -253,8 +253,10 @@ class Cues:
 
     # -- what goes out ---------------------------------------------------------
 
-    def due(self, now, hints=True, chatty=False, busy=False):
-        """The one line of her own to say now, or ""."""
+    def due(self, now, hints=True, chatty=False, busy=False, has=None):
+        """The one line of the voice's own to say now, or "". `has`: whether
+        the voice has an aside recorded (a test of its id), None for every
+        one - an aside it has no recording of is never picked (1.203)."""
         if self.last_activity is None:
             self.last_activity = now
         if self.last_own is not None and now - self.last_own < OWN_GAP_S:
@@ -282,7 +284,10 @@ class Cues:
             return ""
         if now - self.last_activity >= LORE_IDLE_S and (
                 self.last_lore is None or now - self.last_lore >= LORE_EVERY_S):
-            choices = [i for i in LORE if i != self.lore_last_id]
+            choices = [i for i in LORE if i != self.lore_last_id and (has is None or has(i))]
+            if not choices:
+                self.last_lore = now      # none here: look again after the usual wait
+                return ""
             line_id = self._random.choice(choices)
             self.lore_last_id, self.last_lore = line_id, now
             return self._said(line_id, now)

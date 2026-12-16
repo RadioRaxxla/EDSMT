@@ -163,7 +163,9 @@ PATTERN = re.compile(r"\b(re-?)?board(ing)?\s+(the|your|my)?\s*ship\b|\bBOARD SH
                      r"|\b(dock|return|go back|fly back|get back)\b[^\"'\n]{0,20}\bto (the|your) ship\b", re.I)
 # The spoken hint for the phrase "Board the ship" is said only with every rig
 # up (voicecues.py), when there is nothing left on the surface to lose.
-ALLOWED = {"voice.py", "voicecues.py"}
+# 1.203: voicewords.py holds the other voices' words of that same hint, said
+# by the same cue; checked below to be that hint and nothing else.
+ALLOWED = {"voice.py", "voicecues.py", "voicewords.py"}
 hits = []
 for root, dirs, files in os.walk(REPO):
     dirs[:] = [d for d in dirs if d not in ("tests", "tools", "build", "__pycache__", ".git")]
@@ -175,6 +177,12 @@ for root, dirs, files in os.walk(REPO):
                 if PATTERN.search(line):
                     hits.append("%s:%d: %s" % (name, number, line.strip()[:90]))
 check("no Python file tells the commander to board the ship", not hits, hits)
+import voicewords as _VW   # noqa: E402
+_boarding = sorted("%s %s" % (voice, name) for voice, files in _VW.WORDS.items()
+                   for name, words in files.items() if PATTERN.search(words))
+check("in the other voices only the Board the ship hint says it, said with every rig up",
+      _boarding and all(n.split()[1].split("/")[-1].startswith("hint_board_ship") for n in _boarding)
+      and all("rig" in _VW.WORDS[n.split()[0]][n.split()[1]].lower() for n in _boarding), _boarding)
 with io.open(os.path.join(REPO, "voicecues.py"), encoding="utf-8") as handle:
     cues = handle.read()
 check("the one spoken hint is only ever scheduled with the rigs up",

@@ -75,6 +75,18 @@ def ship_name(symbol):
     return SHIP_NAMES.get(text.lower(), text)
 
 
+def ship_shown(label, symbol):
+    """The ship's type to show or send (1.203): the game's own words when the
+    journal gave some, else this app's name for the symbol. The journal names
+    a ship in words only in some events, so a label that is the symbol itself
+    is no name ("mediumsmuggler01" is the Copperhead)."""
+    words = str(label or "").strip()
+    code = str(symbol or "").strip()
+    if words and words.lower() != code.lower() and words.lower() not in SHIP_NAMES:
+        return words
+    return ship_name(code or words)
+
+
 def _state_words(state):
     if getattr(state, "docked", False):
         return "DOCKED"
@@ -97,7 +109,7 @@ def status_cells(state, overlay_on, overlay_locked):
         text = str(getattr(state, name, "") or "").strip() if running else ""
         return text or NONE
 
-    ship = ship_name(getattr(state, "ship_type", "")) if running else ""
+    ship = ship_shown(getattr(state, "ship_label", ""), getattr(state, "ship_type", "")) if running else ""
     overlay = ("ON" if overlay_locked else "UNLOCKED") if overlay_on else "OFF"
     return [("CMDR", said("cmdr")), ("SHIP", ship or NONE),
             ("SYSTEM", said("system")), ("BODY", said("body")),

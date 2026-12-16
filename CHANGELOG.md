@@ -4,6 +4,32 @@ The version is in the app's title bar. Quote it on a bug report.
 
 ---
 
+## 1.203
+
+The Ship computer as full as Celestia, and faults found in play, fixed.
+
+### New
+
+- **The Ship computer as full as Celestia.** With supporter voices it has
+  more ways of saying its lines, Short answers, and its own reminders,
+  reactions to the journal and asides. The Flight controller and Radio
+  Raxxla on-air follow when their packs are finished, with no new version
+  needed.
+- **Answer length for every recorded voice.** Short, Normal and Chatty were
+  Celestia's alone; they are now for whichever recorded voice you pick. The
+  Windows voice has one length.
+- **What did it say? shows the take that played.** A voice's later and
+  Chatty takes show their own words, not the line's usual ones.
+
+### Fixed
+
+- **Rhino full is said again on Chatty.** Nothing was said when the Rhino
+  was full unless Celestia's own reaction could be played.
+- **A newly bought ship is named in the live status.** The status the Twitch
+  bot shows sent the game's code (the Copperhead as "mediumsmuggler01").
+
+---
+
 ## 1.202
 
 Faults found in play, fixed.

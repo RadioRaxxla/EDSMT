@@ -8761,7 +8761,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 self._now_on = False
                 return bool(community.send_now(cmdr, None))
             status = NS.build(self.stream_now(now),
-                              ship_type=self.journal_value("ship_label") or self.journal_value("ship_type"),
+                              ship_type=UC.ship_shown(self.journal_value("ship_label"), self.journal_value("ship_type")),
                               ship_name=self.journal_value("ship_name"),
                               ranks=NS.rank_names(self.journal_value("ranks", None)),
                               version=APP_VERSION)
@@ -8907,11 +8907,14 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             books = attr(self, "earnings", None)
             rate = FT.session_rate(getattr(books, "rhino", None), now) if books is not None else None
             settings = attr(self, "settings", None) or {}
-            # Celestia, Chatty, says the Rhino is full in her own words.
-            hers = VO.clean_theme(settings.get("voice_theme")) == "celestia" \
-                and VO.clean_detail(settings.get("voice_detail")) == "chatty"
+            # A voice on Chatty says the Rhino is full in its own words when
+            # its reaction is here (1.203: any recorded voice; and never held
+            # back for a voice that will not say it, as 1.202 did without packs).
+            allowed = self.packs_allowed()
+            own = allowed and VO.says_rhino_full(settings.get("voice_theme"), settings.get("voice_detail"),
+                                                 voice_folders(packs=allowed))
             lines = cues.step(getattr(watcher, "srv_total", None), self.ship_card(), rate,
-                              rhino_full_said=hers)
+                              rhino_full_said=own)
             for line in lines:
                 self.speak(line)
             return lines
@@ -11605,14 +11608,19 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                     cues.see(event, now)
             if watcher is not None:
                 cues.status(getattr(watcher, "flags", 0), now)
-            # 1.201: her hints, reactions and asides are a supporter's extras.
-            if not settings.get("voice_mode") or VO.clean_theme(settings.get("voice_theme")) != "celestia" \
+            # 1.201: hints, reactions and asides are a supporter's extras -
+            # Celestia's, and since 1.203 every recorded voice's own (a line a
+            # voice has no recording of is not said); never the Windows voice.
+            if not settings.get("voice_mode") or not VO.has_extras(settings.get("voice_theme")) \
                     or not self.packs_allowed():
                 cues.due(now, hints=False, chatty=False)
                 return ""
+            theme = settings.get("voice_theme")
             line = cues.due(now, hints=VC.hints_wanted(settings.get("voice_pack_hints"),
                                                        attr(self, "pack_hints_found", False)),
-                            chatty=VO.clean_detail(settings.get("voice_detail")) == "chatty", busy=busy)
+                            chatty=VO.clean_detail(settings.get("voice_detail")) == "chatty", busy=busy,
+                            # 1.203: an aside the voice has (15 of 27 for the other three).
+                            has=lambda line_id: bool(VO.recording(line_id, theme, voice_folders(packs=True))))
             if line:
                 self.speak(line)
             return line
@@ -17287,15 +17295,16 @@ SETTING_TIPS = {
                         "what you are mining, with Cr/hr and rigs down, through the "
                         "Discord app on this PC. Streamer mode keeps the body and "
                         "system off it. Off to begin with.",
-    "voice_detail": "Celestia's answer length. Short: a few words. Normal: her usual "
+    "voice_detail": "How much the voice says. Short: a few words. Normal: its usual "
                     "lines. Chatty: a different take now and then, a word about what the "
                     "journal shows - the Rhino going out, a big sale, heat - and, when "
-                    "nothing is going on, an aside about the galaxy.",
-    "voice_pack_hints": "Celestia reminds you what to say to a VoiceAttack voice pack at "
+                    "nothing is going on, an aside about the galaxy. The Windows voice "
+                    "has one length.",
+    "voice_pack_hints": "The voice reminds you what to say to a VoiceAttack voice pack at "
                         "the moment it is needed - \"Deploy the SRV\" after you land, "
                         "\"Recall the ship\" when every rig is up - and stays quiet when "
                         "the journal shows it done. On by itself when VoiceAttack has a "
-                        "voice pack; this switch either way.",
+                        "voice pack; this switch either way. The Windows voice gives none.",
     "voice_directions": "For a headset, where the overlay cannot be seen: how far and which "
                         "way, on a clock face, to the next pin, waypoint, the target "
                         "deposit or the nearest rig. Read by the Windows voice, so heard "
@@ -17802,7 +17811,7 @@ class SettingsWindow(ctk.CTkToplevel):
         self._choice(body, "voice_theme", "Voice",
                      [(name, key) for key, name in VO.THEMES])
         self._choice(body, "voice_rate", "Speaking rate", list(VO.RATES))
-        self._choice(body, "voice_detail", "Answer length (Celestia)",
+        self._choice(body, "voice_detail", "Answer length",
                      [(name, key) for key, name in VO.DETAILS])
         self._switch(body, "voice_pack_hints", "Voice-pack reminders")
         self._switch(body, "voice_comms", "Comm effects (ship by size, Rhino, on foot)")

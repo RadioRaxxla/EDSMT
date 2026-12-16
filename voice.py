@@ -37,6 +37,7 @@ import time
 import audiodev as AD
 import commfx as CFX
 import voiceblocks as VB
+import voicewords as VW
 
 PACK_NAME = "Basic voice line pack"
 
@@ -64,7 +65,7 @@ DEFAULT_PLACE = "ship"
 # Flight controller since 1.10042, when its recordings shipped.
 COMMS_THEMES = ("celestia", "flight_controller")
 
-# How much she says (Celestia for now; the other voices have one length).
+# How much a voice says (every recorded voice since 1.203; Celestia's alone before).
 # Short: the brief line. Normal: her full line, and the voice-pack
 # reminders. Chatty: Normal, with two or three takes of a line picked at
 # random, reactions to what the journal shows and a lore aside now and then.
@@ -556,10 +557,15 @@ def clean_detail(detail):
 
 
 def take_count(line_id, theme=DEFAULT_THEME):
-    """How many takes a line has in a theme: Celestia's Chatty ones, else 1."""
-    if clean_theme(theme) != "celestia":
-        return 1 if line_id in LINES else 0
-    return len(TAKES.get(str(line_id), ()))
+    """How many takes a line has in a theme: its Normal line and its Chatty
+    takes (every recorded voice since 1.203), else 1 for a Basic line."""
+    theme = clean_theme(theme)
+    if theme == "celestia":
+        return len(TAKES.get(str(line_id), ()))
+    takes = _voice_takes(str(line_id), theme)
+    if takes:
+        return len(takes)
+    return 1 if line_id in LINES else 0
 
 
 # The Windows voice (1.10042): the Ship computer's plain words, read by
@@ -603,6 +609,16 @@ def script(line_id, theme=DEFAULT_THEME, detail=DEFAULT_DETAIL, take=1):
         if clean_detail(detail) == "short" and line_id in SHORT:
             return SHORT[line_id]
         takes = TAKES.get(line_id, ())
+        try:
+            index = max(1, int(take)) - 1
+        except (TypeError, ValueError):
+            index = 0
+        return takes[index] if index < len(takes) else (takes[0] if takes else "")
+    if theme in VOICE_OWN:
+        # 1.203: the other recorded voices, from their packs' words.
+        if clean_detail(detail) == "short" and line_id in VOICE_SHORT[theme]:
+            return VOICE_SHORT[theme][line_id]
+        takes = _voice_takes(line_id, theme)
         try:
             index = max(1, int(take)) - 1
         except (TypeError, ValueError):
@@ -909,8 +925,51 @@ TAKE_SCRIPTS = {"celestia": {
     "rig_up_6_3": "Got rig six.",
     "rig_up_6_4": "Six, collected.",
 }}
+# 1.203: the Ship computer's, the Flight controller's and Radio Raxxla
+# on-air's packs (voicewords.py), as full as Celestia's: later takes
+# (<id>_2.wav) and Chatty takes (chatty/<id>-2.wav) by file name, Short
+# answers by line, and their own reminders, reactions and asides.
+VOICE_SHORT, VOICE_OWN, VOICE_CHATTY = {}, {}, {}
+for _theme, _files in VW.WORDS.items():
+    _short, _own, _chatty = VOICE_SHORT.setdefault(_theme, {}), VOICE_OWN.setdefault(_theme, {}), {}
+    for _name, _words in _files.items():
+        _stem = _name[:-4] if _name.lower().endswith(".wav") else _name
+        if _stem.startswith("short/"):
+            _short[_stem[len("short/"):]] = _words
+        elif _stem.startswith("chatty/"):
+            _id, _n = _stem[len("chatty/"):].rsplit("-", 1)
+            _chatty.setdefault(_id, {})[int(_n)] = _words
+            TAKE_SCRIPTS.setdefault(_theme, {})[_stem[len("chatty/"):]] = _words
+        elif _stem in EXTRA:
+            _own[_stem] = _words
+        else:
+            TAKE_SCRIPTS.setdefault(_theme, {})[_stem] = _words
+    VOICE_CHATTY[_theme] = {_id: tuple(_takes[_n] for _n in sorted(_takes)) for _id, _takes in _chatty.items()}
 TAKE_WORDS = {_theme: {_name: _plain(_words) for _name, _words in _takes.items()}
               for _theme, _takes in TAKE_SCRIPTS.items()}
+
+
+def _voice_takes(line_id, theme):
+    """A recorded voice's takes of a line other than Celestia's: its Normal
+    words (the Basic line, or a line of its own), then its Chatty takes.
+    () for a line it does not have."""
+    base = LINES.get(line_id, {}).get(theme, "") or VOICE_OWN.get(theme, {}).get(line_id, "")
+    return ((base,) + VOICE_CHATTY.get(theme, {}).get(line_id, ())) if base else ()
+
+
+def has_extras(theme):
+    """Whether a voice says reminders, reactions and asides of its own
+    (with the supporter packs): every recorded voice, never Windows'."""
+    theme = clean_theme(theme)
+    return theme == "celestia" or theme in VOICE_OWN
+
+
+def says_rhino_full(theme, detail, folders):
+    """True when the voice picked says the Rhino is full in its own words -
+    Chatty, and its reaction recorded and here - so the plain line is held
+    back. Otherwise the plain line is said: never neither (1.203)."""
+    return has_extras(theme) and clean_detail(detail) == "chatty" \
+        and bool(recording("react_hold_full", theme, folders))
 
 
 def take_words(path, theme):
