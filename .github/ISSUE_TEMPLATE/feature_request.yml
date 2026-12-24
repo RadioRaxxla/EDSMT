@@ -29,6 +29,17 @@ body:
     validations:
       required: false
 
+  - type: textarea
+    id: support-bundle
+    attributes:
+      label: Support bundle
+      description: >-
+        In EDSMT, Settings, About, Make a support bundle writes one zip and
+        opens its folder. Drag the zip in here. It holds no keys, tokens or
+        webhooks. It shows how your copy is set up.
+    validations:
+      required: false
+
   - type: dropdown
     id: area
     attributes:

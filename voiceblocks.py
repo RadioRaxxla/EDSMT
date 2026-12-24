@@ -65,6 +65,17 @@ NUMBER_BLOCKS = tuple(ident for ident, _w in DISTANCES) + tuple(ident for ident,
 # clock positions.
 ALL_BLOCKS = NUMBER_BLOCKS + tuple(ident for ident, _w in CLOCK)
 
+# 1.204: two more kinds of block, looked for like any other and not on the
+# list above: a plain number (num_7, the number of a mining location) and one
+# phrase for a distance of a hundred kilometres or more. A voice without them
+# is as quiet about those as it always was.
+NUMBER_LAST = 40
+PLAIN_NUMBERS = tuple(("num_%d" % n, str(n)) for n in range(1, NUMBER_LAST + 1))
+FAR = "dist_far"
+WORDS.update(dict(PLAIN_NUMBERS))
+WORDS[FAR] = "more than a hundred kilometres"
+EXTRA_BLOCKS = tuple(ident for ident, _w in PLAIN_NUMBERS) + (FAR,)
+
 # Joins: silence this quiet at the ends of a recording is not part of it, and
 # the first and last few milliseconds are faded so a join cannot click.
 GATE = 300
@@ -104,6 +115,29 @@ def distance_blocks(metres):
     return ["dist_km_%d" % whole] if whole < 100 else None
 
 
+def spoken_distance_blocks(metres):
+    """distance_blocks, and for a hundred kilometres and more the one phrase
+    for all of them. None only for what is not a distance."""
+    found = distance_blocks(metres)
+    if found is not None:
+        return found
+    try:
+        value = float(metres)
+    except (TypeError, ValueError):
+        return None
+    return [FAR] if value > 0 and not math.isinf(value) else None
+
+
+def number_blocks(number):
+    """The block that says a plain number, 1 to NUMBER_LAST, as a one-block
+    list, or None for any other."""
+    try:
+        value = int(number)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return ["num_%d" % value] if 1 <= value <= NUMBER_LAST else None
+
+
 def compass_blocks(bearing):
     """The compass point of a bearing in degrees (0 north, 90 east), as a
     one-block list, or None."""
@@ -133,7 +167,7 @@ def clock_blocks(offset_deg):
 def clock_direction_blocks(metres, offset_deg):
     """A whole spoken direction by the clock: the distance, the clock
     position. None when either cannot be said."""
-    distance, hour = distance_blocks(metres), clock_blocks(offset_deg)
+    distance, hour = spoken_distance_blocks(metres), clock_blocks(offset_deg)
     if distance is None or hour is None:
         return None
     return distance + hour
@@ -142,7 +176,7 @@ def clock_direction_blocks(metres, offset_deg):
 def direction_blocks(lead, metres, bearing):
     """A whole line: the lead (a line of the pack, "" for none), the
     distance, the compass point. None when any part cannot be said."""
-    distance, point = distance_blocks(metres), compass_blocks(bearing)
+    distance, point = spoken_distance_blocks(metres), compass_blocks(bearing)
     if distance is None or point is None:
         return None
     return ([str(lead)] if lead else []) + distance + point

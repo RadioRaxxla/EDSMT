@@ -34,6 +34,9 @@ LIBRARIES = (
     ("python-xlib", "GNU Lesser General Public License, version 2.1 or later",
      "https://github.com/python-xlib/python-xlib",
      "Linux build only. Unmodified; its source is at the address above."),
+    ("openvr", "BSD 3-Clause License", "https://github.com/cmbruns/pyopenvr",
+     "Shows the boxes in a headset. It carries Valve's OpenVR library, "
+     "which is under the same licence (https://github.com/ValveSoftware/openvr)."),
 )
 
 

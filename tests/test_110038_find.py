@@ -23,6 +23,10 @@ os.environ["HOME"] = TMP
 
 import finder as FD     # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -51,19 +55,22 @@ def section(title):
 # near what is typed there - and for Mining bodies, where it narrows the
 # bodies by name (1.10036). Hidden, it would still act, which is worse.
 FINDS = ["commodity", "min_rigs", "min_types", "seen", "within", "place",
-         "hide_worked", "verified"]
+         "hide_worked", "verified", "ground"]
 WANTED = {
-    "sites": FINDS, "intact": FINDS, "deposits": FINDS, "due": ["commodity"],
+    "sites": FINDS, "intact": FINDS, "deposits": FINDS, "due": ["commodity", "ground"],
     "prices": ["commodity", "from", "within", "place", "pad", "station", "carriers",
                "price_age", "min_price", "demand", "power_state", "power_side", "show"],
     "bodies": ["commodity", "within", "place"],
+    "wide": ["wide_where", "commodity", "within", "place", "wide_ground", "wide_power", "wide_state",
+             "wide_group", "wide_match", "wide_least", "hide_worked", "verified"],
     # 1.10040: the sixth, Powerplay (#231). Its own five boxes are checked
     # in test_110040_powerplay.py; here, that the shared ones are right.
     "powerplay": ["pp_power", "pp_goal", "pp_contested", "commodity", "within", "pad",
                   "demand", "price_age", "pp_state", "pp_show"],
 }
 # 1.10042 (E3): "Due a check", read from your own records, is the seventh.
-LABELS = ["Sites", "Still there", "Deposits", "Sell prices", "Mining bodies", "Powerplay", "Due a check"]
+LABELS = ["Sites", "Still there", "Deposits", "Sell prices", "Mining bodies", "Many systems",
+          "Powerplay", "Due a check"]
 
 
 @section("the six searches, and the filters each one has")
@@ -160,9 +167,7 @@ if HAVE_DISPLAY:
     app.watcher.system = "Col 285 Sector FD-F b26-4"
 
     def pump(times=4):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     def settle_until(cond, seconds=15.0):
         """Wait for what the check is about, up to a deadline - never for a
@@ -209,7 +214,7 @@ def parts(win):
     return {"commodity": [win.commodity], "min_rigs": [win.min_rigs],
             "min_types": [win.min_types], "seen": [win.max_age], "within": [win.within],
             "place": [win.query], "hide_worked": [win.hide_worked_box],
-            "verified": [win.verified_box], "from": [f.far_box], "pad": [f.pad_box],
+            "verified": [win.verified_box], "ground": [win.ground_box], "from": [f.far_box], "pad": [f.pad_box],
             "station": [f.station_box], "carriers": [f.carriers_box],
             "price_age": [f.age_box], "min_price": [f.price_box],
             "demand": [f.demand_low, f.demand_high], "power_state": [f.power_state_box],
@@ -570,7 +575,7 @@ def _pop_and_dock():
     find.dock_button.invoke()
     pump(6)
     check("Dock puts it back as the tab on show", find.docked and not is_window(find)
-          and app.active_tab == "find" and find.winfo_manager() == "grid"
+          and app.active_tab == "find" and find.winfo_manager() == "place"
           and find.master is app.tool_area)
     check("still the same search, the same rows", find.min_rigs.get() == "3"
           and len(find._rows) == rows and find.dock_button.cget("text") == "Pop out")

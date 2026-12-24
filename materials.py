@@ -66,3 +66,13 @@ def worth_mining(names, prices=None, line=WORTH_LINE_CR):
     best known price is at or over `line`. A material with no price known
     is left out, not guessed at."""
     return [name for name in names or [] if SV.price_of(name, prices) >= float(line)]
+
+
+def price_text(name, prices=None):
+    """What a material sells for: "251,300 Cr/t" at a market you have seen,
+    "about 251,300 Cr/t" for the published average, or "" for neither."""
+    price = SV.price_of(name, prices)
+    if price <= 0:
+        return ""
+    seen = bool((prices or {}).get(SV.fold(name)))
+    return "%s{:,} Cr/t".format(int(price)) % ("" if seen else "about ")

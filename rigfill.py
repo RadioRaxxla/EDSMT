@@ -1,18 +1,24 @@
-"""How full each rig is, counted from the journal (1.2).
+"""What each rig has given, counted from the journal (1.2).
 
-The journal has no rig event. It writes one MiningRefined a tonne, and a rig
-holds RIG_HOLDS_T. A tonne refined of a rig's commodity, in the Rhino that
+The journal has no rig event. It writes one MiningRefined a tonne, and only
+as the Rhino gathers what a rig has cut: a full rig's come in one run, about
+a second apart, RIG_GIVES_T of them three times in four and RIG_HOLDS_T the
+rest (1.204, counted over real sessions). A tonne refined of a rig's commodity, in the Rhino that
 put the rig down, after it went down, on that body, is put against that rig.
 The count is exact when only one of that Rhino's rigs is on that commodity.
 When several are, the tonne goes to the rig nearest where it was refined (to
 the one with the fewest when that is not known) and those counts are marked
-as estimates. A rig at RIG_HOLDS_T takes no more.
+as estimates. A rig at RIG_GIVES_T has been emptied; it takes the odd one more
+within the same run, and a tonne REFILL_S or longer after its last is the start
+of its next load.
 
 Pure: no window, no files, no sound.
 """
 import survey as SV
 
 RIG_HOLDS_T = 12
+RIG_GIVES_T = 11
+REFILL_S = 60.0
 
 
 def _fold(name):
@@ -32,12 +38,39 @@ def count(rig):
 
 
 def is_full(rig):
-    return count(rig) >= RIG_HOLDS_T
+    """True once a full rig's tonnes have come out of it."""
+    return count(rig) >= RIG_GIVES_T
+
+
+def _next_load(rig, when):
+    """True when a tonne now would be the first of another load."""
+    try:
+        last = float((rig or {}).get("last") or 0)
+    except (TypeError, ValueError):
+        return False
+    return bool(is_full(rig) and last and when and when - last >= REFILL_S)
 
 
 def text(rig):
-    """"8/12", or "~8/12" when the count is an estimate."""
-    return "%s%d/%d" % ("~" if (rig or {}).get("guess") else "", count(rig), RIG_HOLDS_T)
+    """"8/11", or "~8/11" when the count is an estimate; "12/12" for a rig
+    that gave one more."""
+    gave = count(rig)
+    return "%s%d/%d" % ("~" if (rig or {}).get("guess") else "", gave, max(gave, RIG_GIVES_T))
+
+
+def _gathered(rig, when):
+    """Note a tonne in the rig's gatherings: [first, last, tonnes] each, a
+    new one after REFILL_S with nothing (for rigloads.py)."""
+    if not when:
+        return
+    runs = rig.get("gathered")
+    if not isinstance(runs, list):
+        runs = rig["gathered"] = []
+    if runs and when - runs[-1][1] < REFILL_S:
+        runs[-1][1], runs[-1][2] = max(when, runs[-1][1]), runs[-1][2] + 1
+    else:
+        runs.append([when, when, 1])
+        del runs[:-60]
 
 
 def _away(rig, note):
@@ -78,8 +111,10 @@ def credit(rigs, note):
         picks.append(rig)
     if not picks:
         return None
-    open_ = [rig for rig in picks if not is_full(rig)]
+    open_ = [rig for rig in picks if count(rig) < RIG_HOLDS_T or _next_load(rig, when)]
     if not open_:
+        # Over what one load can be, so not counted on it, but still gathered.
+        _gathered(min(picks, key=lambda rig: _away(rig, note) or 0.0), when)
         return None
     if len(picks) > 1:
         for rig in picks:
@@ -87,8 +122,14 @@ def credit(rigs, note):
 
     def nearest(rig):
         away = _away(rig, note)
-        return (away is None, away if away is not None else 0.0, count(rig), rig.get("n") or 0)
+        return (away is None, away if away is not None else 0.0,
+                is_full(rig), count(rig), rig.get("n") or 0)
 
     rig = min(open_, key=nearest)
-    rig["t"] = count(rig) + 1
+    rig["t"] = 1 if _next_load(rig, when) else count(rig) + 1
+    if when:
+        rig["last"] = when
+    _gathered(rig, when)
+    if is_full(rig):
+        rig["emptied"] = True       # at least once since it went down
     return rig

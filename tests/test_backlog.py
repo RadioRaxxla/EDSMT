@@ -42,7 +42,7 @@ CHECKS = [
                                                       and "actions=self._buttons" in APP and "def copy_rows" in APP),  # buttons in the tree view
  (5,  "Find filters reach the server",       lambda: '"name"' in APP and "verified_only" in EDO),
  (6,  "sortable columns",                    lambda: wired("sort_by") and "def _sorted" in APP),
- (7,  "commander shown on EVERY table",      lambda: APP.count("self._found_by(row)") >= 3),
+ (7,  "commander shown on EVERY table",      lambda: APP.count("self._found_cell(row)") >= 3),
  (8,  "dynamic layout, scrollable rail",     lambda: "RAIL_WIDTH = 384" in APP),
  (9,  "beta tester credits",                 lambda: "BETA_TESTERS" in APP and "MJH430" in APP),
  (10, "Within N Ly reaches the server",      lambda: "star_position" in APP and APP.count("def here(") == 1),

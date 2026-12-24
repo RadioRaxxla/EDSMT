@@ -165,8 +165,12 @@ if HAVE_DISPLAY:
     # not a rig (a tester took it for the way to remove one); the map's key
     # follows.
     check("right-click: Recentre, Planning circle here, Clear the planning circle, the key",
-          entries == ["Recentre", "Planning circle here (4.5 km)",
-                      "Clear the planning circle (not a rig)", "Map key - what every mark is"],
+          entries == ["Recentre", "Marker here", "Rig down here", "Marker at a position I paste...",
+                      "Plan rigs from a picture...",
+                      "Planning circle here (4.5 km)",
+                      "Clear the planning circle (not a rig)",
+                      "Where to set the ship down for this site · Beta",
+                      "Map key - what every mark is"],
           entries)
     viewport = plan.last_viewport
     x, y = viewport.to_canvas(1000.0, 250.0)

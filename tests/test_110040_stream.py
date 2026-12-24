@@ -2,7 +2,7 @@
 PC (#149), the session card (#151), the Twitch viewer card (#307) and the
 overlay made for a stream (#148).
 
-- Settings > Overlay > Streaming: "Serve an OBS browser source on this PC"
+- Settings > Streamer > Streaming: "Serve an OBS browser source on this PC"
   (off), the port (8765), Copy buttons for the /overlay and /viewer
   addresses, and "Text shadow for streaming" (off).
 - The pages are served on 127.0.0.1 only and fetch nothing but their own
@@ -35,6 +35,10 @@ os.environ["HOME"] = TMP
 # Loopback only, from the first line: the server is checked over 127.0.0.1
 # and nothing else may be reached.
 _real_connect = socket.socket.connect
+
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
 
 
 def _loopback_only(self, address):
@@ -131,7 +135,7 @@ def _state():
     check("and nothing about this one but the name (1.202 added the cards, which hold no name)", set(state) == {
         "app", "cmdr", "system", "body", "session", "tonnes", "tonnes_total", "mining", "doing", "cr_hr",
         "cr_hr_text", "merits", "merits_estimated", "rigs_down", "nearest", "last_find", "colours",
-        "updated", "schema", "version", "cards", "cards_label"}, sorted(state))
+        "updated", "schema", "version", "cards", "cards_label", "goal", "scope", "merit_goal"}, sorted(state))
 
 
 @section("streamout: when there is less to show")
@@ -189,7 +193,7 @@ def _colours():
     check("the theme's own where given", colours["orange"] == "#4fe3d0" and colours["text"] == "#d8f3ef"
           and colours["void"] == "#03100f", colours)
     check("the cockpit's where not, or where it is not a colour",
-          colours["amber"] == "#ffb545" and colours["dim"] == "#9c6a3c", colours)
+          colours["amber"] == "#ffb56a" and colours["dim"] == "#c45a10", colours)
     check("nothing else gets in", "evil" not in colours and all(
         re.fullmatch(r"#[0-9a-f]{6}", v) for v in colours.values()), colours)
 
@@ -239,8 +243,19 @@ def outside_address():
 
 # Anything a page could fetch from somewhere else: an address, a font, a
 # script, a picture, a style sheet or a frame.
-EXTERNAL = re.compile(r"https?:|//[a-z0-9]|\bsrc\s*=|\bhref\s*=|@import|url\(|<link|<iframe|<img"
-                      r"|@font-face", re.I)
+EXTERNAL = re.compile(r"https?:|//[a-z0-9]|\bsrc\s*=|\bhref\s*=|@import|url\(|<link|<iframe|<img", re.I)
+# The type is this server's own (1.204): a page may name one of the font
+# files this server hands out itself, by a name on its short list, and
+# nothing else. Those are taken out before the page is searched, so any
+# other url( - and any address at all - still counts as going outside.
+OWN_FONT = re.compile(r'url\("/font/([a-z-]+\.ttf)"\) format\("truetype"\)')
+
+
+def goes_outside(page):
+    """Everything in a page that could be fetched from anywhere but this server."""
+    import cardlook
+    rest = OWN_FONT.sub(lambda found: "" if found.group(1) in cardlook.FONT_FILES else found.group(0), page)
+    return EXTERNAL.findall(rest)
 
 
 @section("streamout: the web server, on this PC only")
@@ -289,7 +304,7 @@ def _server():
                   and page.lstrip().lower().startswith("<!doctype html>"), (status, headers))
             check("%s reads the state once a second" % path, '"state.json"' in page and "1000" in page)
             check("%s makes no external request of any kind - no address, font, script or picture" % path,
-                  not EXTERNAL.findall(page), EXTERNAL.findall(page)[:5])
+                  not goes_outside(page), goes_outside(page)[:5])
             policy = headers.get("Content-Security-Policy", "")
             check("%s: and the browser is told so" % path, "default-src 'none'" in policy
                   and "connect-src 'self'" in policy, headers)
@@ -573,7 +588,7 @@ def _discord_files():
           "card" in WH.KINDS and WH.NEW_ROW["card"] is True and WH.entry("x", HOOK)["card"] is True)
     old = [{"name": "Radio Raxxla", "url": HOOK, "finds": False, "sessions": True, "map": True}]
     check("a webhook saved before the switch existed reads with it on, the rest as it was",
-          WH.clean(old) == [dict(old[0], card=True)], WH.clean(old))
+          WH.clean(old) == [dict(old[0], card=True, worked=False, daily=False)], WH.clean(old))
     off = {"discord_webhooks": [dict(old[0], card=False)]}
     merged = WH.upgrade(dict(off), off)
     check("a webhook saved with the card off has it turned on once",
@@ -679,9 +694,7 @@ app.updates.check = lambda *args, **kwargs: None
 
 
 def pump(times=3):
-    for _ in range(times):
-        app.update_idletasks()
-        app.update()
+    settled(app, times)
 
 
 def clip():
@@ -772,7 +785,7 @@ with open(os.path.join(JOURNALS, "Status.json"), "w", encoding="utf-8") as _f:
 tick(2)
 
 
-@section("Settings > Overlay > Streaming")
+@section("Settings > Streamer > Streaming")
 def _settings():
     check("off out of the box, on 8765, no shadow - each with its note",
           A.DEFAULT_SETTINGS["stream_enabled"] is False and A.DEFAULT_SETTINGS["stream_port"] == 8765
@@ -785,7 +798,7 @@ def _settings():
     app.apply_settings = lambda data: saved.append(json.loads(json.dumps(data)))
     win.say = lambda text, colour=None: said.append(str(text))
     try:
-        page = win.pages["Overlay"]
+        page = win.pages["Streamer"]
         inside = set(walk(page))
         check("a switch for the page and one for the text shadow, on the Overlay page",
               "stream_enabled" in win.toggles and "overlay_text_shadow" in win.toggles
@@ -801,8 +814,9 @@ def _settings():
               box and box.get())
         buttons = getattr(win, "stream_copy", {})
         # 9 Dec 2026: the hologram's page is the fourth.
+        # 1.204: the Twitch alerts page has one too.
         check("and a Copy button for each address (1.202: the cards page is the third, the hologram the fourth)",
-              sorted(buttons) == ["/cards", "/hologram", "/overlay", "/viewer"]
+              sorted(buttons) == ["/alerts", "/bar", "/cards", "/hologram", "/overlay", "/panel", "/scope", "/strip", "/viewer"]
               and all(b in inside for b in buttons.values()), sorted(buttons))
         check("every one of them has its note", all(getattr(w, "_edsmt_tip", "") for w in
                                                     list(buttons.values()) + [box]))

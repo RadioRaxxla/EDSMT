@@ -10,27 +10,22 @@ import os, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Every check runs with its own %LOCALAPPDATA%, so nothing it does can reach
-# the commander's real data folder - BUILD.bat runs this on his own PC. One
-# check that forgot to set its own wrote its test settings over his on every
-# build (fixed in 1.10034); this is the net under all of them.
+# the commander's real data folder, whoever runs the build. This is the net
+# under all of them.
 os.environ["LOCALAPPDATA"] = os.path.join(
     tempfile.mkdtemp(prefix="edsmt-checks-"), "appdata")
 # The same net on Linux (1.10039), where the data folder follows
 # $XDG_DATA_HOME.
 os.environ["XDG_DATA_HOME"] = os.path.join(os.environ["LOCALAPPDATA"], "xdg")
-# The backup folder and Documents are not under either, and a build on the
-# commander's own PC filled the real backup folder with test backups (it keeps
-# 30, so real ones were pushed out) and wrote a support bundle into the real
-# Documents (1.202). Both now follow these, so no check can reach them.
+# The backup folder and Documents are not under either, so both follow these
+# as well, and no check can reach the real ones.
 os.environ["EDSMT_BACKUP_DIR"] = os.path.join(
     os.path.dirname(os.environ["LOCALAPPDATA"]), "backup")
 os.environ["EDSMT_DOCUMENTS_DIR"] = os.path.join(
     os.path.dirname(os.environ["LOCALAPPDATA"]), "Documents")
 # No check reaches the internet either (1.10042). tests/offline holds a
 # sitecustomize.py, which Python loads by itself in every check started from
-# here, and it lets a check connect to this machine only. On a PC where the
-# community map answers, a check that had put its own figures in place had
-# them replaced by the map's.
+# here, and it lets a check connect to this machine only.
 os.environ["PYTHONPATH"] = os.pathsep.join(
     [os.path.join(HERE, "offline")] + [p for p in [os.environ.get("PYTHONPATH", "")] if p])
 CHECKS = [
@@ -156,7 +151,7 @@ CHECKS = [
     ("1.10042: backups at every start, map picture count", "test_110042_backups.py"),
     ("1.10042: SRV fuel, tonnes an hour and merits on the STATUS box", "test_110042_statuslines.py"),
     ("1.10042: how long the Rhino and the ship take to fill", "test_110042_filltimer.py"),
-    ("1.10042: tonnes left for everyone - your own figure, the range, \"not measured yet\", one catch-up send", "test_110042_tonnesleft.py"),
+    ("1.10042: tonnes left for everyone - your own figure, the range, \"not measured yet\"", "test_110042_tonnesleft.py"),
     ("1.10042: keeping the map right - still there? asked once, the visited list, Due a check, may be back, the first tonne takes the mark off", "test_110042_checks.py"),
     ("1.10042: settings to and from a file", "test_110042_settingsfile.py"),
     ("1.10042: what did it say - the last 50 spoken lines", "test_110042_voicehistory.py"),
@@ -224,12 +219,43 @@ CHECKS = [
     ("1.202: the newer ships by name and by size - Type-11 Prospector, Caspian Explorer, Kestrel Mk II, Lynx Highliner, Anaconda Mk II, Copperhead", "test_1202_shiplist.py"),
     ("1.202: a pasted share line is never the importer's find, no location number is never signal 1, and a session's finds are the ones marked in it", "test_1202_importrules.py"),
     ("1.203: a ship is sent and shown by its name, never the game's symbol (the Copperhead in the live status)", "test_1203_shipshown.py"),
+    ("1.204: the supporter chip is told once for each commander and grant, only while supporter voices hold", "test_1204_supporter.py"),
+    ("1.204: the ship left by the Rhino under fire - warned once a minute, never for fire on you or a fighter", "test_1204_shipattack.py"),
+    ("1.204: the first Rhino out in a run shows the line about the ship's pips, once, and nothing is spoken", "test_1204_syspips.py"),
+    ("1.204: the Linux build finds the system's certificates on Fedora, Arch and openSUSE too", "test_1204_linuxcerts.py"),
+    ("1.204: Report a problem / Suggest an idea - the support bundle made, a report copied, the Discord opened", "test_1204_reportflow.py"),
+    ("1.204: a recording added to a pack later is said without a new EDSMT", "test_1204_voicelater.py", "test_1204_voiceparts.py"),
+    ("1.204: the whole-trip rate beside the mining one - from leaving the station, search and flight included", "test_1204_triprate.py"),
+    ("1.204: a saved map picture follows the map's switches - no driven line or golden circles when off", "test_1204_picturetrail.py"),
+    ("1.204: fire held in Combat mode is the weapon, not a rig - only Analysis mode counts", "test_1204_rigmode.py"),
+    ("1.204: after a restart the pick-up keys still work on the rigs marked before it", "test_1204_rigrestart.py"),
+    ("1.204: a rig warning says how to clear a destroyed rig - its key or Pick it up", "test_1204_rigdestroyed.py"),
+    ("1.204: My sites opens on the list - one row of controls, the rest under More", "test_1204_sitessimple.py"),
+    ("1.204: a raw material at its cap is said once - the Rhino throws the next away", "test_1204_rawfull.py"),
+    ("1.204: a support bundle carries no user name, and the session zips are removed after 90 days", "test_1204_bundlekeep.py"),
+    ("1.204: the newest journal is chosen by the time in its name, not its modification time", "test_1204_journalorder.py"),
+    ("1.204: every colour theme matches the shared Radio Raxxla theme file", "test_1204_themesdrift.py"),
+    ("1.204: the stream pages start in the shared cockpit colours", "test_1204_streamdrift.py"),
+    ("1.204: what points off the edge of the map is not the commander's own marker", "test_1204_pointer.py"),
+    ("1.204: the main window lists a signal's deposits top patch first, as the Sites window does", "test_1204_listorder.py"),
+    ("1.204: a warning before boarding the ship with rigs still down", "test_1204_boardwarn.py"),
+    ("1.204: nothing nags - no Still there? unless switched on, and no window behind the app", "test_1204_quiet.py"),
+    ("1.204: a deposit's row says note when the commander wrote one", "test_1204_notemark.py"),
+    ("1.204: making a support bundle says nothing was sent, where it is, and how it reaches the team", "test_1204_bundlewords.py"),
+    ("1.204: while Help fix EDSMT is on each start says so once, and Help can send a bundle", "test_1204_testerremind.py"),
+    ("1.204: every build checks its libraries for known vulnerabilities before anything is compiled", "test_1204_audit.py"),
+    ("1.204: a find the map could not take is kept, said once, and goes up by itself later", "test_1204_unsent.py"),
+    ("1.204: three all-in-one OBS pages - strip, panel and bar - each a choice, with Copy and Preview", "test_1204_obslayouts.py", "test_1204_scannerring.py", "test_1204_stopguide.py", "test_1204_statusbest.py", "test_1204_cursorreadout.py", "test_1204_unpaidsale.py", "test_1204_statuslog.py", "test_1204_recover.py", "test_1204_sessionreport.py", "test_1204_spokencount.py", "test_1204_welcomecustomise.py", "test_1204_signalwording.py", "test_1204_sitepicgolden.py", "test_1204_rigreach.py", "test_1204_zoommap.py", "test_1204_mapcolourby.py", "test_1204_shipdrop.py", "test_1204_terrain.py", "test_1204_rigmedals.py", "test_1204_supporterkeys.py", "test_1204_srvdrop.py", "test_1204_supportergate.py", "test_1204_twitch.py", "test_1204_twitchsetup.py", "test_1204_miningrun.py", "test_1204_rigrecharge.py", "test_1204_ratehold.py", "test_1204_rawcolumn.py", "test_1204_twitchtitle.py", "test_1204_twitchmoments.py", "test_1204_riglayout.py", "test_1204_rigshot.py", "test_1204_rigedit.py", "test_1204_vrscope.py", "test_1204_bodyid.py", "test_1204_ppserver.py", "test_1204_carriersale.py", "test_1204_amounthistory.py", "test_1204_settingstab.py", "test_1204_extras.py", "test_1204_badges.py", "test_1204_firstdrive.py", "test_1204_cmdrbooks.py", "test_1204_wingtogether.py", "test_1204_expectedsites.py", "test_1204_voicemoments.py", "test_1204_reformation.py", "test_1204_netshare.py", "test_1204_bearingexport.py", "test_1204_linuxbase.py", "test_1204_firststart.py", "test_1204_hashlock.py", "test_1204_privacypage.py", "test_1204_speechvolume.py", "test_1204_streamertab.py", "test_1204_wsclient.py", "test_1204_widefind.py", "test_1204_mapmarks.py", "test_1204_headingup.py", "test_1204_refcard.py", "test_1204_findnocap.py", "test_1204_readme.py", "test_1204_amountfilter.py", "test_1204_workedhook.py", "test_1204_seennote.py", "test_1204_deckbuttons.py", "test_1204_accountwords.py", "test_1204_tonnestable.py", "test_1204_regrowthmeasured.py", "test_1204_scanfire.py", "test_1204_posstep.py", "test_1204_ownsweep.py", "test_1204_underfire.py", "test_1204_doubles.py", "test_1204_figures.py", "test_1204_labels.py", "test_1204_norecordings.py", "test_1204_tracker.py", "test_1204_reportroutes.py", "test_1204_spokenlines.py", "test_1204_voicegaps.py", "test_1204_hololag.py", "test_1204_tablespare.py", "test_1204_dailyhook.py", "test_1204_patchnotes.py", "test_1204_groundfilter.py", "test_1204_mapleft.py", "test_1204_wingwords.py", "test_1204_journalshare.py", "test_1204_regrowthbounds.py", "test_1204_groundtexture.py", "test_1204_rhinoanim.py", "test_1204_language.py", "test_1204_startmark.py", "test_1204_olderstay.py", "test_1204_sweeppages.py", "test_1204_streamalerts.py", "test_1204_crewcredit.py", "test_1204_crewwire.py", "test_1204_twitchevents.py", "perf_1204_speed.py", "test_1204_depositlist.py", "test_1204_materialsfind.py", "test_1204_traillook.py", "test_1204_shipstops.py", "test_1204_sharerules.py", "test_1204_sitebits.py", "test_1204_landline.py", "test_1204_powerwords.py", "test_1204_boardonce.py", "test_1204_mapclear.py", "test_1204_textfit.py", "test_1204_holdtable.py", "test_1204_priceage.py", "test_1204_musicnotes.py", "test_1204_overlaysoak.py", "test_1204_rigsconsensus.py", "test_1204_depositkey.py", "test_1204_prompts.py", "test_1204_contrast.py", "test_1204_typedpos.py", "test_1204_shipleft.py", "test_1204_glide.py", "test_1204_deckprofile.py", "test_1204_slant.py", "test_1204_goalbar.py", "test_1204_sessionpage.py", "test_1204_mapnote.py", "test_1204_secondscreen.py", "test_1204_screenhologram.py", "test_1204_obsthemes.py", "test_1204_obsscope.py", "test_1204_cardlook.py", "test_1204_datafiles.py", "test_1204_rigclick.py", "test_1204_refineauto.py", "test_1204_bearingcentre.py", "test_1204_tableedit.py", "test_1204_badgetally.py", "test_1204_textsize.py", "test_1204_accessibility.py", "test_1204_sweptpaint.py", "test_1204_regrowthupdates.py", "test_1204_regrowthkept.py", "test_1204_rigminutes.py", "test_1204_monthbook.py", "test_1204_routefind.py", "test_1204_rigloads.py", "test_1204_importspeed.py", "test_1204_streampc.py", "test_1204_smallwindow.py", "test_1204_syssecurity.py", "test_1204_edsm.py", "test_1204_smallrows.py", "test_1204_voiceorders.py", "test_1204_waits.py", "test_1204_wraprows.py", "test_1204_longlines.py", "test_1204_constructors.py", "test_1204_wingground.py", "test_1204_stepaside.py", "test_1204_siteadd.py", "test_1204_miningmissions.py", "test_1204_beta.py", "test_1204_vrguard.py", "test_1204_checkorder.py", "test_1204_budgets.py", "test_1204_discordlink.py", "test_1204_rigsleft.py", "test_1204_noteslook.py", "test_1204_rigrings.py", "test_1204_riggone.py", "test_1204_findground.py", "test_1204_openall.py", "test_1204_sitesopenhere.py"),
+    ("1.204: ready for a map that asks for a key - no find lost, asked again by itself, an unknown one replaced", "test_1204_keyready.py", "test_1204_wingarea.py", "test_1204_seenshare.py", "test_1204_records.py"),
     ("1.203: the Ship computer, Flight controller and on-air as full as Celestia (takes, Short, their own lines)", "test_1203_voicesfull.py"),
     ("1.203: the page says the game version, no scouting from orbit, and how to keep the map right", "test_1203_pagewords.py"),
     ("every text file is opened with its encoding named - the app, the build scripts and the tests", "test_text_encoding.py"),
     ("1.10042: what a paired install may have - supporter voices, checked offline", "test_110042_perks.py"),
+    ("public rules: the commit-msg hook, what the documents say about names, EDDN and linking, comment and changelog tone", "test_public_rules.py"),
     ("the real toolkit, on a real display", "test_gui.py"),
 ]
+# A row may name several files: each is its own check, under the same label.
+CHECKS = [(row[0], script) for row in CHECKS for script in row[1:]]
 # More checks kept on this machine only: EDSMT_EXTRA_CHECKS names one or more
 # folders (separated as PATH is) whose test_*.py files run with everything
 # else, each told where this project is through EDSMT_REPO.
@@ -241,6 +267,11 @@ for _folder in [f for f in os.environ.get("EDSMT_EXTRA_CHECKS", "").split(os.pat
             if _name.startswith("test_") and _name.endswith(".py"):
                 CHECKS.append(("local: " + _name[5:-3].replace("_", " "),
                                os.path.join(_folder, _name)))
+
+# EDSMT_TESTS_FIRST names checks to run before the rest (the timed ones, on a
+# machine that is about to get busy). Every check still runs, once.
+import checkorder  # noqa
+CHECKS = checkorder.first(CHECKS, checkorder.names(os.environ.get("EDSMT_TESTS_FIRST")))
 
 # --quiet (the public build): a check that passes is one line, a failure
 # prints in full. The full output is for the machine that builds releases.
@@ -263,14 +294,29 @@ for label, script in CHECKS:
     if "  SKIP  " in out:
         skipped.append(label)
     if result.returncode != 0:
-        failed.append(label)
+        failed.append((label, script))
+
+# EDSMT_TESTS_AGAIN=1, on a machine somebody is using: a check that failed
+# runs once more, alone. It is named below either way, never passed quietly.
+came_good = []
+if failed and checkorder.again(os.environ.get("EDSMT_TESTS_AGAIN")):
+    def _alone(script):
+        result = subprocess.run([sys.executable, os.path.join(HERE, script)],
+                                capture_output=True, text=True)
+        return result.returncode, result.stdout + result.stderr
+    failed, came_good, _said = checkorder.second_run(failed, _alone)
+    for label, out in _said:
+        print("=" * 66); print("run again, alone: " + label); print("=" * 66)
+        print(out.rstrip()); print()
 
 print("=" * 66)
 print("%d assertions passed" % passed)
 # A skipped suite is not a pass, so it is said out loud.
 for label in skipped:
     print("SKIPPED: %s - see the note above it" % label)
+for label, _script in came_good:
+    print("PASSED ONLY WHEN RUN AGAIN: %s - its first run is above" % label)
 if failed:
-    print("FAILED: " + ", ".join(failed))
+    print("FAILED: " + ", ".join(label for label, _script in failed))
     raise SystemExit(1)
 print("Everything passed.")

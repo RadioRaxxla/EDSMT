@@ -14,6 +14,10 @@ os.environ["HOME"] = TMP
 import board as LB        # noqa: E402
 import edonline as EDO    # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -121,9 +125,7 @@ if HAVE_DISPLAY:
     app.updates.check = lambda *a, **k: None
 
     def pump(n=4):
-        for _ in range(n):
-            app.update_idletasks()
-            app.update()
+        settled(app, n)
 
     class FakeCommunity:
         def __init__(self):
@@ -145,6 +147,7 @@ if HAVE_DISPLAY:
     print("== the app sends its standing when the game says it ==")
     fake = app.community = FakeCommunity()
     app.watcher.cmdr = "CMDR Ace"
+    app.settings["leaderboard_powerplay"] = True
     app.keep_board()
     check("nothing before the journal's Powerplay event", fake.standing == [])
     app.watcher.power, app.watcher.power_rank, app.watcher.power_merits = "Li Yong-Rui", 41, 2100000

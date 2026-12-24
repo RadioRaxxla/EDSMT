@@ -53,6 +53,13 @@ check("it says which download is which", "EDSMT-Setup.exe" in short and "EDSMT.e
 check("and what SmartScreen will do", "SmartScreen" in short and "Run anyway" in short, short)
 check("no headings a card would show as hashes", "###" not in short, short)
 
+print("== a feature not yet tried in play says so on the card too ==")
+short = RN.brief("One line.\n\n### New\n\n- **Tried.** Detail.\n- **Untried thing.** (Beta) Detail.\n"
+                 "- **Wrapped over\n  two lines.** (Beta) Detail.\n", "9.99999")
+check("(Beta) follows the words it belongs to, and no others",
+      "- Untried thing (Beta)\n" in short and "- Wrapped over two lines (Beta)\n" in short
+      and "- Tried\n" in short, short)
+
 print("== a version with no such line: its headings, a few of them ==")
 short = RN.brief(HEADINGS, "9.99999")
 check("the first headings are listed", "- New — thing 1\n" in short and "- New — thing %d\n" % RN.BRIEF_MOST in short, short)

@@ -151,6 +151,44 @@ def sweep_for_beat(points, radius_m, gap_m=SWEEP_GAP_M, cap=SWEEP_MAX):
     return [(round(lat, 5), round(lon, 5)) for lat, lon in reversed(kept)]
 
 
+# The survey's centre and border (1.204). The border is a radius in metres,
+# held to the same most as the server's.
+AREA_MAX_M = 100000
+
+
+def area_for_beat(centre, border_m):
+    """The survey area for one beat: {"lat", "lon"} for the centre and "m"
+    for the border when one is set. None with no centre."""
+    try:
+        area = {"lat": round(float(centre[0]), 6), "lon": round(float(centre[1]), 6)}
+    except (IndexError, TypeError, ValueError):
+        return None
+    if border_m:
+        area["m"] = border_m
+    good = area_of({"area": area})
+    return {k: v for k, v in good.items() if v is not None} if good else None
+
+
+def area_of(mate):
+    """The survey area a wingmate's beat carries: {"lat", "lon", "m"}, with
+    "m" None when only a centre is set. None when there is none, or nothing
+    that can be drawn."""
+    area = mate.get("area") if isinstance(mate, dict) else None
+    if not isinstance(area, dict):
+        return None
+    try:
+        lat, lon = float(area["lat"]), float(area["lon"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+        return None
+    try:
+        border = round(float(area.get("m") or 0), 1)
+    except (TypeError, ValueError):
+        border = 0.0
+    return {"lat": lat, "lon": lon, "m": border if 1.0 <= border <= AREA_MAX_M else None}
+
+
 def finds_for_beat(rows, lat, lon, radius_m, reach_m=FINDS_REACH_M, cap=FINDS_MAX):
     """Your finds on this body within reach of you, newest first, for one
     beat: {"c": commodity, "lat", "lon", "d": worked out}."""

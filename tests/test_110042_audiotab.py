@@ -13,6 +13,7 @@ import os
 import sys
 import tempfile
 import time
+from waitlib import wait_until, settled
 
 faulthandler.dump_traceback_later(240, exit=True)
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -59,12 +60,10 @@ app.updates.check = lambda *args, **kwargs: None
 
 
 def pump(times=3):
-    for _ in range(times):
-        try:
-            app.update_idletasks()
-            app.update()
-        except Exception:
-            pass
+    try:
+        settled(app, times)
+    except Exception:   # the window may be going
+        pass
 
 
 def settle_until(cond, seconds=8.0):
@@ -128,21 +127,31 @@ def texts_in(page):
 
 print("== the tab ==")
 check("an Audio tab", "Audio" in A.SETTINGS_TABS, A.SETTINGS_TABS)
-check("Basics first, Theme second, still", A.SETTINGS_TABS[:2] == ("Basics", "Theme"), A.SETTINGS_TABS)
+check("Basics, Accessibility (1.204), Theme", A.SETTINGS_TABS[:3] == ("Basics", "Accessibility", "Theme"), A.SETTINGS_TABS)
 win = A.SettingsWindow(app)
-pump(5)
+wait_until(lambda: "Audio" in win.pages, lambda: pump(1), 5.0, "the Audio page")
 check("the window builds an Audio page", "Audio" in win.pages)
 audio = win.pages.get("Audio")
 
 KEYS = ["voice_mode", "voice_theme", "voice_rate", "voice_detail", "voice_pack_hints",
-        "voice_directions", "voice_directions_s", "sonar", "rig_warn_sound", "rig_sound_profane",
-        "voice_comms"]
+        "rig_sound_profane", "voice_comms"]
+# 1.204: these are an aid to following along, and moved to Accessibility.
+MOVED = ["voice_directions", "voice_directions_s", "sonar", "rig_warn_sound"]
 print("== every voice and sound setting is on it, with its note ==")
 for key in KEYS:
     found = widgets_of(win, key)
     check("%s: one control, on the Audio tab" % key,
           len(found) == 1 and inside(found[0], audio), (key, len(found)))
     check("%s: its note is there" % key, bool(A.SETTING_TIPS.get(key)), key)
+
+print("== the ones that moved are on Accessibility, and this tab says so ==")
+for key in MOVED:
+    found = widgets_of(win, key)
+    check("%s: one control, on the Accessibility tab" % key,
+          len(found) == 1 and inside(found[0], win.pages["Accessibility"]), (key, len(found)))
+    check("%s: its note is there" % key, bool(A.SETTING_TIPS.get(key)), key)
+check("a line on Audio says where they are",
+      any("Accessibility" in t for t in texts_in(audio)))
 
 print("== and on no other tab ==")
 for key in KEYS:
@@ -167,7 +176,7 @@ print("== the history of what was said, on the tab ==")
 check("a line says what was said last", hasattr(win, "last_said"))
 app.voice._said.append((time.time(), "Signal logged."))
 win.load()
-pump(3)
+wait_until(lambda: "Signal logged." in str(win.last_said.cget("text")), lambda: pump(1), 5.0, "the newest spoken line")
 check("it shows the newest line", "Signal logged." in str(win.last_said.cget("text")), win.last_said.cget("text"))
 
 print("== how much is recorded ==")

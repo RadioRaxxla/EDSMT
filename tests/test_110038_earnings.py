@@ -25,6 +25,10 @@ os.environ["HOME"] = TMP
 import survey as S       # noqa: E402
 import powerplay as PW   # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 # A short phrase: what fits in a cell without making the row tall.
 SHORT_WORDS = 6
@@ -217,9 +221,7 @@ app.updates.check = lambda *args, **kwargs: None
 
 
 def pump(times=4):
-    for _ in range(times):
-        app.update_idletasks()
-        app.update()
+    settled(app, times)
 
 
 def walk(widget):

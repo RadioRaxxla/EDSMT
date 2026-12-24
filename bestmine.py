@@ -115,7 +115,8 @@ def _odds_here(rows, grounds):
         if not isinstance(row, dict) or row.get("landable") is False:
             continue
         ground = str(row.get("ground") or "")
-        basis, mix = SV.ground_mix(ground, row.get("planet_class"), grounds)
+        basis, mix = SV.ground_mix(ground, row.get("planet_class"), grounds,
+                                   row.get("volcanism"))
         for name, share in mix:
             key = SV.fold(name)
             if key not in out or share > out[key][1]:

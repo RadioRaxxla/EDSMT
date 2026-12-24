@@ -38,6 +38,11 @@ def _epoch(stamp):
         return 0
 
 
+def _raw(category):
+    """MaterialCollected says "Raw", or "$MICRORESOURCE_CATEGORY_Raw;"."""
+    return "raw" in str(category or "").lower()
+
+
 def _whole(value):
     try:
         return int(value or 0)
@@ -105,10 +110,12 @@ class SessionLedger:
     # -- reading it back ---------------------------------------------------
 
     def for_session(self, sid):
-        """{"materials": {name: n}, "wages": int or None, "merits": int}.
+        """{"materials": {name: n}, "raw": {name: n}, "wages": int or None,
+        "merits": int}. "raw" is the raw materials among "materials".
         wages is None until a wage event has been seen: no crew, no wages."""
         have = self.sessions.get(str(sid)) or {}
         return {"materials": dict(have.get("materials") or {}),
+                "raw": dict(have.get("raw") or {}),
                 "wages": _whole(have.get("wages")) if have.get("wage_events") else None,
                 "merits": _whole(have.get("merits"))}
 
@@ -169,8 +176,15 @@ class SessionLedger:
                 mine = row
         if mine is None or not self._fresh(key, at):
             return False
-        have = self._row(mine.get("id"))["materials"]
+        row = self._row(mine.get("id"))
+        have = row["materials"]
         have[label] = have.get(label, 0) + count
+        if _raw(note.get("category")):
+            # 1.204: the raw ones on their own as well, for Earnings. A name
+            # the journal gives bare ("iron") is written as the game shows it.
+            raw = row.setdefault("raw", {})
+            shown = label[:1].upper() + label[1:]
+            raw[shown] = raw.get(shown, 0) + count
         return True
 
     def _wage(self, note, at):

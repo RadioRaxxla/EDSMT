@@ -11,7 +11,8 @@ One row per thing. The first column says which:
     signal   where the signal was logged and what it says is inside
     centre   the survey centre
     border   the survey centre again, with the border's radius in metres
-    deposit  one marked deposit
+    deposit  one marked deposit; with a survey centre, `metres` is how far it
+             is from the centre and `bearing` the compass bearing from it
     trace    one point of a traced deposit edge, in driving order
     pin      one planned rig, with the spacing it was planned at
     drive    one point of the line the SRV drove, in order
@@ -31,7 +32,7 @@ import rigplan as RP
 import survey as SV
 
 FORMAT = 1
-COLUMNS = ("kind", "group", "seq", "system", "body", "signal", "lat", "lon", "metres",
+COLUMNS = ("kind", "group", "seq", "system", "body", "signal", "lat", "lon", "metres", "bearing",
            "commodity", "density", "amount", "rigs", "rigs_fit", "status", "cmdr",
            "recorded", "notes")
 KINDS = ("export", "signal", "centre", "border", "deposit", "trace", "pin", "drive")
@@ -80,6 +81,9 @@ def _row(kind, location, **cells):
             row[name] = _coord(value)
         elif name == "metres":
             row[name] = _metres(value)
+        elif name == "bearing":
+            number = _float(value)
+            row[name] = "" if number is None else "%.0f" % (number % 360)
         elif name in ("group", "seq"):
             row[name] = "" if value in (None, "") else str(int(value))
         else:
@@ -153,6 +157,17 @@ def _trail(cmap):
         return list(getattr(cmap, "points", None) or [])
 
 
+def from_centre(centre, deposit, radius_m):
+    """(metres, bearing) of a deposit from the survey centre, or ("", "")
+    when either place or the body's radius is not known."""
+    here = (_float(centre[0]), _float(centre[1])) if centre else None
+    there = (_float(deposit.get("lat")), _float(deposit.get("lon")))
+    if not here or None in here or None in there or not radius_m:
+        return "", ""
+    return (SV.surface_range_m(here[0], here[1], there[0], there[1], radius_m),
+            SV.bearing_deg(here[0], here[1], there[0], there[1]))
+
+
 def rows(location, deposits, maps=(), plans=(), version="", when=None):
     """Every row of the file, as dicts with COLUMNS for keys, in order."""
     location = location or {}
@@ -172,9 +187,15 @@ def rows(location, deposits, maps=(), plans=(), version="", when=None):
         if getattr(cmap, "border_m", None):
             out.append(_row("border", location, group=tag, lat=centre[0], lon=centre[1],
                             metres=cmap.border_m))
+    # 1.204: where each deposit is from the (first) survey centre, as both a
+    # distance and a bearing, the way commanders record it.
+    first = next((getattr(c, "centre", None) for c in mine
+                  if getattr(c, "centre", None) is not None), None)
     ordered = sorted(deposits or [], key=lambda d: (str(d.get("recorded") or ""), str(d.get("id") or "")))
     for deposit in ordered:
+        away, heading = from_centre(first, deposit, radius)
         out.append(_row("deposit", location, lat=deposit.get("lat"), lon=deposit.get("lon"),
+                        metres=away, bearing=heading,
                         commodity=deposit.get("commodity"), density=deposit.get("density"),
                         amount=deposit.get("amount"), rigs=deposit.get("rigs"),
                         rigs_fit=deposit.get("rigs_fit"), status=deposit.get("status"),

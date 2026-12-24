@@ -1,0 +1,18 @@
+The commit-msg hook
+
+It stops git committing a message that carries a trailer line which must not
+be public (the lines some tools add on their own).
+
+Install it once, from the repository folder:
+
+    git config core.hooksPath hooks
+
+That makes git use the hooks in this folder, so it follows the repository.
+Git for Windows runs it with its own shell; nothing else is needed.
+
+A hook only stops git commit. A commit made with --no-verify, or by a tool
+that skips hooks, gets past it, so also run this before every push:
+
+    powershell -File hooks\check-before-push.ps1
+
+It must say "Safe to push".

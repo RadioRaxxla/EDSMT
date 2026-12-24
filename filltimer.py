@@ -146,6 +146,43 @@ def session_rate(run, now=None):
 
 EARLY = "  (too early for a time)"
 
+# 1.204: at a rig, with room in it and in the Rhino, three minutes with no
+# tonne is the refinery stopped, not a rate of nought: the rate holds at
+# what it was at the last tonne and says paused.
+STALL_S = 180.0
+AT_RIG_M = 30.0
+PAUSED = "  (paused)"
+
+
+class RateHold:
+    """Holds the rate through a stop in the refining. Told, with each look,
+    the tonnes refined so far, the rate now, the distance to the nearest rig
+    (None when not known) and whether there is room: it answers
+    (rate to show, paused). Away from a rig a quiet spell is only a drive
+    between deposits, and the live rate is shown as it always was."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self._tonnes = None
+        self._at = None
+        self._rate = None
+
+    def step(self, now, tonnes, rate, rig_m, room):
+        try:
+            now, tonnes = float(now), float(tonnes)
+        except (TypeError, ValueError):
+            return rate, False
+        if self._tonnes is None or tonnes != self._tonnes:
+            self._tonnes, self._at = tonnes, now
+            self._rate = rate if rate is not None else self._rate
+            return rate, False
+        if (rate is not None and self._rate is not None and now - self._at >= STALL_S
+                and room and rig_m is not None and rig_m <= AT_RIG_M):
+            return self._rate, True
+        return rate, False
+
 
 def clock_for(clock, session):
     """The load clock for this session (its start time, "" for none running):
@@ -202,14 +239,18 @@ def rhino_text(rhino_t, rate, full=RHINO_FULL_T):
 
 def ship_text(card, rhino_t, rate):
     """When the ship will be full, from its hold card (shiphold.hold_card):
-    "in 5h 00m  300/1227 t", "FULL with this load", "FULL", or what it holds
-    with no rate yet. None when the hold or its capacity is not known."""
+    "in 5h 00m  300/1227 t", "FULL with this load", "FULL", "FULL, 3 t will
+    not fit" when the Rhino carries more than the ship has free (1.204), or
+    what it holds with no rate yet. None when the hold or its capacity is not known."""
     if not card or not card.get("known") or not card.get("capacity"):
         return None
     tonnes, capacity = int(card.get("tonnes") or 0), int(card["capacity"])
+    to_fill = capacity - tonnes - max(0, int(rhino_t or 0))
+    over = max(0, int(rhino_t or 0)) - max(0, capacity - tonnes)
+    if over > 0:
+        return "FULL, %d t will not fit" % over
     if tonnes >= capacity:
         return "FULL"
-    to_fill = capacity - tonnes - max(0, int(rhino_t or 0))
     if to_fill <= 0:
         return "FULL with this load"
     seconds = _hours_to(to_fill, rate)

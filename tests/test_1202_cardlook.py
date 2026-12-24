@@ -30,6 +30,10 @@ os.environ["LOCALAPPDATA"] = os.path.join(TMP, "appdata")
 os.environ["XDG_DATA_HOME"] = os.path.join(TMP, "xdg")
 os.environ["HOME"] = TMP
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -81,9 +85,7 @@ app._cards_at = 1e12
 
 
 def pump(n=6):
-    for _ in range(n):
-        app.update_idletasks()
-        app.update()
+    settled(app, n)
 
 
 def walk(widget):

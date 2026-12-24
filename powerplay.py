@@ -45,8 +45,11 @@ POWERS = ("Aisling Duval", "Archon Delaine", "A. Lavigny-Duval",
           "Li Yong-Rui", "Nakato Kaine", "Pranav Antal", "Yuri Grom",
           "Zemina Torval")
 STATES = ("Unoccupied", "Exploited", "Fortified", "Stronghold")
-# Light years: from a Stronghold, and from a Fortified system.
-REACH_LY = {"Stronghold": 30.0, "Fortified": 20.0}
+# Light years: from a Stronghold, and from a Fortified system. Kept here
+# and nowhere else, so a change to either is one line (1.204).
+STRONGHOLD_REACH_LY = 30.0
+FORTIFIED_REACH_LY = 20.0
+REACH_LY = {"Stronghold": STRONGHOLD_REACH_LY, "Fortified": FORTIFIED_REACH_LY}
 CONTROLLED = ("Exploited", "Fortified", "Stronghold")
 
 EXPAND, REINFORCE, UNDERMINE = "Expand", "Reinforce", "Undermine"
@@ -355,19 +358,74 @@ class PowerBook:
             if count > 0:
                 self.bought[comm] = self.bought.get(comm, 0) + count
         elif kind == "sale":
+            carrier, origin = 0, ""
             if _whole(note.get("avg_paid")) > 0:
                 self.bought[comm] = max(0, self.bought.get(comm, 0) - count)
             else:
-                self._take_off_queue(comm, count)
+                # 1.204: the tonnes of this sale that had been on a carrier
+                # are kept with it, and leave the carrier count, not the
+                # mined one.
+                carrier, origin = self._sale_parts(comm, count)
+                if carrier:
+                    self.carrier[comm] = self.carrier.get(comm, 0) - carrier
+                    if self.carrier[comm] <= 0:
+                        del self.carrier[comm]
+                self._take_off_queue(comm, count - carrier)
             self.sales.append({
                 "when": str(note.get("when") or ""), "commodity": comm,
                 "name": str(note.get("name") or ""), "count": count,
                 "avg_paid": _whole(note.get("avg_paid")),
                 "total": _whole(note.get("total")),
                 "system": str(note.get("system") or ""),
-                "station": str(note.get("station") or "")})
+                "station": str(note.get("station") or ""),
+                "carrier": carrier, "origin": origin,
+                "total_before": self.me.get("merits")})
             del self.sales[:-40]
         return True
+
+    def _sale_parts(self, comm, count):
+        """(tonnes of a sale of `count` that had been on a carrier, the
+        system the oldest mined tonnes aboard came from or "")."""
+        queue = self.mined.get(comm) or []
+        # Mined tonnes are taken as sold first, as the ledger always has:
+        # carrier tonnes are in a sale only when it is more than was mined.
+        over = _whole(count) - sum(_whole(t) for _s, t in queue)
+        carrier = max(0, min(over, _whole(self.carrier.get(comm, 0))))
+        return carrier, (str(queue[0][0] or "") if queue else "")
+
+    def sale_earns_nothing(self, note):
+        """True only when the record is sure a sale is paid no merits (1.204):
+        every tonne of it bought or off a fleet carrier, or mined where
+        selling in that system does not count. Anything it cannot tell is
+        False. Works whether or not the record has seen the sale yet.
+        Never raises."""
+        try:
+            if not isinstance(note, dict) or note.get("event") != "MarketSell":
+                return False
+            comm = SV.fold(note.get("commodity"))
+            count = _whole(note.get("count"))
+            if not comm or count <= 0:
+                return False
+            if _whole(note.get("avg_paid")) > 0:
+                return True
+            when = str(note.get("when") or "")
+            with self._lock:
+                seen = next((s for s in reversed(self.sales)
+                             if s.get("when") == when and s.get("commodity") == comm
+                             and s.get("count") == count), None)
+                if seen is not None:
+                    carrier = _whole(seen.get("carrier"))
+                    origin = str(seen.get("origin") or "")
+                else:
+                    carrier, origin = self._sale_parts(comm, count)
+            if carrier >= count:
+                return True
+            sell = str(note.get("system") or "")
+            if not origin or not sell:
+                return False
+            return self.verdict(origin, sell)["goal"] == NOTHING
+        except Exception:
+            return False
 
     def _take_off_queue(self, comm, count):
         """Sold or stored tonnes leave the oldest mined ones first."""
@@ -627,14 +685,31 @@ class PowerBook:
 
     def sale_flags(self):
         """The recent sales, each said to have counted or not by what the
-        sale itself shows: a sale with AvgPricePaid over 0 was bought stock."""
+        sale itself shows: a sale with AvgPricePaid over 0 was bought stock.
+        1.204: a sale with tonnes that had been on a fleet carrier says how
+        many, and what the merits total did between it and the next sale -
+        the commander's own evidence that such tonnes are paid nothing."""
         out = []
-        for sale in self.sales:
+        sales = list(self.sales)
+        for index, sale in enumerate(sales):
             bought = sale.get("avg_paid", 0) > 0
-            out.append(dict(sale, counts=not bought,
-                            note=("bought stock (AvgPricePaid %s Cr) - no "
-                                  "merits" % "{:,}".format(sale["avg_paid"]))
-                            if bought else ""))
+            carrier = 0 if bought else _whole(sale.get("carrier"))
+            note = ""
+            if bought:
+                note = ("bought stock (AvgPricePaid %s Cr) - no "
+                        "merits" % "{:,}".format(sale["avg_paid"]))
+            elif carrier:
+                note = "%d t had been on a fleet carrier" % carrier
+                before = sale.get("total_before")
+                after = sales[index + 1].get("total_before") \
+                    if index + 1 < len(sales) else self.me.get("merits")
+                if before is not None and after is not None:
+                    moved = _whole(after) - _whole(before)
+                    note += ("; your merits total rose by %s after it"
+                             % "{:,}".format(moved)) if moved > 0 else \
+                        "; your merits total has not moved since"
+            out.append(dict(sale, carrier=carrier, note=note,
+                            counts=not bought and carrier < max(1, _whole(sale.get("count")))))
         return out
 
     # -- learning from the older journals ---------------------------------------
@@ -740,11 +815,13 @@ def hold_merits(rate, aboard, prices, risky=None):
 
 
 def flagged_for(book, hold, most=3):
-    """The newest sales that did not count, of commodities aboard now (1.202):
-    an old sale of bought stock says nothing about a hold of something else."""
+    """The newest sales that did not count, or had carrier tonnes in them
+    (1.204), of commodities aboard now (1.202): an old sale of bought stock
+    says nothing about a hold of something else."""
     aboard = {SV.fold(name) for name in dict(hold or {})}
     found = [sale for sale in book.sale_flags()
-             if not sale["counts"] and SV.fold(sale.get("commodity")) in aboard]
+             if (not sale["counts"] or sale.get("carrier"))
+             and SV.fold(sale.get("commodity")) in aboard]
     return found[-int(most):] if most else found
 
 
@@ -840,7 +917,7 @@ def assess(book, rate, hold, here, sell=None, prices=None, origin=None):
     if not hold:
         out["headline"] = "Nothing aboard yet. Mined in %s, sold in %s: %s. %s" % (
             origin or "an unknown system", sell or "this system",
-            verdict["goal"], verdict["why"])
+            goal_words(verdict["goal"]), verdict["why"])
     elif not counts:
         out["headline"] = "Selling in %s earns no merits: %s" % (
             sell or "this system", verdict["why"])
@@ -860,6 +937,12 @@ def assess(book, rate, hold, here, sell=None, prices=None, origin=None):
     if risk or elsewhere:
         out["headline"] += " " + " ".join(item["text"] for item in risk + elsewhere)
     return out
+
+
+def goal_words(goal):
+    """A goal as a window says it: NOTHING is "No merits", which is what it
+    means; the rest are their own names."""
+    return "No merits" if goal == NOTHING else goal
 
 
 # -- how old a state is (1.202) -------------------------------------------------
@@ -938,7 +1021,204 @@ def system_rows(book, origin, here=None, limit=300):
                     "why": verdict["why"], "brief": verdict.get("brief") or "",
                     "gap": verdict.get("ly"),
                     "progress": entry.get("progress"),
-                    "seen": entry.get("seen") or ""})
+                    "seen": entry.get("seen") or "",
+                    "source": entry.get("source") or ""})
     out.sort(key=lambda r: (r["goal"] not in COUNTS, r["ly"] is None, r["ly"] or 0.0,
                             r["system"].lower()))
     return out[:limit]
+
+
+# -- systems from the community map (1.204) --------------------------------------
+# The map's Powerplay rows fill in systems the journal has not been to, so the
+# 20 and 30 Ly ranges reach further than where the commander has flown. Each
+# such entry says where it came from and when it was seen. A row never takes
+# the place of a journal reading as new as it or newer, and one more than a
+# week old is not used at all.
+SERVER_TAG = "powerplay-systems"
+SERVER = "server"
+SERVER_STALE_S = 7 * 86400
+SERVER_ASK_S = 15 * 60
+SERVER_WITHIN_LY = 50
+SERVER_LIMIT = 500
+
+
+def _first(row, *names):
+    for name in names:
+        if row.get(name) not in (None, ""):
+            return row.get(name)
+    return None
+
+
+def _stamp(value):
+    """A time the map wrote - text or seconds - as journal-style text, or ""."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        at = float(value)
+        if at > 1e12:           # milliseconds
+            at /= 1000.0
+    else:
+        at = SV._epoch(value)
+    if not at or at <= 0:
+        return ""
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(at))
+
+
+def server_entry(row):
+    """One of the map's Powerplay rows as a record entry flagged as coming
+    from it, or None when it names no system or says nothing of Powerplay."""
+    if not isinstance(row, dict):
+        return None
+    name = str(_first(row, "system", "name", "system_name", "star_system",
+                      "StarSystem") or "").strip()
+    if not name:
+        return None
+    state = clean_state(_first(row, "state", "powerplay_state", "PowerplayState"))
+    power = str(_first(row, "power", "controlling_power", "ControllingPower") or "").strip()
+    powers = _first(row, "powers", "Powers")
+    powers = [str(p) for p in powers if p] if isinstance(powers, (list, tuple)) else []
+    if not (state or power or powers):
+        return None
+    entry = {"system": name,
+             "address": _first(row, "address", "system_address", "SystemAddress"),
+             "power": power, "state": state, "powers": powers,
+             "progress": _float(_first(row, "progress", "control_progress",
+                                       "PowerplayStateControlProgress")),
+             "reinforcement": None, "undermining": None,
+             "seen": _stamp(_first(row, "seen", "updated_at", "updated", "last_seen",
+                                   "timestamp", "when")),
+             "source": SERVER}
+    for field, other in (("reinforcement", "PowerplayStateReinforcement"),
+                         ("undermining", "PowerplayStateUndermining")):
+        value = _first(row, field, other)
+        if value is not None:
+            entry[field] = _whole(value)
+    pos = _first(row, "pos", "star_pos", "StarPos", "coords")
+    if isinstance(pos, dict):
+        pos = [pos.get("x"), pos.get("y"), pos.get("z")]
+    if not isinstance(pos, (list, tuple)) or len(pos) != 3:
+        pos = [row.get("x"), row.get("y"), row.get("z")]
+    where = [_float(v) for v in pos]
+    if None not in where:
+        entry["x"], entry["y"], entry["z"] = where
+    return entry
+
+
+def is_server(entry):
+    return (entry or {}).get("source") == SERVER
+
+
+def merge_server(book, rows, now=None):
+    """Put the map's rows into the record. Returns how many systems changed.
+
+    The rules: a row with no date, or one seen more than a week ago, is not
+    used; a row dated ahead of now counts as seen now; a row never replaces
+    a journal reading of the same age or newer, nor an undated one; it does
+    replace an older map row or an older journal reading. A position the
+    row lacks is kept from what was there. Map entries that have gone past
+    a week are dropped; journal entries never are."""
+    now = time.time() if now is None else float(now)
+    changed = 0
+    with book._lock:
+        changed += drop_stale_server(book, now, _locked=True)
+        for row in rows or ():
+            entry = server_entry(row)
+            if entry is None:
+                continue
+            at = SV._epoch(entry["seen"])
+            if not at:
+                continue
+            if at > now:
+                at = now
+                entry["seen"] = _stamp(now)
+            if now - at > SERVER_STALE_S:
+                continue
+            key = key_of(entry["system"])
+            old = book.systems.get(key)
+            if old is not None:
+                old_at = SV._epoch(old.get("seen")) or 0
+                if not is_server(old) and not old_at:
+                    continue
+                if at <= old_at:
+                    continue
+                for field in ("x", "y", "z"):
+                    if entry.get(field) is None and old.get(field) is not None:
+                        entry[field] = old[field]
+                if entry.get("address") is None and old.get("address") is not None:
+                    entry["address"] = old["address"]
+            elif len(book.systems) >= SYSTEMS_MAX:
+                oldest = sorted(book.systems, key=lambda k: SV._epoch(
+                    book.systems[k].get("seen")) or 0)[:len(book.systems) - SYSTEMS_MAX + 1]
+                for stale in oldest:
+                    del book.systems[stale]
+            book.systems[key] = entry
+            changed += 1
+        if changed:
+            book.dirty = True
+            book.revision += 1
+    return changed
+
+
+def drop_stale_server(book, now=None, _locked=False):
+    """Forget map entries seen more than a week ago. Returns how many."""
+    now = time.time() if now is None else float(now)
+    gone = [k for k, v in book.systems.items()
+            if is_server(v) and now - (SV._epoch(v.get("seen")) or 0) > SERVER_STALE_S]
+    for key in gone:
+        del book.systems[key]
+    if gone and not _locked:
+        book.dirty = True
+        book.revision += 1
+    return len(gone)
+
+
+def take_server_answer(book, ok, message, now=None):
+    """The map's answer to powerplay_systems, merged. Returns how many
+    systems changed; 0 for a failure or an answer that is not understood."""
+    if not ok or book is None:
+        return 0
+    try:
+        data = json.loads(message) if isinstance(message, str) else message
+    except ValueError:
+        return 0
+    rows = data.get("systems") if isinstance(data, dict) else data
+    if not isinstance(rows, list):
+        return 0
+    return merge_server(book, rows, now)
+
+
+def ask_server(call, near, last=0.0, now=None, every=SERVER_ASK_S):
+    """Ask the map for Powerplay systems near `near` (a system name or an
+    (x, y, z)) through `call` - the community client's powerplay_systems -
+    at most once every `every` seconds. Returns when it was last asked:
+    `now` when it asked, else `last`."""
+    now = time.time() if now is None else float(now)
+    if call is None or not near or now - float(last or 0) < every:
+        return last
+    try:
+        sent = call(near=near, within_ly=SERVER_WITHIN_LY, limit=SERVER_LIMIT,
+                    tag=SERVER_TAG)
+    except Exception:
+        return last
+    return now if sent else last
+
+
+def row_note(row, now=None):
+    """What the table says of a row's age and where it came from: a map row
+    always says both; a journal row only when it is from before this week's
+    cycle (seen_words)."""
+    old = seen_words((row or {}).get("seen"), now)
+    if not is_server(row):
+        return old
+    if not old:
+        at = SV._epoch((row or {}).get("seen"))
+        then = time.gmtime(at) if at else None
+        old = "seen %d %s" % (then.tm_mday, time.strftime("%b", then)) if then else ""
+    return ("community map, " + old) if old else "community map"
+
+
+def server_line(rows):
+    """The line under the table about map rows, or ""."""
+    count = sum(1 for row in rows or () if is_server(row))
+    if not count:
+        return ""
+    return ("%d from the community map, not your own journal; any newer reading "
+            "of your own replaces it." % count)

@@ -21,6 +21,10 @@ os.environ["LOCALAPPDATA"] = os.path.join(TMP, "appdata")
 os.environ["XDG_DATA_HOME"] = os.path.join(TMP, "xdg")
 os.environ["HOME"] = TMP
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -807,8 +811,19 @@ def _events():
         named |= set(re.findall(r'speak\((?:app, )?"([a-z_0-9]+)"', source(name)))
     named |= set(re.findall(r'self\.speak\("([a-z_0-9]+)" if', SRC))
     # 1.10042: or is one of the lines Windows' voice says with no recording.
-    check("every line the app names is in the pack", named and named <= set(VO.LINES) | set(VO.SPOKEN_ONLY),
-          sorted(named - set(VO.LINES) - set(VO.SPOKEN_ONLY)))
+    # 1.204: or is a supporter's extra, said only behind the supporter check.
+    extras = named & set(VO.EXTRA)
+    check("every line the app names is in the pack", named and named <= set(VO.LINES) | set(VO.SPOKEN_ONLY) | extras,
+          sorted(named - set(VO.LINES) - set(VO.SPOKEN_ONLY) - extras))
+    unguarded = []
+    for name in ("edsmt.py", "guidance.py", "inputmix.py"):
+        lines = source(name).splitlines()
+        for i, line in enumerate(lines):
+            for line_id in re.findall(r'speak\((?:app, )?"([a-z_0-9]+)"', line):
+                if line_id in set(VO.EXTRA) - set(VO.LINES) - set(VO.SPOKEN_ONLY) \
+                        and "packs_allowed()" not in lines[i - 1]:
+                    unguarded.append("%s:%d %s" % (name, i + 1, line_id))
+    check("a supporter's extra is never said to every commander", not unguarded, unguarded)
     check("the rig warning is said only when its own spoken sound is off",
           method("EDSMT", "watch_rigs").count('self.speak("rig_limit_warning")') == 2
           and "else:" in method("EDSMT", "watch_rigs"))
@@ -1101,12 +1116,10 @@ if HAVE_DISPLAY:
     APP.updates.check = lambda *args, **kwargs: None
 
     def pump(times=3):
-        for _ in range(times):
-            try:
-                APP.update_idletasks()
-                APP.update()
-            except Exception:
-                pass
+        try:
+            settled(APP, times)
+        except Exception:   # the window may be going
+            pass
 
     def settle_until(cond, seconds=6.0):
         end = time.time() + seconds
@@ -1149,9 +1162,11 @@ if HAVE_DISPLAY:
             for key, label in (("voice_mode", "Voice Mode"), ("voice_directions", "Spoken directions"),
                                ("sonar", "Proximity sonar")):
                 var = win.toggles.get(key)
-                switch = next((w for w in walk(win.pages["Audio"])
+                # 1.204: the spoken directions and the sonar are on Accessibility.
+                page = win.pages["Audio" if key == "voice_mode" else "Accessibility"]
+                switch = next((w for w in walk(page)
                                if isinstance(w, A.ctk.CTkSwitch) and w.cget("text") == label), None)
-                check("%s: a switch on Audio, off to begin with, with its note" % label,
+                check("%s: a switch on its tab, off to begin with, with its note" % label,
                       var is not None and var.get() is False and switch is not None
                       and getattr(switch, "_edsmt_tip", ""), (var, switch))
             box, options = win.choices["voice_theme"]

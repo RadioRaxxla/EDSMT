@@ -148,10 +148,12 @@ check("the last one aboard does", str(row.get("closed") or "") != ""
 check("an old row with no split reads as none", SV.rhino_split({}) == []
       and SV.rhino_split({"rhinos": "not json"}) == [])
 # Added at the end in 1.10033; 1.10040 appended ship_hold and lost after it,
-# so an older sessions file still reads column for column.
+# so an older sessions file still reads column for column. 1.204 appended
+# trip_from after those (row 798): later columns only ever go on the end.
 check("the column was added after every older one, never inserted",
       SV.SESSION_FIELDS.index("rhinos") > SV.SESSION_FIELDS.index("ended_by")
-      and SV.SESSION_FIELDS[SV.SESSION_FIELDS.index("rhinos"):] == ["rhinos", "ship_hold", "lost"],
+      and SV.SESSION_FIELDS[SV.SESSION_FIELDS.index("rhinos"):][:4]
+      == ["rhinos", "ship_hold", "lost", "trip_from"],
       SV.SESSION_FIELDS[-4:])
 
 print("== a crewmate's Rhino still does not end yours ==")

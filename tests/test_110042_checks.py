@@ -38,6 +38,10 @@ import crowd as CR        # noqa: E402
 import finder as FD       # noqa: E402
 import voice as VO        # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 DAY = 86400.0
 BASE = 1_760_000_000.0
@@ -203,8 +207,9 @@ def _e5():
     for part in RC.HOWTO_WORDS.split("\n\n"):
         check("the guide says it in the same words: %s..." % part[:40], " ".join(part.split()) in flat)
     check("short: a handful of paragraphs", 3 <= len(RC.HOWTO_WORDS.split("\n\n")) <= 6)
-    check("it names the question, the list, the search and the points",
-          all(word in RC.HOWTO_WORDS for word in ("Still there? UPDATE or DEPOSIT DEPLETED", "Due a check",
+    # 1.204: nothing is asked unless the commander switches it on.
+    check("it names the switch, the list, the search and the points",
+          all(word in RC.HOWTO_WORDS for word in ("Nothing is asked", "Ask 'Still there?'", "Due a check",
                                                   "may be back", "Site checker")))
     check("and says nothing the public tree must not", not any(w in RC.HOWTO_WORDS for w in (
           "serv" + "er settings", "DECIS" + "IONS")))
@@ -257,16 +262,14 @@ if HAVE_DISPLAY:
     JOURNALS = os.path.join(TMP, "journals")
     os.makedirs(JOURNALS, exist_ok=True)
     with open(A.SETTINGS_FILE, "w", encoding="utf-8") as _f:
-        json.dump({"asked_to_share": True, "welcome_seen_version": A.APP_VERSION, "journal_dir": JOURNALS,
+        json.dump({"ask_still_there": True, "asked_to_share": True, "welcome_seen_version": A.APP_VERSION, "journal_dir": JOURNALS,
                    "tour_done": True}, _f)
     app = A.EDSMT()
     app.geometry("1400x900+0+0")
     app.updates.check = lambda *args, **kwargs: None
 
     def pump(times=4):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     pump()
     R = 1_000_000.0

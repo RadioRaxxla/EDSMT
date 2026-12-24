@@ -56,6 +56,22 @@ def regrowth_words(summary):
     return words + ")"
 
 
+def own_words(mine):
+    """Your own records (regrowth.own_measure) as a line: the range between
+    the last empty and the first full where the looks give one."""
+    low, high, empty = mine["low"], mine["high"], mine.get("empty", 0)
+    if not empty:
+        span = "%d" % low if low == high else "%d to %d" % (low, high)
+        said = "found full again after %s d" % span
+    elif empty < low:
+        said = "back after %d to %d d" % (empty, low)
+    elif empty == low:
+        said = "back after about %d d" % low
+    else:
+        said = "they vary - full by %d d, still empty at %d d" % (low, empty)
+    return "your records: %s (%d times)" % (said, mine["count"])
+
+
 def spacing_words(summary):
     """"Commanders have put working rigs as close as 61.5 m apart (median
     closest pair 79 m, 37 layouts by 12 commanders)", or ""."""
@@ -122,6 +138,24 @@ class Crowd:
         self.tonnes = TL.TonnesBook()
         self.asked_at = 0.0
         self.sent = set()
+        self.own = None          # hands over your deposits (1.204)
+        self._kept = (None, {})  # the deposits last measured, and the answers
+
+    def own_measure(self, commodity=""):
+        """What your own records measured (regrowth.own_measure), or None.
+        Every deposit you have goes into it, and the map and the tick ask for
+        each find on the body, so an answer is kept until a deposit changes."""
+        if not self.own:
+            return None
+        deposits = self.own() or ()
+        now = [list(row.values()) for row in deposits], RG.GAME_UPDATES
+        if now != self._kept[0]:
+            self._kept = (now, {})
+        answers = self._kept[1]
+        if commodity not in answers:
+            answers[commodity] = RG.own_measure(deposits, commodity)
+        found = answers[commodity]
+        return dict(found) if found else None
 
     def due(self, now=None):
         now = time.time() if now is None else now
@@ -161,10 +195,12 @@ class Crowd:
     def regrow_days(self, commodity=""):
         """The days a worked-out deposit takes to come back, once the
         community's reports have measured it (the earliest of the middle of
-        them); None until they have."""
+        them). Until they have, the middle of your own deposits seen back
+        (1.204); None without either."""
         row = self.regrowth_for(commodity)
         if not isinstance(row, dict) or not row.get("measured"):
-            return None
+            mine = self.own_measure(commodity)
+            return float(mine["days"]) if mine else None
         days = _number(row.get("low_days"))
         return days if days and days > 0 else None
 
@@ -183,6 +219,9 @@ class Crowd:
         now = time.time() if now is None else now
         if now - first >= days * RG.DAY:
             return RG.BACK_TEXT
+        if not (row or {}).get("measured"):
+            mine = self.own_measure(deposit.get("commodity"))
+            return own_words(mine)
         high = _number(row.get("high_days")) or days
         fmt = lambda at: time.strftime("%d %b", time.gmtime(at)).lstrip("0")
         count = int(row.get("reports") or 0)

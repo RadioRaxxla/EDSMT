@@ -27,6 +27,10 @@ os.environ["HOME"] = TMP
 
 import voiceask as VQ      # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -76,6 +80,7 @@ if HAVE_DISPLAY:
     import overlay as OV
     OV.foreground_is_game = lambda: None
     import edsmt as A
+    A.CAN_SPEAK = True      # 1.204: asked only where there is a voice; checked here on any system
     A.DATA_DIR = os.path.join(TMP, "data")
     os.makedirs(A.DATA_DIR, exist_ok=True)
     A.SETTINGS_FILE = os.path.join(A.DATA_DIR, "settings.json")
@@ -95,12 +100,10 @@ if HAVE_DISPLAY:
 
     def pump(times=3):
         app = STATE["app"]
-        for _ in range(times):
-            try:
-                app.update_idletasks()
-                app.update()
-            except Exception:
-                pass
+        try:
+            settled(app, times)
+        except Exception:   # the window may be going
+            pass
 
     def settle_until(cond, seconds=8.0):
         end = time.time() + seconds
@@ -183,7 +186,7 @@ if HAVE_DISPLAY:
     button(questions()[0], "Choose a voice").invoke()
     check("Settings opens on the Audio tab", settle_until(
         lambda: any(isinstance(w, A.SettingsWindow) and w.winfo_exists() and w.tabs.get() == "Audio"
-                    for w in app.winfo_children())))
+                    for w in app.tool_area.winfo_children())))
     check("speaking is on", saved().get("voice_mode") is True and saved().get("voice_asked") is True, saved())
 
     print("== never asked again ==")

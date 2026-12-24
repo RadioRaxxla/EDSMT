@@ -165,7 +165,7 @@ check("Any brings them back", table.row_count() == 3, table.row_count())
 print("== what can be done with one ==")
 names = [text for text, _command, _primary in table.actions_for(n)]
 check("edit, copy to share, copy position - and guide, on the body you are on",
-      names == ["guide me there", "edit", "copy to share", "copy position"], names)
+      names == ["guide me there", "edit", "terrain...", "copy to share", "copy position"], names)
 copied = []
 win.clipboard_clear = lambda: None
 win.clipboard_append = lambda text: copied.append(text)

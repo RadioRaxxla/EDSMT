@@ -20,6 +20,10 @@ os.environ["LOCALAPPDATA"] = os.path.join(TMP, "appdata")
 os.environ["XDG_DATA_HOME"] = os.path.join(TMP, "xdg")
 os.environ["HOME"] = TMP
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -103,12 +107,10 @@ if HAVE_DISPLAY:
     app.updates.check = lambda *args, **kwargs: None
 
     def pump(times=3):
-        for _ in range(times):
-            try:
-                app.update_idletasks()
-                app.update()
-            except Exception:
-                pass
+        try:
+            settled(app, times)
+        except Exception:   # the window may be going
+            pass
 
     def walk(widget):
         for child in widget.winfo_children():

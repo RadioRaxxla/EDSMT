@@ -26,6 +26,10 @@ os.environ["HOME"] = TMP
 import audiodev as AD       # noqa: E402
 import voice as VO          # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -268,12 +272,10 @@ STATE = {}
 
 
 def pump(times=3):
-    for _ in range(times):
-        try:
-            STATE["app"].update_idletasks()
-            STATE["app"].update()
-        except Exception:
-            pass
+    try:
+        settled(STATE["app"], times)
+    except Exception:   # the window may be going
+        pass
 
 
 def settle_until(cond, seconds=8.0):

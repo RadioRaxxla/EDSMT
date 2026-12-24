@@ -69,6 +69,7 @@ class Bar:
     def grid_forget(self): self.calls.append("grid_forget"); self.managed = self.mapped = False
     def place(self, **kw): self.calls.append("place")
     def place_forget(self): self.calls.append("place_forget"); self.mapped = False
+    def after(self, _ms, _look): pass       # looked at again later (1.204)
 
 
 print("== a decision cannot fire itself from inside itself ==")
@@ -133,6 +134,44 @@ took = time.time() - started
 check("Find opens, draws 339 sites and the app is still answering", took < 20, "%.1f s" % took)
 vflips = len(getattr(find.scroller.vbar, "_edsmt_flips", []))
 check("and the scrollbars have stopped changing their minds", vflips <= 4, vflips)
+
+# 1.204: a bar drew itself by making the whole window lay itself out, so one
+# table's bar moved the next one's from inside itself. With a few tables open
+# a change of text size could hold the window for minutes.
+bar = A.ctk.CTkScrollbar(app)
+turned = []
+app.after_idle(turned.append, 1)
+bar.set(0.1, 0.4)
+check("a scroll bar that moves does not run the rest of the window", not turned)
+app.update_idletasks()
+check("  ... which has its turn afterwards", turned == [1], turned)
+bar.destroy()
+deep = [0, 0]
+real_draw = A.ctk.CTkScrollbar._draw
+
+
+def counted(self, *args, **kwargs):
+    deep[0] += 1
+    deep[1] = max(deep)
+    try:
+        return real_draw(self, *args, **kwargs)
+    finally:
+        deep[0] -= 1
+
+
+A.ctk.CTkScrollbar._draw = counted
+for tab in ("earnings", "powerplay"):
+    app.pick_tab(tab)
+    pump(1)
+started = time.time()
+for size in ("double", "small", "large", "small"):
+    app.apply_text_size(size)
+    pump(1)
+took = time.time() - started
+A.ctk.CTkScrollbar._draw = real_draw
+check("four changes of text size, tables open: no bar draws inside another",
+      deep[1] == 1, deep)
+check("  ... and the window answers", took < 40, "%.1f s" % took)
 app.destroy()
 
 print()

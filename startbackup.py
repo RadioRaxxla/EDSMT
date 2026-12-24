@@ -15,6 +15,7 @@ import time
 import zipfile
 
 import supportbundle as SB
+import survey as SV
 
 KEEP = 30
 PREFIX = "EDSMT-start-"
@@ -94,7 +95,8 @@ def make(data_dir, settings, folder, when=None, keep=KEEP):
             SB.clean_settings(settings or {}), indent=2, ensure_ascii=False))
         wrote += 1
         for base, prefix in [(data_dir, "")] + [
-                (os.path.join(data_dir, sub), sub + "/") for sub in FOLDERS]:
+                (os.path.join(data_dir, sub), sub + "/")
+                for sub in list(FOLDERS) + SV.book_folders(data_dir)]:
             try:
                 names = sorted(os.listdir(base))
             except OSError:

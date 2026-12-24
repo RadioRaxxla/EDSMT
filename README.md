@@ -1,7 +1,7 @@
 # EDSMT — Surface Mining for Elite Dangerous
 
 ![The Rhino SRV on a planet surface at night, lights on](docs/images/rhino.jpg)
-<sub>The Rhino — screenshot by CMDR TheAnnouncer. Elite Dangerous © Frontier Developments plc.</sub>
+<sub>The Rhino — screenshot by CMDR TheAnnouncer. Elite Dangerous © Frontier Developments plc. Assets borrowed from Elite Dangerous, with permission of Frontier Developments plc.</sub>
 
 A free companion for Rhino surface mining, on Windows and Linux. EDSMT reads the game's
 journal as you play, so you never type a coordinate, a system name or a
@@ -16,6 +16,8 @@ Free and open source (GPL-3.0). Not affiliated with Frontier Developments.
 | The map: your finds, your trail, the best patch and the rigs you have down | The overlay over the game, in the Rhino |
 | ![Find: best sell prices filtered by pad, price age and distance](docs/images/find.png) | ![Earnings: the current session first, with Cr/hr and merits/hr](docs/images/earnings.png) |
 | Find: where to sell, with filters that hide what is no use to you | Earnings: the session you are on, then every one before it |
+| ![Where to land: the bodies of a system ranked by what they are worth, with their ground and gravity](docs/images/where-to-land.png) | ![Powerplay: the systems near you, and what selling in each does for your Power](docs/images/powerplay.png) |
+| Where to land: which body is worth the trip | Powerplay: what a sale does for your Power |
 
 <sub>Screenshots from a made-up session.</sub>
 
@@ -36,15 +38,28 @@ Free and open source (GPL-3.0). Not affiliated with Frontier Developments.
 - **Community map** — every find is shared with your commander name, so
   everyone sees what has been mapped, with good and bad marks that feed the
   map's confidence, a weekly and monthly leaderboard with Powerplay merits,
-  badges on your member page, and your week as a card to share. Mining
-  locations the FSS reports also go to EDDN for other tools to read.
+  badges on your member page (old journals count), and your week as a card
+  to share. Mining locations the FSS reports also go to EDDN with your commander name as
+  the uploader (Settings has the switch), for other tools to read.
 - **The wing** — linked from the in-game wing: one shared survey, the pins
   split between Rhinos, each wingmate in a colour of their own.
 - **Voice** — spoken guidance in the Rhino, a VoiceAttack profile, and a
   sonar for VR.
 - **Streaming** — a browser page for OBS, a viewer card, and streamer mode
   that holds back where you are.
+- **Discord** — finds and session summaries posted to channels of your own
+  through webhooks, up to five.
 - **Controls** — keys, joystick and HOTAS buttons, or chat commands.
+- **Your look** — colour themes for the app and the overlay, one in each
+  Power's colours, and the overlay's shape, size and place set to suit your
+  screen.
+- **Getting started** — a welcome window on the first start of each version
+  says what is new and walks through a first site.
+
+## What EDSMT does not do
+
+Surface mining in the Rhino only: no ship or asteroid mining, trading routes,
+background simulation (faction influence) or codex.
 
 ## Get it
 
@@ -103,6 +118,7 @@ reaches your computer.
 
 - [User guide](docs/GUIDE.md) — every key, window and setting
 - [Changelog](CHANGELOG.md) — what changed in each version
+- [Privacy](docs/PRIVACY.md) — what is shared and what never is
 - [Security and privacy](SECURITY.md) — what is checked, and what leaves your PC
 - [Contributing](CONTRIBUTING.md) — bug reports and pull requests
 

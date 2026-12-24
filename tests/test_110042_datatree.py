@@ -56,13 +56,14 @@ def deposit(**row):
 
 # Location 1: a knot of three near the centre (4 + 2 + 3 rigs, within 400 m
 # of each other), a 6-rig deposit 5 km out - a top patch on its own - a
-# 1-rig one 1.5 km south of the knot, and one worked out after giving 300t
+# 1-rig one 2.1 km south of the knot (outside the 1,750 m a top patch reaches
+# from 1.204), and one worked out after giving 300t
 # then 340t.
 a = deposit(commodity="Iridium", rigs="4", lat="10.0", lon="20.0", mined="Iridium:120;Gold:9")
 b = deposit(commodity="Rhodplumsite", rigs="2", lat="10.002", lon="20.0")
 c = deposit(commodity="Iridium", rigs="3", lat="10.0", lon="20.002")
 far = deposit(commodity="Rhodplumsite", rigs="6", lat="10.3", lon="20.0")
-lone = deposit(commodity="Iridium", rigs="1", lat="9.914", lon="20.0")
+lone = deposit(commodity="Iridium", rigs="1", lat="9.88", lon="20.0")
 spent = deposit(commodity="Iridium", rigs="4", amount="Depleted", lat="10.001", lon="20.001",
                 cycles="2026-10-01=300;2026-10-20=340", depleted_at="2026-10-20T11:00:00Z")
 # Location 2, and a deposit with no position at all.
@@ -139,7 +140,7 @@ check("without the body's radius nothing is measured: most rigs first, worked ou
       [r["rigs"] for r in ST.patch_order([dict(r) for r in rows])] == [6, 4, 3, 2, 1, 4]
       and ST.patch_order([dict(r) for r in rows])[-1]["depleted"], ST.patch_order([dict(r) for r in rows]))
 wide = ST.deposits(store, "Ega", "Ega A 1", "1", radius_m=2500)
-check("a top patch is the map's own: a wider setting takes the 1-rig one 1.5 km off into the first",
+check("a top patch is the map's own: a wider setting takes the 1-rig one 2.1 km off into the first",
       [r["id"] for r in wide if r["patch"] == 1] == [a["id"], c["id"], b["id"], lone["id"]],
       [(r["commodity"], r["rigs"], r["patch"]) for r in wide])
 

@@ -229,7 +229,9 @@ app.community.refuse = True
 check("the map not taking it keeps the find held", app.send_held_finds() == 0 and app.share_hold.count == 1)
 app.community.refuse = False
 check("once the name is known the held find goes up with it",
-      app.send_held_finds() == 1 and app.community.got == [("Bea Quarry", [row])], app.community.got)
+      app.send_held_finds() == 1 and [(who, [{k: v for k, v in r.items() if k != "found_at"}
+                                              for r in rows]) for who, rows in app.community.got]
+      == [("Bea Quarry", [row])], app.community.got)
 check("and the hold is empty", app.share_hold.count == 0 and app.send_held_finds() == 0)
 app.settings["community_auto_share"] = False
 app.share_hold.add([row])

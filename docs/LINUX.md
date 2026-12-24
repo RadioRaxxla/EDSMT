@@ -196,12 +196,19 @@ GitHub release beside the Windows ones; it is not installed in place.
   and `x11keys` plus every `Xlib` submodule are named as hidden imports
   there (python-xlib loads its keysym tables by name). The Windows result
   is unchanged.
-- `.github/workflows/build.yml`: a separate `linux` job on `ubuntu-latest`
-  installs Tk's shared libraries and Xvfb, runs `tests/run_all.py --quiet`
+- `.github/workflows/build.yml`: a separate `linux` job on `ubuntu-22.04`
+  (an older base, so the file starts on older systems too), installs Tk's shared libraries and Xvfb, runs `tests/run_all.py --quiet`
   under `xvfb-run`, builds the one file and uploads
   `EDSMT-linux-x86_64.tar.gz` (the program, README and LICENSE in one
   folder). The `release` job now waits for both builds and attaches it. The
   Windows job is byte for byte what it was.
+
+- The one-file program sets `LD_LIBRARY_PATH` to its unpack folder, and
+  anything it starts inherits that. `relaunch.mend_library_path` puts back
+  what was there before as the program starts, so `xdg-open` and the browser
+  load the system's libraries and not the bundled ones.
+- `libxcb.so.1` is not in the file: PyInstaller leaves it to the system. Every
+  X11 or XWayland desktop has it; a bare container does not.
 
 ## Sources
 

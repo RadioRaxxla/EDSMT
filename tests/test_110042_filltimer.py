@@ -9,6 +9,7 @@ ship's hold has free by its own cargo capacity.
 
     xvfb-run -a -s "-screen 0 1920x1200x24" python3.12 tests/test_110042_filltimer.py
 """
+import json
 import os
 import sys
 
@@ -102,7 +103,19 @@ card = {"known": True, "tonnes": 300, "capacity": 1227}
 check("ship full in: what the ship has free less what the Rhino holds, at the rate",
       FT.ship_text(card, 27, 180.0) == "in 5h 00m  300/1227 t", FT.ship_text(card, 27, 180.0))
 check("a ship that will be full with what the Rhino holds is full",
-      FT.ship_text({"known": True, "tonnes": 1200, "capacity": 1227}, 30, 180.0) == "FULL with this load")
+      FT.ship_text({"known": True, "tonnes": 1200, "capacity": 1227}, 27, 180.0) == "FULL with this load")
+check("more in the Rhino than the ship has free: how many tonnes will not fit",
+      FT.ship_text({"known": True, "tonnes": 1200, "capacity": 1227}, 30, 180.0) == "FULL, 3 t will not fit",
+      FT.ship_text({"known": True, "tonnes": 1200, "capacity": 1227}, 30, 180.0))
+check("  ... with no rate yet as well, and one tonne over is one tonne",
+      FT.ship_text({"known": True, "tonnes": 1200, "capacity": 1227}, 28, None) == "FULL, 1 t will not fit")
+check("  ... and a ship already full with a load still in the Rhino says it too",
+      FT.ship_text({"known": True, "tonnes": 1227, "capacity": 1227}, 40, 180.0) == "FULL, 40 t will not fit",
+      FT.ship_text({"known": True, "tonnes": 1227, "capacity": 1227}, 40, 180.0))
+for code in ("de", "es", "fr", "ru"):
+    with open(os.path.join(REPO, "lang", code + ".json"), encoding="utf-8") as handle:
+        words = json.load(handle).get("FULL, %d t will not fit") or ""
+    check("  ... in %s, with the figure kept" % code, "%d" in words or "{0}" in words, words)
 check("a full ship is full", FT.ship_text({"known": True, "tonnes": 1227, "capacity": 1227}, 0, 180.0) == "FULL")
 check("with no rate yet, what it holds", FT.ship_text(card, 0, None) == "300/1227 t")
 check("a hold not seen yet, or a capacity not known, is nothing",
@@ -127,6 +140,9 @@ check("one switch turns them off", not ({"rhino", "ship", "load"} & set(off)), o
 check("lines with nothing to say are left out",
       not ({"ship", "load"} & set(STL.build({}, True, 0.3, False, 1.0, "", 0, fill={"rhino": "10/72 t"}))))
 check("the switch is on unless turned off", STL.SWITCHES["fill"] == "overlay_status_fill")
+check("on the one short line the tonnes that will not fit are \"over\"",
+      STL.compact({"ship": "FULL, 3 t will not fit"})[0] == "SHIP FULL, 3 T OVER",
+      STL.compact({"ship": "FULL, 3 t will not fit"})[0])
 brief = STL.compact(lines)[0]
 check("as one short line too", "RHINO IN 11M" in brief and "SHIP IN 5H 00M" in brief, brief)
 check("the old callers are unchanged", STL.build({}, True, 0.3, False, 9.0, "Felicia Winters", 40)

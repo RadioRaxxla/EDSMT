@@ -26,7 +26,11 @@ SURVEY_SRC = open(SV.__file__, encoding="utf-8").read()
 def method(cls, name):
     m = re.search(r"\n    def %s\(.*?(?=\n    def |\nclass |\Z)" % name,
                   SRC[SRC.index("class %s" % cls):], re.S)
-    return m.group(0) if m else ""
+    text = m.group(0) if m else ""
+    if name == "__init__":      # 1.204: with the parts it is built from
+        text += "".join(method(cls, part) for part in
+                        re.findall(r"self\.(_(?:build|init)_\w+)\(", text))
+    return text
 
 
 # ---------------------------------------------------------------------------
@@ -765,7 +769,7 @@ check("and in every other window - Find, Earnings, My sites, Where to land, the 
 check("and every key Settings shows has its note written",
       not (keys_used - set(A.SETTING_TIPS)), sorted(keys_used - set(A.SETTING_TIPS)))
 check("notes can be switched off", "show_tips" in A.DEFAULT_SETTINGS
-      and '"show_tips"' in method("SettingsWindow", "__init__"))
+      and '"show_tips"' in method("SettingsWindow", "_build_accessibility"))
 check("the tour shows the window round once, for new and old commanders alike",
       "self.app.start_tour" in method("WelcomeWindow", "answer")
       # 1.10042: the start's windows moved out of __init__. first_run_windows
@@ -886,11 +890,14 @@ built = method("SettingsWindow", "__init__")
 # 1.10039 put Theme second, so the colours are seen (#287).
 # 1.10042 (G1, #361) put Audio fourth: every voice and sound setting on one tab.
 # 1.202 put Hologram after Overlay: the hologram's choices on a tab of their own.
-check("ten tabs, in reading order", A.SETTINGS_TABS ==
-      ("Basics", "Theme", "Overlay", "Hologram", "Audio", "Keys", "Rigs", "Sharing", "Your data", "About"))
+# 1.204 put Streamer after Sharing: everything for a stream on one tab.
+# 1.204 put Accessibility second: everything that makes it easier to see or follow.
+check("twelve tabs, in reading order", A.SETTINGS_TABS ==
+      ("Basics", "Accessibility", "Theme", "Overlay", "Hologram", "Audio", "Keys", "Rigs", "Sharing", "Streamer",
+       "Your data", "About"))
 check("built as a tab view, a scroller in each", "ctk.CTkTabview(" in built
       and "self.tabs.add(name)" in built and "ctk.CTkScrollableFrame(" in built)
-sections = re.findall(r'body = self\.pages\["([^"]+)"\]\n\s+self\._section\(body, "([^"]+)"', built)
+sections = re.findall(r'body = self\.pages\["([^"]+)"\]\n\s+self\._section\(body, (?:BTA\.tag\()?"([^"]+)"', built)
 placed = dict((title, tab) for tab, title in sections)
 check("every section is put in a tab", len(sections) == built.count("self._section(body,"),
       (len(sections), built.count("self._section(body,")))

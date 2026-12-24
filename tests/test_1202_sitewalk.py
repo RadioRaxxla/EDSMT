@@ -67,9 +67,10 @@ walk = next(s for s in SW.STEPS if "while" in s.heading.lower())
 check("too close, too far and COLLECT RIG are all there",
       all(w in walk.does for w in ("TOO CLOSE TO RIG", "TOO FAR FROM RIG", "COLLECT RIG")), walk.does)
 upd = next(s for s in SW.STEPS if "still there" in s.heading.lower())
-check("UPDATE and DEPOSIT DEPLETED are always a press, and Still there? is asked",
+# 1.204: arriving stamps the deposit as seen and asks nothing.
+check("UPDATE and DEPOSIT DEPLETED are always a press, and arriving asks nothing",
       "UPDATE" in upd.press and "DEPOSIT DEPLETED" in upd.press and "always a press" in upd.press
-      and "Still there?" in upd.does, (upd.does, upd.press))
+      and "asks nothing" in upd.does and "Settings has a switch" in upd.does, (upd.does, upd.press))
 leave = next(s for s in SW.STEPS if "leaving" in s.heading.lower())
 check("leaving the body clears the rigs by itself", "Clears the rigs" in leave.does
       and "by itself" in leave.does, leave.does)

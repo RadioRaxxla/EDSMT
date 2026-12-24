@@ -24,6 +24,6 @@ first: radioraxxla.com/EDSMT.
 
 Not claimed here: the fonts in fonts\ are third-party and keep their own
 licences (see THIRD-PARTY-NOTICES.txt). The pictures of the Rhino
-(images\rhino-about.png, images\rhino-banner.png) are screenshots of Elite
-Dangerous; Elite Dangerous and the Rhino are (C) Frontier Developments plc.
+(docs\images\rhino.jpg, images\rhino-about.png, images\rhino-banner.png) are
+screenshots of Elite Dangerous; Elite Dangerous and the Rhino are (C) Frontier Developments plc.
 EDSMT is not affiliated with Frontier Developments.

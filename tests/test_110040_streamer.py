@@ -2,7 +2,7 @@
 
 Asked on 28 Oct: "Maybe a streamer mode."
 
-- Settings > Sharing > Streamer mode: a switch (off), a delay of 0, 5, 10,
+- Settings > Streamer > Streamer mode: a switch (off), a delay of 0, 5, 10,
   15 or 30 minutes (15), and bigger text (on). One line under the switch
   says exactly what is hidden and what is not.
 - While it is on: a STREAMER badge in the top bar, and the system and body
@@ -28,6 +28,10 @@ os.environ["LOCALAPPDATA"] = os.path.join(TMP, "appdata")
 os.environ["HOME"] = TMP
 
 import streamer as ST        # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
 
 fails = []
 
@@ -173,9 +177,7 @@ app.updates.check = lambda *args, **kwargs: None
 
 
 def pump(times=3):
-    for _ in range(times):
-        app.update_idletasks()
-        app.update()
+    settled(app, times)
 
 
 def walk(widget):
@@ -254,7 +256,7 @@ status(12.5, -45.5)
 tick(2)
 
 
-@section("Settings > Sharing > Streamer mode")
+@section("Settings > Streamer > Streamer mode")
 def _settings_rows():
     check("off by default, a delay of 15 minutes, bigger text on",
           A.DEFAULT_SETTINGS.get("streamer_mode") is False and A.DEFAULT_SETTINGS.get("streamer_delay_min") == 15
@@ -267,7 +269,7 @@ def _settings_rows():
         box, options = win.choices.get("streamer_delay_min", (None, []))
         check("and the delay, from 0 to 30 minutes", [int(v) for _n, v in options] == [0, 5, 10, 15, 30]
               and box is not None and box.get() == "15 minutes", (options, box and box.get()))
-        texts = texts_in(win.pages["Sharing"])
+        texts = texts_in(win.pages["Streamer"])
         check("one line says exactly what is hidden and what is not", A.STREAMER_NOTE in texts
               and "hidden" in A.STREAMER_NOTE.lower() and "not hidden" in A.STREAMER_NOTE.lower(),
               A.STREAMER_NOTE)

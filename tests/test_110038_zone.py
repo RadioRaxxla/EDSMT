@@ -31,6 +31,10 @@ import survey as SV        # noqa: E402
 import journal as JN       # noqa: E402
 import zone as ZN          # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -340,9 +344,7 @@ while time.time() < _settled:
 
 
 def pump(times=3):
-    for _ in range(times):
-        app.update_idletasks()
-        app.update()
+    settled(app, times)
 
 
 def _walk(widget):

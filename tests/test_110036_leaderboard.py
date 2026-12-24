@@ -21,6 +21,10 @@ os.environ["HOME"] = TMP
 import board as LB        # noqa: E402
 import edonline as EDO    # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -281,9 +285,7 @@ if HAVE_DISPLAY:
     real_community = app.community
 
     def pump(times=4):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     pump()
 
@@ -323,6 +325,7 @@ def _app():
     app.set_board(True)
     check("Join puts you back", fake.told[-1] == ("CMDR Cee", True, A.LB_OPTIN_TAG), fake.told[-1:])
     app.watcher.power = "Aisling Duval"
+    app.settings["leaderboard_powerplay"] = True
     paid = {"event": "PowerplayMerits", "merits": 800, "when": "2026-10-22T09:00:00Z"}
     check("merits paid for a sale go to the board with your Power",
           app.board_merits(paid) and fake.merits[-1] == (

@@ -96,10 +96,10 @@ for theme in ("celestia", "ship_computer", "flight_controller", "on_air"):
     check("%s: a line with one take has one" % theme,
           [os.path.basename(p) for p in one] == ["border_set.wav"], one)
     check("%s: no recording, no takes" % theme, VO.recording_takes("online", theme, [TMP]) == [])
-make("celestia", "rigs_all_up.wav", "rigs_all_up_3.wav")
+make("celestia", "rigs_all_up.wav", "rigs_all_up_4.wav")
 check("a gap in the numbers does not lose a take",
       [os.path.basename(p) for p in VO.recording_takes("rigs_all_up", "celestia", [TMP])]
-      == ["rigs_all_up.wav", "rigs_all_up_3.wav"])
+      == ["rigs_all_up.wav", "rigs_all_up_4.wav"])
 make("celestia", "mined_out_2.wav")
 check("takes without the plain file still count",
       [os.path.basename(p) for p in VO.recording_takes("mined_out", "celestia", [TMP])] == ["mined_out_2.wav"])
@@ -176,7 +176,7 @@ _extra = sorted(n[:-4] for n in os.listdir(_pack) if n.endswith(".wav") and n[:-
 # 1.201: her later takes are a supporter's pack, fetched from the API; that
 # each is recorded with its words is checked where the pack is kept.
 check("her later takes are not in the free install", len(_extra) == 0, _extra[:5])
-check("a hundred and fifty-two later takes have their words (seventy before 1.202)", len(VO.TAKE_WORDS["celestia"]) == 152, len(VO.TAKE_WORDS["celestia"]))
+check("a hundred and fifty later takes (two pulled on 17 Dec until re-recorded) have their words (seventy before 1.202)", len(VO.TAKE_WORDS["celestia"]) == 150, len(VO.TAKE_WORDS["celestia"]))
 _hits = [VO.TAKE_FILE.match(n + ".wav") for n in _extra]
 check("each is a take of a line of the pack",
       all(h and h.group("stem") in VO.TAKES and int(h.group("n")) >= 2 for h in _hits))

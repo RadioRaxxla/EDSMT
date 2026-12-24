@@ -4,12 +4,15 @@ Every find is shared with the CMDR name on it, and the name only ever comes
 from the journal. A find marked before the game has said who is playing -
 EDSMT opened first, or an import run with the game closed - is held here
 and goes up by itself once the name is known. Held on disk, so closing
-EDSMT in between loses nothing.
+EDSMT in between loses nothing. A find the map could not take for want of a
+connection waits here too (1.204), with the time it was kept, so the map can
+tell it from one made when it arrives.
 
 Plain logic and one small file in the data folder: no window, no network.
 """
 import json
 import os
+import time
 
 FILE_NAME = "held-finds.json"
 # The most finds held. Past this the oldest go: a hold this long means the
@@ -64,15 +67,18 @@ class Hold:
     def count(self):
         return len(self.rows)
 
-    def add(self, rows):
-        """Hold these finds. How many were new."""
+    def add(self, rows, now=None):
+        """Hold these finds, each with the time it was first held. How many
+        were new."""
+        made = time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                             time.gmtime(time.time() if now is None else now))
         have = {_key(row) for row in self.rows}
         added = 0
         for row in rows or []:
             if not isinstance(row, dict) or _key(row) in have:
                 continue
             have.add(_key(row))
-            self.rows.append(dict(row))
+            self.rows.append({"found_at": made, **row})
             added += 1
         if len(self.rows) > MOST:
             del self.rows[:-MOST]

@@ -33,6 +33,7 @@ import os
 import time
 
 import planview as PV
+import rigplan as RP
 import planring as PRG
 import markerfilter as MF
 import mapkey as MK
@@ -42,6 +43,8 @@ import streamer as ST
 import statuslines as SL
 import tickcache as TC
 import hologram as HG
+import centreline as CL
+import refcard as RC
 
 # The window is filled with this colour and Windows is told to treat it as
 # transparent, which is how a rectangular window becomes a floating HUD.
@@ -229,10 +232,10 @@ SWEPT_SCOPE = "#10282a"
 # cockpit value, so a theme is a short readable dict rather than a wall of
 # hexes nobody can check.
 BASE_THEME = {
-    "VOID": "#0b0705", "SCOPE": "#0a0704", "RULE": "#3d2404",
-    "ORANGE": "#ff7a18", "AMBER": "#ffb545", "TEXT": "#e9dccd",
-    "DIM": "#9c6a3c", "FAINT": "#6d4826", "CYAN": "#37c6d4",
-    "SCAN_RING": "#2a5f66", "RED": "#d1483a",
+    "VOID": "#050505", "SCOPE": "#0a0704", "RULE": "#3d2404",
+    "ORANGE": "#ff7a18", "AMBER": "#ffb56a", "TEXT": "#e9dccd",
+    "DIM": "#c45a10", "FAINT": "#7a4518", "CYAN": "#37c6d4",
+    "SCAN_RING": "#2a5f66", "RED": "#e0523c",
     "GLASS": "#081311", "SWEPT_SCOPE": "#10282a",
 }
 # Every theme is a whole palette, the app's and the overlay's, so the main
@@ -245,9 +248,9 @@ PALETTE_KEYS = ("VOID", "PANEL", "RAIL", "STEEL", "RULE", "ORANGE", "AMBER",
                 "RED", "CYAN", "WARN", "DANGER")
 PALETTES = {
     "cockpit": {
-        "VOID": "#0b0705", "PANEL": "#15100b", "RAIL": "#1b130c", "STEEL": "#241a10", "RULE": "#3d2404", "ORANGE": "#ff7a18",
-        "AMBER": "#ffb545", "TEXT": "#e9dccd", "MUTED": "#b49b80", "DIM": "#9c6a3c", "FAINT": "#6d4826", "GRID": "#1e1409",
-        "GREEN": "#35d07f", "SWEPT": "#12292b", "RED": "#d1483a", "CYAN": "#37c6d4", "WARN": "#6b4a1f", "DANGER": "#5a3330",
+        "VOID": "#050505", "PANEL": "#100e0b", "RAIL": "#1b130c", "STEEL": "#241a10", "RULE": "#3d2404", "ORANGE": "#ff7a18",
+        "AMBER": "#ffb56a", "TEXT": "#e9dccd", "MUTED": "#c46e28", "DIM": "#c45a10", "FAINT": "#7a4518", "GRID": "#1e1409",
+        "GREEN": "#4ad991", "SWEPT": "#12292b", "RED": "#e0523c", "CYAN": "#37c6d4", "WARN": "#6b4a1f", "DANGER": "#5a3330",
     },
     "elite": {
         "VOID": "#080604", "PANEL": "#130d07", "RAIL": "#1a1109", "STEEL": "#26190c", "RULE": "#4a2a06", "ORANGE": "#ff7100",
@@ -544,6 +547,8 @@ TARGETS = "targets"
 STATUS = "status"
 DEPOSIT = "deposit"
 GUIDE = "guide"
+# 1.204: the reference card - rigs in a fixed order, top patches, minerals.
+CARD = "card"
 # 1.202: the hologram - the face of the voice that is speaking, or a signal
 # ring for a voice with no face. Not one of the boxes of words: it has a
 # place and a size like them, but it is up only while a voice speaks (or
@@ -657,10 +662,11 @@ def rig_keys_words(settings, up=False, second=False):
         return "%s-%s" % (first, tails[-1])
     return ", ".join(key_words(key) for key in bound if key)
 
-PANEL_ORDER = (STRIP, RADAR, TARGETS, STATUS, DEPOSIT, GUIDE)
+PANEL_ORDER = (STRIP, RADAR, TARGETS, STATUS, DEPOSIT, GUIDE, CARD)
 PANEL_TITLE = {STRIP: "COMPASS", RADAR: "SCOPE",
                TARGETS: "TARGETS", STATUS: "STATUS",
                DEPOSIT: "MINERAL DEPOSIT", GUIDE: "GUIDE",
+               CARD: "REFERENCE",
                HOLOGRAM: "HOLOGRAM"}
 PANEL_WHAT = {
     STRIP: "the compass tape - which way to turn",
@@ -669,6 +675,7 @@ PANEL_WHAT = {
     STATUS: "body, count, and what is next",
     DEPOSIT: "one card: the deposit you are on, and a signal radar",
     GUIDE: "step by step: what to do next, and the key for it",
+    CARD: "rigs in a fixed order, the top patches, and what is here",
 }
 
 # WHERE PANELS LIVE, AND WHY IT IS A FRACTION AND NOT A PIXEL.
@@ -696,6 +703,8 @@ DEFAULT_LAYOUT = {
     STATUS:  {"x": 0.3564, "y": 0.9294, "w": 0.2896, "h": 0.0686},
     DEPOSIT: {"x": 0.3000, "y": 0.6400, "w": 0.4000, "h": 0.2300},
     GUIDE:   {"x": 0.0034, "y": 0.5380, "w": 0.2186, "h": 0.1625},
+    # 1.204: under the targets on the right. Off until switched on.
+    CARD:    {"x": 0.8165, "y": 0.5800, "w": 0.1835, "h": 0.2500},
 }
 # 1.202: where the hologram starts - the left edge, above the scope, clear
 # of the compass, the scope and the guide on every screen shape. A face is
@@ -707,7 +716,8 @@ HOLOGRAM_LAYOUT = {"x": 0.0034, "y": 0.1150, "w": 0.0990, "h": 0.2350}
 # resize grip cannot turn one into a sliver you then cannot grab again.
 MIN_PANEL = {STRIP: (260, 74), RADAR: (200, 200),
              TARGETS: (180, 96), STATUS: (220, 48),
-             DEPOSIT: (420, 170), GUIDE: (240, 128)}
+             DEPOSIT: (420, 170), GUIDE: (240, 128),
+             CARD: (220, 120)}
 HOLOGRAM_MIN = (96, 128)
 
 
@@ -995,6 +1005,7 @@ PANEL_USES = {
                        "target", "zone"),
     "deposit": ("rows", "heading", "body", "location", "site", "target", "rigs"),
     "guide": ("guide", "hazard", "rigs"),
+    "card": ("rows", "body", "rigs"),
 }
 
 
@@ -1101,6 +1112,15 @@ def fit_text(text, width_px, size=9):
     return text[:max(0, room - 1)] + "~" if room > 1 else ""
 
 
+def fit_guide(text, width_px, size=9):
+    """fit_text for a guidance line. The slant distance comes last and is the
+    first thing to go: half of a number is worse than none."""
+    whole = fit_text(text, width_px, size)
+    if whole == str(text):
+        return whole
+    return fit_text(str(text).split(", slant ")[0], width_px, size)
+
+
 def rig_tape_marks(rigs, heading, width, span_deg=DEFAULT_SPAN_DEG, gap=30.0):
     """Where each rig sits on the compass tape.
 
@@ -1147,6 +1167,11 @@ def rig_tape_marks(rigs, heading, width, span_deg=DEFAULT_SPAN_DEG, gap=30.0):
     for before, after in zip(marks, marks[1:]):
         if after["x"] - before["x"] < gap:
             after["x"] = min(width - 16.0, before["x"] + gap)
+    # And back from the far end: two rigs both off the right of the tape
+    # were stopped at the same place, one square on the other.
+    for before, after in reversed(list(zip(marks, marks[1:]))):
+        if after["x"] - before["x"] < gap:
+            before["x"] = max(16.0, after["x"] - gap)
     return marks
 
 
@@ -1168,6 +1193,27 @@ def stack(marks, min_gap=74.0):
                 placed = True
                 break
         if not placed:
+            mark["row"] = len(rows)
+            rows.append([mark])
+    return marks
+
+
+def stack_labels(marks, gap=6.0):
+    """Rows for labels that know how wide they are.
+
+    Each mark carries "left" and "right", the ends of its label as drawn.
+    Two labels share a row only when they do not touch: a find dead ahead
+    and one ten degrees off were written over each other.
+    """
+    rows = []
+    for mark in sorted(marks, key=lambda m: m["left"]):
+        for index, row in enumerate(rows):
+            if all(mark["left"] >= other["right"] + gap
+                   or mark["right"] <= other["left"] - gap for other in row):
+                row.append(mark)
+                mark["row"] = index
+                break
+        else:
             mark["row"] = len(rows)
             rows.append([mark])
     return marks
@@ -1256,13 +1302,14 @@ def readout_rows(canvas, x, y, width, rows, gap=17, label_colour=None,
     return y + max(0, len(rows) - 1) * em(gap)
 
 
-def value_bars(canvas, x, y, width, height, bars, colour=None):
+def value_bars(canvas, x, y, width, height, bars, colour=None, floor=None):
     """The histogram along the bottom of the concept.
 
     Each bar is one commodity on this body and its height is what it is
     worth, so the shape of the strip is the shape of the money. Labelled
     underneath in whatever room there is, and unlabelled rather than
-    overlapping when there is not.
+    overlapping when there is not. `floor` is the lowest line a label may
+    reach: the names were cut off by the bottom edge of the box.
     """
     if not bars or width < 20 or height < 8:
         return
@@ -1281,7 +1328,11 @@ def value_bars(canvas, x, y, width, height, bars, colour=None):
             label = str(name)[:6].upper()
             half = text_box(label, 7)[0] / 2.0
             centre = min(max(left + pitch / 2.0, x + half), x + width - half)
-            canvas.create_text(centre, y + height + 6, anchor="n",
+            label_y = y + height + 6
+            if floor is not None:
+                label_y = max(y + height + 1,
+                              min(label_y, floor - text_box(label, 7)[1]))
+            canvas.create_text(centre, label_y, anchor="n",
                                fill=FAINT, font=("Consolas", 7),
                                text=label, tags=("barlabel",))
 
@@ -1707,6 +1758,12 @@ class Overlay:
         # The planning circle (1.10040, #215): its centre as (east, north)
         # metres from the commander, set by the app before each draw.
         self.planning_ring = None
+        # 1.204: the centre line's own window, and the free markers on this
+        # body (freemarks.offsets rows) it can point at.
+        self.free_marks = []
+        self._line_win = None
+        self._line_canvas = None
+        self._line_up = False
         self.window = None
         self.canvas = None
         self._drag = None
@@ -2114,9 +2171,21 @@ class Overlay:
         if self.holo_panel is not None:
             self.hologram_apply(force=True)
 
+    def stepping_aside(self):
+        """Whether the game has a map or a panel open just now and the boxes
+        are to keep out of its way (1.204). Never while they are unlocked to
+        be arranged. Never raises."""
+        if not self.locked or not self.settings.get("overlay_step_aside", True):
+            return False
+        try:
+            return int(getattr(getattr(self.app, "watcher", None), "gui_focus", 0) or 0) != 0
+        except (TypeError, ValueError, AttributeError):
+            return False
+
     def follow_game(self):
         """Put the boxes up while the game is in front, take them down when
-        it is not. True if they are up.
+        it is not, or while a map or a panel is open in it. True if they are
+        up.
 
         Unlocked, they stay up whatever is in front: that is when they are
         being arranged, from EDSMT's own window. Where Windows cannot be
@@ -2126,6 +2195,8 @@ class Overlay:
         if self.locked and self.settings.get("overlay_only_over_game", True):
             front = foreground_is_game()
             wanted = True if front is None else front
+        if wanted and self.stepping_aside():
+            wanted = False
         if wanted != self._shown:
             for panel in self.panels.values():
                 if panel.window is None:
@@ -2142,7 +2213,24 @@ class Overlay:
                     pass
             self._shown = wanted
             self.hologram_apply(force=True)
+        if wanted:
+            self.follow_screen()
         return wanted
+
+    def follow_screen(self):
+        """Put the boxes back in their places when the screen has changed
+        size (a monitor unplugged, the game at another resolution): a box
+        left where it was can be off the screen. True when it did."""
+        win = next((p.window for p in self.panels.values() if p.window is not None), None)
+        if win is None:
+            return False
+        size = self.screen(win)
+        was, self._screen_size = getattr(self, "_screen_size", None), size
+        if was is None or was == size:
+            return False
+        self.reposition()
+        self.forget_drawn()
+        return True
 
     # -- a word over the game, when a key is pressed -----------------------
 
@@ -2158,7 +2246,9 @@ class Overlay:
         """
         if not self.settings.get("overlay_flash", True):
             return False
-        if foreground_is_game() is False:
+        # 1.204: in a headset the notice is seen there, whatever has the
+        # front of the monitor.
+        if foreground_is_game() is False and not getattr(self, "headset_up", False):
             return False
         win = self._flash_window()
         if win is None:
@@ -2224,7 +2314,7 @@ class Overlay:
 
     # -- the last rig warning, in the middle of the screen ---------------
 
-    def alarm(self, title, detail=""):
+    def alarm(self, title, detail="", clear=""):
         """A big warning triangle in the middle of the screen, over the game.
 
         For the one thing worth taking the middle of the screen for: a rig
@@ -2233,7 +2323,9 @@ class Overlay:
         end_alarm the moment it is over, the rig is lost, or ALL UP is
         pressed. Over the game only, like the flash; red whatever the theme.
         """
-        if foreground_is_game() is False:
+        # 1.204: in a headset the notice is seen there, whatever has the
+        # front of the monitor.
+        if foreground_is_game() is False and not getattr(self, "headset_up", False):
             self.end_alarm()
             return False
         win = getattr(self, "_alarm_win", None)
@@ -2263,11 +2355,15 @@ class Overlay:
                            font=("Consolas", 110, "bold"))
         canvas.create_rectangle(10, base + 14, width - 10, height - 8,
                                 fill=GLASS, outline=ALARM_RED, width=3)
-        canvas.create_text(width / 2.0, base + 48, text=str(title)[:26],
+        # 1.204: with a third line the first two move up to make room for it.
+        canvas.create_text(width / 2.0, base + (40 if clear else 48), text=str(title)[:26],
                            fill=ALARM_RED, font=("Consolas", 26, "bold"))
         if detail:
-            canvas.create_text(width / 2.0, base + 92, text=str(detail)[:44],
+            canvas.create_text(width / 2.0, base + (75 if clear else 92), text=str(detail)[:44],
                                fill="#ffffff", font=("Consolas", 14, "bold"))
+        if clear:
+            canvas.create_text(width / 2.0, base + 102, text=fit_text(clear, width - 40, 11),
+                               fill="#ffffff", font=("Consolas", 11), tags=("alarmclear",))
         try:
             win.deiconify()
             win.lift()
@@ -2275,6 +2371,71 @@ class Overlay:
             return False
         self._alarm_up = True
         return True
+
+    # -- a hairline down the middle of the screen (1.204) -----------------
+
+    def centre_line(self, rows, heading, target=None):
+        """The centre line over the game: a hairline down the middle of the
+        screen and, with something to drive to, the turn to it. Up only
+        with its switch on, the boxes locked and the game in front; clicks
+        go through it. True when it is up."""
+        # Without click-through (Linux) it would be a solid box in the
+        # middle of the screen, so there it is left off.
+        if not self.settings.get("overlay_centre_line") or not self.locked \
+                or not PLATFORM.click_through or self.stepping_aside() \
+                or foreground_is_game() is False:
+            self.end_centre_line()
+            return False
+        win = self._line_win
+        try:
+            alive = win is not None and win.winfo_exists()
+        except Exception:
+            alive = False
+        if not alive:
+            win, canvas = self._hud_window()
+            if win is None:
+                return False
+            self._line_win, self._line_canvas = win, canvas
+        canvas = self._line_canvas
+        try:
+            screen_w = int(win.winfo_screenwidth())
+            screen_h = int(win.winfo_screenheight())
+        except Exception:
+            screen_w, screen_h = 1920, 1080
+        width, height, x, y = CL.box(screen_w, screen_h,
+                                     self.settings.get("centre_line_length", 34))
+        what = CL.view(heading, CL.pick(rows, target, self.free_marks))
+        drawn = (width, height, x, y, what["words"], what["on_it"])
+        if drawn != getattr(self, "_line_drawn", None) or not self._line_up:
+            self._line_drawn = drawn
+            win.geometry("%dx%d+%d+%d" % (width, height, x, y))
+            colour = GREEN_OK if what["on_it"] else ORANGE
+            canvas.delete("all")
+            mid = width / 2.0
+            canvas.create_line(mid, CL.WORDS_PX, mid, height, fill=colour, width=1)
+            for share in (0.25, 0.5, 0.75):
+                tick = CL.WORDS_PX + (height - CL.WORDS_PX) * share
+                canvas.create_line(mid - 5, tick, mid + 6, tick, fill=colour, width=1)
+            if what["words"]:
+                canvas.create_text(mid, CL.WORDS_PX / 2.0, text=what["words"], fill=colour,
+                                   font=("Consolas", 11, "bold"))
+        try:
+            win.deiconify()
+            win.lift()
+        except Exception:
+            return False
+        self._line_up = True
+        return True
+
+    def end_centre_line(self):
+        """Take the centre line down. Safe to call when it is not up."""
+        self._line_up = False
+        win = getattr(self, "_line_win", None)
+        if win is not None:
+            try:
+                win.withdraw()
+            except Exception:
+                self._line_win = self._line_canvas = None
 
     def end_alarm(self):
         """Take the warning triangle down. Safe to call when it is not up."""
@@ -2338,6 +2499,7 @@ class Overlay:
         layout people had spent time on. A box's place is saved when it is
         dropped after a drag, and nowhere else."""
         self.end_alarm()
+        self.end_centre_line()
         for panel in list(self.panels.values()):
             panel.close()
         self.panels = {}
@@ -2353,6 +2515,59 @@ class Overlay:
         self.window = None
         self.canvas = None
         self._drawing = None
+
+    def headset_boxes(self):
+        """Every box that is up now, for showing somewhere a window cannot
+        go (1.204): a list of (key, title, canvas, (x, y, width, height),
+        (screen width, screen height), how solid 0-1, pictures by name).
+
+        Where each box sits is taken from where it is kept, not asked of
+        its window: a box withdrawn because the game is not in front
+        measures as nonsense, and in a headset the game often is not. An
+        empty list while the boxes step aside for a map or a panel."""
+        found = []
+        if self.stepping_aside():
+            return found
+        for key, panel in list(self.panels.items()):
+            if not panel.alive():
+                continue
+            try:
+                _w, _h, x, y = self.panel_geometry(key, panel.window)
+                width, height = panel.size()
+                screen = self.screen(panel.window)
+            except Exception:
+                continue
+            found.append((key, PANEL_TITLE.get(key, key), panel.canvas,
+                          (x, y, width, height), screen, 1.0, None))
+        panel, state = self.holo_panel, self._holo_state
+        if panel is not None and panel.alive() and state and state != ("down",):
+            try:
+                _w, _h, x, y = self.panel_geometry(HOLOGRAM, panel.window)
+                width, height = panel.size()
+                screen = self.screen(panel.window)
+                opacity = float(self.settings.get("overlay_opacity", 0.9)) or 0.9
+                solid = max(0.0, min(1.0, float(state[2]) / opacity))
+                kept = self._holo_photo or {}
+                pictures = ({str(kept.get("photo")): kept.get("picture")}
+                            if kept.get("picture") is not None else None)
+                found.append((HOLOGRAM, PANEL_TITLE[HOLOGRAM], panel.canvas,
+                              (x, y, width, height), screen, solid, pictures))
+            except Exception:
+                pass
+        for key, title, win, canvas, up, size, drop in (
+                ("flash", "NOTICE", self._flash_win, self._flash_canvas,
+                 self._flash_job is not None, (560, 74), 0.16),
+                ("alarm", "WARNING", getattr(self, "_alarm_win", None),
+                 getattr(self, "_alarm_canvas", None),
+                 bool(getattr(self, "_alarm_up", False)), (560, 430), None)):
+            if not up or win is None or canvas is None:
+                continue
+            screen = self.screen(win)
+            y = (screen[1] - size[1]) // 2 if drop is None else int(screen[1] * drop)
+            found.append((key, title, canvas,
+                          ((screen[0] - size[0]) // 2, y, size[0], size[1]),
+                          screen, 1.0, None))
+        return found
 
     def theme(self):
         """Apply the commander's theme to this module's palette.
@@ -2479,7 +2694,10 @@ class Overlay:
     def _holo_over_game(self):
         """For the hologram up without the other boxes: whether it may show
         this moment - with "only over the game" on, only while the game is
-        the window in front. Windows is asked twice a second at most."""
+        the window in front, and not over a map or a panel. Windows is
+        asked twice a second at most."""
+        if self.stepping_aside():
+            return False
         if not self.settings.get("overlay_only_over_game", True):
             return True
         now = time.monotonic()
@@ -2559,9 +2777,10 @@ class Overlay:
             canvas.delete("holo")
             canvas.create_image(x, y, anchor="nw", image=photo, tags=("holo",))
             canvas.tag_lower("holo")
-            self._holo_photo = {"size": picture.size, "photo": photo}
+            self._holo_photo = {"size": picture.size, "photo": photo, "picture": picture}
         else:
             kept["photo"].paste(picture)
+            kept["picture"] = picture
 
     def hologram_apply(self, force=False):
         """Bring the hologram's window into line with what there is to show.
@@ -2906,6 +3125,10 @@ class Overlay:
                               location=location, site=site, survey=survey, rigs=rigs,
                               guide=guide, target=target, cargo=cargo, hazard=hazard,
                               rigplan=rigplan, wing=wing, zone=zone, lines=lines))
+        try:
+            self.centre_line(rows, heading, target)
+        except Exception:
+            pass        # a hairline that cannot be drawn is not a fault
         context = None
         if self.panels:
             context = self.draw_context()
@@ -2988,6 +3211,7 @@ class Overlay:
         self.theme()
         gone = getattr(self.tk, "TclError", None)
         rebuilt = False
+        fault = None
         for key, panel in list(self.panels.items()):
             if only is not None and key not in only:
                 continue
@@ -3038,6 +3262,8 @@ class Overlay:
                                       location, site)
                 elif key == GUIDE:
                     self.draw_guide(width, height)
+                elif key == CARD:
+                    self.draw_card(rows, heading, width, height, body)
                 self._rig_banner(width, height)
                 if not self.locked:
                     panel.chrome(width, height)
@@ -3047,11 +3273,11 @@ class Overlay:
                 # for this box: it is dropped and rebuilt on the next tick.
                 # Anything else is a real bug and goes to crash.log as before.
                 if gone is None or not isinstance(exc, gone):
-                    self._drawing = None
-                    set_text_scale(1.0)
-                    set_dpi(1.0)
-                    set_measure(None)
-                    raise
+                    # 1.204: the other boxes are still drawn, then it is
+                    # raised. This one is not marked as drawn, so the next
+                    # draw tries it again.
+                    fault = fault or exc
+                    continue
                 panel.window = panel.canvas = None
         self._drawing = None
         set_text_scale(1.0)
@@ -3063,6 +3289,8 @@ class Overlay:
         primary = next((p for p in self.panels.values() if p.canvas), None)
         self.window = primary.window if primary else None
         self.canvas = primary.canvas if primary else None
+        if fault is not None:
+            raise fault
 
     def draw_strip(self, rows, heading, note, width, height):
         """The compass tape: which way to turn, and how far."""
@@ -3077,6 +3305,36 @@ class Overlay:
         # were cut off by the top edge on every screen (#169).
         baseline = em(30)
         canvas.create_line(0, baseline, width, baseline, fill=dim)
+
+        # Where the rigs' own labels will be written, found first: a compass
+        # letter under one is left off, as it is at the ends of the tape.
+        rig_marks = rig_tape_marks(self._rigs, heading, width, span)
+        for mark in rig_marks:
+            label = format_range(mark["range_m"])
+            if mark.get("commodity"):
+                label = "%s %s" % (mark["commodity"][:8], label)
+            if mark["offscreen"]:
+                label = ("< " + label) if mark["offset"] < 0 else (label + " >")
+            mark["text"] = label
+            wide = text_box(label, 8)[0]
+            if mark["x"] < width / 2.0:
+                mark["left"] = mark["x"] + em(10)
+                mark["right"] = mark["left"] + wide
+            else:
+                mark["right"] = mark["x"] - em(10)
+                mark["left"] = mark["right"] - wide
+        # The nearest rig's words first; one that would be written over
+        # them is left to its numbered square.
+        written = []
+        for mark in sorted(rig_marks, key=lambda m: m["range_m"]):
+            mark["worded"] = not any(mark["left"] < other["right"] + 4
+                                     and mark["right"] > other["left"] - 4
+                                     for other in written)
+            if mark["worded"]:
+                written.append(mark)
+        rig_marks = [dict(m, left=m["left"] if m["worded"] else m["x"],
+                          right=m["right"] if m["worded"] else m["x"])
+                     for m in rig_marks]
 
         for mark in cardinal_marks(heading, width, span):
             tall = 12 if mark["major"] else 6
@@ -3095,6 +3353,10 @@ class Overlay:
                 letter_y = baseline - tall - em(8)
                 if letter_y - rise < -1 or letter_y + rise > height + 1:
                     continue
+                if any(mark["x"] + half > rig["left"] - 2
+                       and mark["x"] - half < rig["right"] + 2
+                       for rig in rig_marks):
+                    continue
                 canvas.create_text(mark["x"], letter_y,
                                    text=mark["label"], fill=accent,
                                    font=("Consolas", 11, "bold"))
@@ -3104,18 +3366,26 @@ class Overlay:
         canvas.create_polygon(centre, baseline + 9, centre - 7, baseline + 1,
                               centre + 7, baseline + 1, fill="#37c6d4", outline="")
 
-        marks = stack(target_marks(rows, heading, width, span, limit))
+        marks = target_marks(rows, heading, width, span, limit)
         for mark in marks:
-            row = mark.get("row", 0)
-            y = baseline + em(22) + row * em(20)
-            if y + text_box("M", 11)[1] / 2.0 > height - 1:
-                continue
-            colour = self.colour(mark["commodity"])
             label = "%s %s %s" % (turn_arrow(mark["offset"]),
                                   mark["commodity"][:14],
                                   format_range(mark["range_m"]))
             if mark["rigs"]:
                 label += " %sR" % mark["rigs"]
+            mark["text"] = label
+            wide = text_box(label, 11)[0]
+            if mark["x"] < width / 2:
+                mark["left"], mark["right"] = mark["x"], mark["x"] + wide
+            else:
+                mark["left"], mark["right"] = mark["x"] - wide, mark["x"]
+        for mark in stack_labels(marks):
+            row = mark.get("row", 0)
+            y = baseline + em(22) + row * em(20)
+            if y + text_box("M", 11)[1] / 2.0 > height - 1:
+                continue
+            colour = self.colour(mark["commodity"])
+            label = mark["text"]
             if not mark["offscreen"]:
                 canvas.create_line(mark["x"], baseline + 2, mark["x"], y - em(8),
                                    fill=colour)
@@ -3126,7 +3396,7 @@ class Overlay:
         # The rigs, on the tape itself: numbered squares where they are,
         # amber, red past the warning distance. Past the Contacts panel's
         # reach the tape is the only thing still pointing at them.
-        for mark in rig_tape_marks(self._rigs, heading, width, span):
+        for mark in rig_marks:
             # In the colour of what it is mining, so the tape says which rig
             # is on which deposit; red round the edge past the warning.
             what = mark.get("commodity") or ""
@@ -3140,14 +3410,14 @@ class Overlay:
             canvas.create_text(x, y, text=mark.get("label") or str(mark["n"]),
                                fill=colour,
                                font=("Consolas", 8, "bold"), tags=("rigtape",))
-            label = format_range(mark["range_m"])
-            if what:
-                label = "%s %s" % (what[:8], label)
-            if mark["offscreen"]:
-                label = ("< " + label) if mark["offset"] < 0 else (label + " >")
+            if not mark["worded"]:
+                continue
+            label = mark["text"]
             right = x < width / 2.0
-            canvas.create_text(x + (em(10) if right else -em(10)), y - em(11),
-                               anchor="w" if right else "e", text=label,
+            # Its foot on the top edge of the squares, so the words run over
+            # no other rig's numbered square whatever the height of the font.
+            canvas.create_text(x + (em(10) if right else -em(10)), y - em(7),
+                               anchor="sw" if right else "se", text=label,
                                fill=colour, font=("Consolas", 8, "bold"),
                                tags=("rigtape",))
 
@@ -3266,7 +3536,7 @@ class Overlay:
                           key=lambda pair: -pair[1])[:8]
             if bars:
                 value_bars(canvas, 6, height - bar_h - 10, width - 12,
-                           bar_h - 8, bars, colour=ORANGE)
+                           bar_h - 8, bars, colour=ORANGE, floor=height - 1)
         for index, item in enumerate(found):
             y = top + em(26) + index * line_h
             colour = FAINT if item["spent"] else self.colour(item["commodity"])
@@ -3282,6 +3552,53 @@ class Overlay:
                                              width - 18 - text_box(tail, 10)[0], 10))
             canvas.create_text(width - 6, y, anchor="e", fill=colour,
                                font=("Consolas", 10), text=tail)
+        self._brackets(width, height)
+
+    def draw_card(self, rows, heading, width, height, body=""):
+        """The reference card (1.204): the rigs that are down, always in
+        the order of their numbers; the top patches; and what is on this
+        body with what the last market seen pays for it. What goes on it
+        is worked out in refcard; this only puts it on the box."""
+        canvas = self.canvas
+        top = HANDLE_PX + 2 if not self.locked else 4
+        canvas.create_text(6, top + max(em(6), text_box("M", 10)[1] / 2.0),
+                           anchor="w", fill=TEXT, font=("Consolas", 10, "bold"),
+                           text=fit_text("REFERENCE  %s" % (body or "")[:18],
+                                         width - 12, 10))
+        canvas.create_line(4, top + em(16), width - 4, top + em(16), fill=RULE)
+        line_h = em(15)
+        first = top + em(27)
+        room = max(0, int((height - first - 4) // line_h) + 1)
+        prefs = self._map_prefs()
+        lines = RC.sections(rows, self.prices(), getattr(self, "_rigs", None),
+                            lines=room, radius_m=prefs.get("golden_radius_m"))
+        for index, line in enumerate(lines):
+            y = first + index * line_h
+            if line[0] == RC.HEAD:
+                canvas.create_text(6, y, anchor="w", fill=DIM,
+                                   font=("Consolas", 8, "bold"),
+                                   text=fit_text(line[1], width - 12, 8),
+                                   tags=("cardhead",))
+                continue
+            if line[0] == RC.NOTE:
+                canvas.create_text(6, y, anchor="w", fill=DIM, font=("Consolas", 9),
+                                   text=fit_text(line[1], width - 12, 9))
+                continue
+            _kind, left, right, kind, name = line
+            if kind == "far":
+                colour = RED
+            elif kind == "patch":
+                colour = GOLD
+            elif kind == "mineral" or name:
+                colour = self.colour(name)
+            else:
+                colour = AMBER
+            canvas.create_text(width - 6, y, anchor="e", fill=colour,
+                               font=("Consolas", 9), text=right, tags=("cardrow",))
+            canvas.create_text(6, y, anchor="w", fill=colour,
+                               font=("Consolas", 9, "bold"),
+                               text=fit_text(left, width - 20 - text_box(right, 9)[0], 9),
+                               tags=("cardrow",))
         self._brackets(width, height)
 
     def draw_guide(self, width, height):
@@ -3751,7 +4068,7 @@ class Overlay:
                       key=lambda pair: -pair[1])[:8]
         if bars and height - (top + em(40)) > em(90):
             value_bars(canvas, split + 10, height - em(34), width - split - 22,
-                       18, bars, colour=ORANGE)
+                       18, bars, colour=ORANGE, floor=height - 1)
         canvas.create_text(16, height - em(12), anchor="w", fill=CYAN,
                            font=("Consolas", 10, "bold"),
                            text="\u25b2 SIGNAL POINT %s" % (location or "-"))
@@ -3934,6 +4251,20 @@ class Overlay:
         self._footer(width, height, plan, note)
         self._brackets(width, height)
 
+    def _wing_areas(self, viewport, origin, kept):
+        """1.204: the survey areas the wing had set here, from what is kept:
+        the centre as a small cross, the border as a dashed ring."""
+        if not isinstance(kept, dict) or not self._layer("wingkept"):
+            return
+        for area in kept.get("areas") or []:
+            x, y = viewport.to_canvas(area["east"] - origin[0], area["north"] - origin[1])
+            for line in ((x - 5, y, x + 5, y), (x, y - 5, x, y + 5)):
+                self.canvas.create_line(*line, fill=WING_COLOUR, tags=("wingkept", "wingarea"))
+            if area.get("border_m"):
+                r_px = viewport.radius_px(area["border_m"])
+                self.canvas.create_oval(x - r_px, y - r_px, x + r_px, y + r_px, dash=(8, 5),
+                                        outline=WING_COLOUR, tags=("wingkept", "wingarea"))
+
     def _wing_marks(self, viewport, origin):
         """Wingmates on the scope: a diamond for each Rhino with the name
         beside it, and their rigs as small squares with their initial - in
@@ -3944,10 +4275,22 @@ class Overlay:
         if not wing:
             return
         canvas = self.canvas
+        self._wing_areas(viewport, origin, wing.get("kept"))
         for mate in wing.get("mates") or []:
             name = str(mate.get("name") or "wingmate")
             tag = name.replace("CMDR", "").strip()[:1].upper() or "W"
             colour = mate.get("colour") or WING_COLOUR
+            # 1.204: their survey's centre and border, on the border's switch.
+            area = mate.get("area")
+            if area and self._layer("border"):
+                x, y = viewport.to_canvas(area["east"] - origin[0], area["north"] - origin[1])
+                if area.get("border_m"):
+                    r = viewport.radius_px(area["border_m"])
+                    canvas.create_oval(x - r, y - r, x + r, y + r, outline=colour, width=1,
+                                       dash=(8, 4), tags=("wingmark", "wingborder"))
+                for dx, dy in ((5, 0), (0, 5)):
+                    canvas.create_line(x - dx, y - dy, x + dx, y + dy, fill=colour,
+                                       tags=("wingmark", "wingborder"))
             line = []
             for east, north in mate.get("sweep") or []:
                 line.extend(viewport.to_canvas(east - origin[0], north - origin[1]))
@@ -4172,7 +4515,7 @@ class Overlay:
         if prefs.get("trail_paint") and survey.get("points") and not survey.get("border_m"):
             fill, mesh = swept_style(self.settings.get("overlay_swept", "clear"),
                                      SWEPT_SCOPE, CYAN)
-            for shape in PV.swept_shapes(PV.thin_points(survey["points"], scan / 4.0),
+            for shape in PV.swept_shapes(PV.thin_points(survey.get("paint", survey["points"]), scan / 4.0),
                                          scan, None, None, view=(origin, viewport.extent_m)):
                 if shape[0] == "disc":
                     x, y = viewport.to_canvas(shape[1] - origin[0], shape[2] - origin[1])
@@ -4240,6 +4583,15 @@ class Overlay:
                                font=("Consolas", 9, "bold"), text=text, tags=("radar",))
             self._taken().append((6, top - 1, 10 + width, top + height + 1))
             below = top + height + 3
+            # 1.204: a wide view draws the rings too small to see, and says so.
+            note = RP.rings_note(radar, viewport.radius_px(radar["spacing"]), 5)
+            if note:
+                note = fit_text(note, viewport.width - 16, 8)
+                width, height = self._measure(note, 8)
+                canvas.create_text(8, below, anchor="nw", fill=DIM, font=("Consolas", 8),
+                                   text=note, tags=("ringnote",))
+                self._taken().append((6, below - 1, 10 + width, below + height + 1))
+                below += height + 2
         else:
             below = None
         if prefs.get("golden"):
@@ -4292,7 +4644,7 @@ class Overlay:
             if item.get("complete") or "bearing" not in item:
                 canvas.create_text(width / 2.0, y, fill=colour,
                                    font=("Consolas", 9, "bold"), tags=("wptape", key),
-                                   text=fit_text(text, width - 12, 9))
+                                   text=fit_guide(text, width - 12, 9))
                 continue
             offset = relative_bearing(heading, item["bearing"])
             x = tape_x(heading, item["bearing"], width, span)
@@ -4306,7 +4658,7 @@ class Overlay:
             canvas.create_text(x + (em(11) if right else -em(11)), y,
                                anchor="w" if right else "e", fill=colour,
                                font=("Consolas", 9, "bold"), tags=("wptape", key),
-                               text=fit_text(text, max(20, room), 9))
+                               text=fit_guide(text, max(20, room), 9))
 
     def _guidance_marks(self, viewport, plan, origin):
         """Guidance on the scope: the waypoints as dots with the current one
@@ -4365,7 +4717,7 @@ class Overlay:
         bounds = getattr(self, "_scope_bounds", None) or (0, 0, viewport.width, viewport.height)
         y = bounds[3] - 4
         for key, text, colour, item in reversed(lines):
-            text = fit_text(text, viewport.width - 16, 9)
+            text = fit_guide(text, viewport.width - 16, 9)
             w, h = self._measure(text, 9)
             canvas.create_text(8, y, anchor="sw", fill=colour,
                                font=("Consolas", 9, "bold"), text=text,
@@ -4423,7 +4775,7 @@ class Overlay:
         # scanner reaches 2 km, so a few hundred metres of driving painted
         # the whole 1.5 km view - and it hid the game. Now it waits for the
         # border, and it is a see-through mesh, not a plate.
-        shapes = PV.swept_shapes(survey.get("points"), survey.get("scan_m"),
+        shapes = PV.swept_shapes(survey.get("paint", survey.get("points")), survey.get("scan_m"),
                                  survey.get("centre"), survey.get("border_m"),
                                  view=(origin, viewport.extent_m)) \
             if survey.get("border_m") else []
@@ -4600,6 +4952,9 @@ class Overlay:
         me = plan["commander"]
         if me["offscreen"]:
             return
+        # 1.204: the ring has a switch in Settings; on unless switched off.
+        if self._map_prefs().get("scanner_ring", True) is False:
+            return
         radius = viewport.radius_px(PV.SCANNER_RANGE_M)
         if radius < 8 or radius > viewport.radius_px(plan["extent_m"]) * 4:
             return
@@ -4680,7 +5035,7 @@ class Overlay:
             if item["offscreen"]:
                 x, y = item["edge"]
                 canvas.create_polygon(
-                    PV.arrow_points(x, y, item["view_bearing"], 9),
+                    PV.pointer_points(x, y, item["view_bearing"], 10),
                     fill="" if spent else colour, outline=colour)
                 canvas.create_text(x, y + 13, fill=colour, font=("Consolas", 8),
                                    text=format_range(item["range_m"]))

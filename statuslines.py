@@ -10,12 +10,14 @@ Settings. Pure functions, no window.
 
 # The setting that turns each line on, and the label it is drawn with.
 SWITCHES = {"fuel": "overlay_status_fuel", "tph": "overlay_status_tph",
-            "merits": "overlay_status_merits", "fill": "overlay_status_fill"}
+            "merits": "overlay_status_merits", "fill": "overlay_status_fill",
+            "best": "overlay_status_best"}
 LABELS = {"fuel": "SRV fuel", "tph": "t/h", "merits": "Merits",
-          "rhino": "Rhino full", "ship": "Ship full", "load": "Rhino load"}
+          "rhino": "Rhino full", "ship": "Ship full", "load": "Rhino load",
+          "best": "Best to mine"}
 # The fill lines (rhino, ship, load) share the one switch, "fill".
 FILL = ("rhino", "ship", "load")
-ORDER = ("fuel", "tph", "merits") + FILL
+ORDER = ("fuel", "tph", "merits", "best") + FILL
 
 
 def srv_fuel(fuel_main, fuel_reservoir):
@@ -50,16 +52,18 @@ def fuel_line(in_srv, fuel_main, low=False):
     return ("%.2f t%s" % (tonnes, "  LOW" if low else ""), bool(low))
 
 
-def tph_line(t_hr):
+def tph_line(t_hr, paused=False):
     """Tonnes refined an hour for the session under way, as Earnings shows
-    it, or None when there is no session or nothing mined yet."""
+    it, or None when there is no session or nothing mined yet. `paused`
+    (1.204): the refining has stopped at a rig with room, and the figure is
+    held at what it was."""
     try:
         value = float(t_hr)
     except (TypeError, ValueError):
         return None
     if value <= 0:
         return None
-    return "%.1f" % value
+    return "%.1f%s" % (value, "  paused" if paused else "")
 
 
 def merits_line(pledged, earned):
@@ -74,7 +78,22 @@ def merits_line(pledged, earned):
     return "{:,}".format(max(0, count))
 
 
-def build(settings, in_srv, fuel_main, low, t_hr, pledged, earned, fill=None):
+def best_text(items):
+    """The top Best to mine item as a short "Iridium 200,000 Cr", or None
+    when nothing is known. `items` is bestmine.best_to_mine's list."""
+    for item in items or []:
+        try:
+            name = str(item["commodity"]).strip()
+            credits = float(item["price"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if name and credits > 0:
+            return "%s %s Cr" % (name, "{:,}".format(int(round(credits))))
+    return None
+
+
+def build(settings, in_srv, fuel_main, low, t_hr, pledged, earned, fill=None,
+          best=None, t_hr_paused=False):
     """The dict the overlay draws from, with only the switched-on lines that
     have something to say. `fill` is {"rhino", "ship", "load"} as filltimer
     words them."""
@@ -85,13 +104,15 @@ def build(settings, in_srv, fuel_main, low, t_hr, pledged, earned, fill=None):
         if line:
             out["fuel"] = line
     if settings.get(SWITCHES["tph"], True):
-        line = tph_line(t_hr)
+        line = tph_line(t_hr, t_hr_paused)
         if line:
             out["tph"] = line
     if settings.get(SWITCHES["merits"], True):
         line = merits_line(pledged, earned)
         if line:
             out["merits"] = line
+    if settings.get(SWITCHES["best"], True) and best:
+        out["best"] = best
     if settings.get(SWITCHES["fill"], True):
         for key in FILL:
             line = (fill or {}).get(key)
@@ -132,8 +153,10 @@ def compact(lines):
             parts.append("%s T/H" % text)
         elif key == "merits":
             parts.append("%s MERITS" % text)
+        elif key == "best":
+            parts.append("BEST %s" % text)
         else:
             # Only the time, or FULL: the tonnes do not fit on one line.
-            first = text.split("  ")[0].upper()
+            first = text.split("  ")[0].replace(" t will not fit", " t over").upper()
             parts.append({"rhino": "RHINO ", "ship": "SHIP ", "load": "LOAD "}[key] + first)
     return ("  ".join(parts), warn)

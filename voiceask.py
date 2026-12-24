@@ -16,10 +16,13 @@ NOTE = ("EDSMT can say what it has just done - signal logged, rig two down - "
 ANSWERS = (("yes", "Yes"), ("no", "No"), ("choose", "Choose a voice"))
 
 
-def ask_due(settings, version):
+def ask_due(settings, version, can_speak=True):
     """True when the question is to be put at this start: it has never been
     answered, and this is a start of a first run or of a new version (the
-    welcome, or the sharing question, is due)."""
+    welcome, or the sharing question, is due). Never where EDSMT has no
+    voice to answer with (`can_speak` False: anywhere but Windows, 1.204)."""
+    if not can_speak:
+        return False
     data = settings if isinstance(settings, dict) else {}
     if data.get("voice_asked"):
         return False

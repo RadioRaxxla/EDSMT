@@ -8,11 +8,16 @@
 customtkinter>=5.2.2,<6
 # Map pictures (1.10035): the plan view drawn to a PNG. Pillow ships
 # FreeType in its wheel, so it needs no Ghostscript and no system fonts.
-# 10.1 is the first with a sized default font; 13 is not tested.
+# 10.1 is the first with a sized default font; 13 was tested on 16 Dec 2026, 14 is not.
 # 11.3 is the first whose wheels open the films of a voice's hologram
 # (1.202); with an older one every voice shows the signal ring.
-Pillow>=11.3,<13
+Pillow>=11.3,<14
 # Linux (1.10039): the work keys are grabbed on the X server through
 # python-xlib. Pure Python, Linux only - pip skips the line everywhere else.
 # EDSMT runs without it; the keys are then off and Settings says why.
 python-xlib>=0.33,<1; sys_platform == "linux"
+# The boxes in a headset (1.204) are shown through SteamVR with openvr,
+# which carries the small library SteamVR's own programs use. EDSMT runs
+# without it; the headset switch then says the library is missing.
+# 2.12 is the first tested; 2.18 was tested on 22 Dec 2026, 3 is not.
+openvr>=2.12.1401,<3

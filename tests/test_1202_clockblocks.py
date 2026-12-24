@@ -110,7 +110,7 @@ check("a direction is the distance and the clock position",
       and VB.clock_direction_blocks(2400, -90) == ["dist_km_2p4", "clock_9"]
       and VB.clock_direction_blocks(1, 0) == ["dist_m_1", "clock_0"])
 check("a part that cannot be said makes no line",
-      VB.clock_direction_blocks(120000, 60) is None and VB.clock_direction_blocks(340, None) is None)
+      VB.clock_direction_blocks("x", 60) is None and VB.clock_direction_blocks(340, None) is None)
 check("the words of it, for the history and the Windows voice",
       VO.clock_text(340, 60) == "340 metres, two o'clock" and VO.clock_text(2400, 180) == "2.4 kilometres, behind you")
 

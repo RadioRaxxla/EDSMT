@@ -1,6 +1,6 @@
 """1.10040: EDSMT pairs with the commander's member page on radioraxxla.com.
 
-The member page (sign in with Discord, then Tools) makes a pairing code such
+The member page (sign in on radioraxxla.com, then Tools) makes a pairing code such
 as PWP4-ZQMA: eight letters and digits, one use, ten minutes. Typed into
 Settings > Sharing > Radio Raxxla account, EDSMT hands it in and gets a token
 back once. The token is a secret like every other key: behind dots nowhere,
@@ -26,6 +26,10 @@ os.environ["HOME"] = TMP
 
 import pairing as PR          # noqa: E402
 import supportbundle as SB    # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
 
 fails = []
 
@@ -132,9 +136,7 @@ if HAVE_DISPLAY:
     app.updates.check = lambda *args, **kwargs: None
 
     def pump(times=3):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     class Worker:
         """Jobs run when the app drains it, as the real one hands them back."""

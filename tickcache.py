@@ -8,6 +8,7 @@ pure pieces that let a draw be skipped:
   signature()   one number for a set of values, equal while they are equal
   Unchanged     "I drew this already": same signature, and not stale
   stamp()       the few numbers that say a survey picture is still right
+  Measured      how wide a piece of text is, asked of the toolkit once
   SlowTick      one line in the log when a tick was slow, at most once a minute
 
 Nothing here touches Tk or the files.
@@ -78,6 +79,28 @@ class Unchanged:
 
     def forget(self):
         self.sig = None
+
+
+class Measured:
+    """How wide a piece of text is in one font, asked once for each piece
+    (1.204). The tab strip and the status strip measured every word again on
+    each draw - and they are drawn again on every change of the window's
+    size and every move of the mouse from one tab to the next. `measure` is
+    the font's own; the answers are kept for as long as this is, so one of
+    these belongs to one font that does not change."""
+
+    def __init__(self, measure, most=4000):
+        self.measure = measure
+        self.most = most
+        self.widths = {}
+
+    def __call__(self, text):
+        width = self.widths.get(text)
+        if width is None:
+            if len(self.widths) >= self.most:
+                self.widths.clear()
+            width = self.widths[text] = self.measure(text)
+        return width
 
 
 def stamp(cmap, centre, radius, wing=()):

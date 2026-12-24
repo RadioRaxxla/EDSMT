@@ -32,6 +32,10 @@ import regrowth as RG       # noqa: E402
 import sitebook as SBK      # noqa: E402
 import markerfilter as MF   # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -724,9 +728,7 @@ if HAVE_DISPLAY:
     A.confirm = lambda *args, **kwargs: True
 
     def pump(times=4):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     pump()
     PRICES = {"Platinum": 250000, "Osmium": 100000, "Gold": 40000, "Aluminium": 1000}
@@ -818,19 +820,34 @@ def _sites_window():
 # ---------------------------------------------------------------------------
 @on_screen("the location line on the main window names its best three")
 def _rail():
+    def signal_line():
+        """The line as made. The row shows as much of it as the rail has
+        room for; the whole of it is on the tooltip (1.204)."""
+        found, todo = [], [app.location_box_list]
+        while todo:
+            widget = todo.pop()
+            todo.extend(widget.winfo_children())
+            whole = getattr(widget, "whole_text", "")
+            if whole.startswith("Signal 3"):
+                shown = widget.cget("text")
+                check("what the row shows is the start of it",
+                      whole.startswith(shown.rstrip("\u2026")), (shown, whole))
+                found.append(whole)
+        return found
+
     store = app.store
     store.set_location("Col", "Col 1", "3", lat=1.0, lon=1.0, radius_m=R,
                        commodities=["Aluminium", "Bauxite", "Gold", "Osmium", "Platinum"])
     app.here = lambda: ("Col", "Col 1")
     app.refresh_locations()
     pump()
-    line = [w for w in words_in(app.location_box_list) if w.startswith("Signal 3")]
+    line = signal_line()
     check("the three most valuable of what it offers, with how many more", line
           and "Platinum, Osmium, Gold" in line[0] and "+2" in line[0], line)
     store.add_deposit(system="Col", body="Col 1", location="3", commodity="Iridium", rigs="2",
                       amount="High", lat="1.0002", lon="1.0002")
     app.refresh_locations()
-    line = [w for w in words_in(app.location_box_list) if w.startswith("Signal 3")]
+    line = signal_line()
     check("what is marked in it counts too: Iridium joins the three, behind the Platinum a market priced higher",
           line and "Platinum, Iridium, Osmium" in line[0] and "+3" in line[0], line)
 
@@ -1178,7 +1195,8 @@ def _journal():
         return "2026-10-20T10:%02d:%02dZ" % (n // 60, n % 60)
 
     emit({"timestamp": stamp(1), "event": "Fileheader", "gameversion": "4.4.1.1", "part": 1},
-         {"timestamp": stamp(2), "event": "Commander", "Name": "Jameson", "FID": "F1"},
+         # 1.204: the same commander as the book open above, so no other book opens.
+         {"timestamp": stamp(2), "event": "Commander", "Name": "Bea Quarry", "FID": "F1"},
          {"timestamp": stamp(3), "event": "ApproachBody", "StarSystem": "Ega", "Body": "Ega 1"},
          {"timestamp": stamp(4), "event": "Scan", "BodyName": "Ega 1", "Radius": R, "SurfaceTemperature": 214.5})
     status(*HOME)

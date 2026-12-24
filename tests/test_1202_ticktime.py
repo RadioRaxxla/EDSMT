@@ -479,6 +479,16 @@ else:
     check("the STATUS box is not on, so no box is drawn for its lines", sum(drawn.values()) == 0, drawn)
 app.tick()
 
+# The window may still be placing the cards that new find brought, and its map
+# is rightly drawn when it changes size: let that end before counting.
+quiet_since = until = time.monotonic()
+while time.monotonic() - quiet_since < 1.0 and time.monotonic() - until < 20.0:
+    seen_drawn = drawn["plan"]
+    app.update()
+    app.tick()
+    if drawn["plan"] != seen_drawn:
+        quiet_since = time.monotonic()
+
 print("== any other way in still draws ==")
 for key in drawn:
     drawn[key] = 0

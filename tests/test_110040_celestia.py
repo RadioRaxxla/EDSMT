@@ -287,7 +287,7 @@ if os.path.isdir(pack):
           sorted(blocks - there)[:5])
     listed |= there
     # 1.201: the free install holds one take of every Basic line; her later
-    # takes, Chatty, Short, her own lines and her distances are a supporter's
+    # takes, Chatty, her own lines and her distances are a supporter's
     # pack, fetched from the API (packs.py). That they are all recorded is
     # checked where the pack is kept.
     check("Celestia: one take of every Basic line, nothing spare",
@@ -298,8 +298,15 @@ if os.path.isdir(pack):
              if words != VO.TAKES[line_id][0]}
     found = {os.path.join(sub, n) for sub in ("chatty", "short") if os.path.isdir(os.path.join(pack, sub))
              for n in os.listdir(os.path.join(pack, sub)) if n.endswith(".wav")}
-    check("Celestia: no Chatty or Short recordings in the free install (they are a supporter's)",
-          found == set(), sorted(found)[:5])
+    # 1.204: a free install speaks Short, so her Short recordings come with
+    # it: only Short lines, nothing spare. Chatty stays a supporter's.
+    chatty = {n for n in found if n.startswith("chatty")}
+    spare = {n for n in found - chatty
+             if os.path.splitext(os.path.basename(n))[0] not in VO.SHORT}
+    check("Celestia: no Chatty recordings in the free install (they are a supporter's)",
+          chatty == set(), sorted(chatty)[:5])
+    check("Celestia: the Short recordings in the free install are Short lines, nothing spare",
+          spare == set(), sorted(spare)[:5])
     import wave
     bad = []
     for folder, _dirs, files in os.walk(pack):

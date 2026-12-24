@@ -4,7 +4,7 @@
     in a new install ("REMOVE PROXIMITY SENSOR ON AND SWITCH TO OFF");
   * the overlay shows only while a Rhino is driven in a new install; a copy
     already in use keeps what it had;
-  * testers 2020HeinSite and SnazzyNinja are credited in About;
+  * the testers are credited in About;
   * a service that is not answering is said once, with since when, not on
     every send ("Say since when");
   * Earnings, This session: when the Rhino will be full (72 t) and when the

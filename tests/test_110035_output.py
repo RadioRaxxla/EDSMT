@@ -81,7 +81,7 @@ ok, why = MI.pillow_status()
 check("Pillow is here, so pictures can be made", ok and why == "", why)
 import PIL
 _v = tuple(int(x) for x in re.findall(r"\d+", PIL.__version__)[:2])
-check("and it is a version requirements.txt allows", (10, 1) <= _v < (13, 0), PIL.__version__)
+check("and it is a version requirements.txt allows", (10, 1) <= _v < (14, 0), PIL.__version__)
 
 image, scene = MI.render_map(ROWS, system="Col 1 Sector AA-A c1-1", body="Col 1 Sector AA-A c1-1 BC 2",
                              signal="3", anchor=(60.0, 60.0), survey=SURVEY, rigs=RIGS, trail=TRAIL,
@@ -914,12 +914,14 @@ check("and the same line twice running is written once",
       (roll.write("same"), roll.write("same"))[1] is False)
 check("the app's status line is written to it", "log.write(text)" in inspect.getsource(A.EDSMT.say))
 # The button.
-ABOUT = inspect.getsource(A.SettingsWindow.__init__)
+ABOUT = inspect.getsource(A.SettingsWindow)
 check("Settings > About has the button", 'text="Make a support bundle"' in ABOUT
       and "command=self.make_support_bundle" in ABOUT)
 class _Win: pass
 win = A.SettingsWindow.__new__(A.SettingsWindow)
-win.app = type("App", (), {"settings": dict(SETTINGS)})()
+# 1.204: the bundle is written by the app itself, so every report makes one.
+win.app = type("App", (), {"settings": dict(SETTINGS),
+                           "write_support_bundle": A.EDSMT.write_support_bundle})()
 win.said = []
 win.say = lambda text, colour=None: win.said.append(str(text))
 A.documents_dir = lambda: os.path.join(TMP, "Documents")
@@ -954,13 +956,13 @@ check("every new module exists beside the app", all(os.path.isfile(os.path.join(
 for key in ("map_picture_auto", "discord_edit_after_sale"):
     check("setting %s: on by default, has a tip, has a switch" % key,
           A.DEFAULT_SETTINGS.get(key) is True and key in A.SETTING_TIPS
-          and '"%s"' % key in inspect.getsource(A.SettingsWindow.__init__))
+          and '"%s"' % key in inspect.getsource(A.SettingsWindow))
 # 1.10040: the map with the summary is a switch on each webhook's row.
 check("the map with the summary: on for a new webhook, has a tip, has a switch",
       WH.NEW_ROW["map"] is True and "map" in A.HOOK_TIPS
       and '("map", "Session map")' in inspect.getsource(A.SettingsWindow.add_hook_row))
 check("the pictures folder button exists in Settings", "command=self.open_pictures_folder"
-      in inspect.getsource(A.SettingsWindow.__init__))
+      in inspect.getsource(A.SettingsWindow))
 shown = " ".join(str(v) for v in (A.SETTING_TIPS["map_picture_auto"], A.HOOK_TIPS["map"],
                                   A.SETTING_TIPS["discord_edit_after_sale"], SB.describe("1", "x")))
 for name in ("mapimage.py", "shiphold.py", "sessionledger.py", "supportbundle.py"):

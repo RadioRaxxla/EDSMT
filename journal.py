@@ -29,9 +29,17 @@ from pathlib import Path
 import chattags as CT
 import edonline as EDO
 import journalrows as JR
+import folderwait as FW
+import posstep as PST
 import powerplay as PW
+import rawstock as RS
+import rigcount as RGC
+import sharerules as SHR
 import squadshare as SQ
 import eddnsend as ED
+import edsmsend as ES
+import syssecurity as SY
+import miningmissions as MMS
 import survey as SV
 import voicecues as VC
 import wingmates as WM
@@ -51,6 +59,7 @@ FLAG_LOW_FUEL = 1 << 19
 # rather than from the ground under you - high up, in orbital cruise. Only
 # without it is Altitude a height above the surface you could deploy from.
 FLAG_ALT_FROM_AVERAGE = 1 << 29
+FLAG_HUD_ANALYSIS = 1 << 27
 
 # Odyssey moved the on-foot state out of Flags and into a second word. A
 # tool that reads only Flags cannot tell a commander standing on a planet
@@ -107,6 +116,10 @@ def scan_facts(event, system=""):
                 facts[key] = float(event[field])
             except (TypeError, ValueError):
                 pass
+    # 1.204: a ringed body, for Where to land. A star's belts are not rings.
+    rings = event.get("Rings")
+    if isinstance(rings, list) and event.get("PlanetClass"):
+        facts["ringed"] = bool(rings)
     # Nobody has published which surface deposits favour which bodies,
     # because nobody has been collecting both halves at once - so collect
     # both halves.
@@ -184,11 +197,8 @@ RUN_QUEUE_MAX = 500
 SHIP_HOLD_AFTER_DOCK_S = 60
 CHAT_QUEUE_MAX = 100
 
-# Surface mining shipped on 2 Sep 2026 and Frontier has not yet published the
-# journal schema for it. Rather than guess event names, anything that looks
-# mining-related is captured to a log and scanned for a commodity name. If the
-# game does name the deposit, the type fills itself in. If it does not, nothing
-# breaks, and the log tells us exactly what the game is writing.
+# Events whose names look mining-related are kept in a log and scanned for a
+# commodity name. When one names the deposit, the type fills itself in.
 MINING_HINT = re.compile(r"rig|deposit|mining|mineral|refin|extract|prospect", re.I)
 
 # The event's name, read off the line before the line is parsed (1.10040,
@@ -223,6 +233,22 @@ def whole(value):
         return int(value or 0)
     except (TypeError, ValueError):
         return 0
+
+
+def music_noted(path):
+    """The music states a mining event log already names."""
+    found = set()
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if '"MusicTrack"' in line:
+                    try:
+                        found.add(str(json.loads(line).get("MusicTrack")))
+                    except (ValueError, AttributeError):
+                        pass
+    except OSError:
+        pass
+    return found
 
 
 def name_once(reader, name):
@@ -310,10 +336,8 @@ def find_commodity(event):
     return None
 
 
-# 4.4.1.0 balances "deposit capacity per density level" and rig "efficiency
-# based on deposit density", so density is worth as much as the commodity
-# name. The field it arrives in is undocumented, so look for the idea rather
-# than a fixed key, the same way commodities are found.
+# Density is worth as much as the commodity name, so any of these key names
+# will do, the same way commodities are found.
 DENSITY_KEYS = ("density", "richness", "quality", "grade", "concentration",
                 "abundance", "density_localised", "size")
 
@@ -372,6 +396,14 @@ def _known_saved_games():
         return None
 
 
+def clean_folder(text):
+    """A folder typed or pasted into Settings, tidied (1.204): spaces and
+    the quote marks Explorer's "Copy as path" adds are taken off, so a
+    folder on another PC's share is found the way it was meant. "" when
+    there is nothing left."""
+    return str(text or "").strip().strip("\"'").strip()
+
+
 def find_journal_dir(override=None, home=None, platform=None, environ=None):
     """The game's Saved Games folder, or None.
 
@@ -380,6 +412,7 @@ def find_journal_dir(override=None, home=None, platform=None, environ=None):
     was. On Linux (1.10039) every launcher's place is looked in - see
     linux_journal_dirs - and where several hold the folder, the one with
     the newest journal is the one being played in."""
+    override = clean_folder(override)
     if override and os.path.isdir(override):
         return override
     this_machine = home is None
@@ -525,8 +558,24 @@ def _part_and_name(path):
     return part, name
 
 
+_NAME_TIME = re.compile(
+    r"^Journal\.(?:(\d{4}-\d\d-\d\dT\d{6})|(\d{12}))\.(\d+)\.log$", re.I)
+
+
+def journal_key(path, mtime):
+    """What puts journals in order: the time in the file's own name, then its
+    part number. A backup or sync tool can touch an old journal and give it
+    a new modification time; the name cannot be touched. A name that does not
+    parse falls back to the modification time (which sorts before any name)."""
+    match = _NAME_TIME.match(os.path.basename(str(path)))
+    if not match:
+        return ("", mtime)
+    stamp = match.group(1) or "20" + match.group(2)
+    return (re.sub(r"\D", "", stamp), int(match.group(3)))
+
+
 def _sorted_journals(folder):
-    """The folder's Journal*.log paths, oldest modification time first."""
+    """The folder's Journal*.log paths, oldest first by the time in the name."""
     try:
         names = [f for f in os.listdir(folder) if JOURNAL_PATTERN.match(f)]
     except OSError:
@@ -538,7 +587,7 @@ def _sorted_journals(folder):
             stamped.append((os.stat(path).st_mtime, os.path.abspath(path)))
         except OSError:
             continue
-    stamped.sort()
+    stamped.sort(key=lambda item: journal_key(item[1], item[0]))
     return [path for _when, path in stamped]
 
 
@@ -658,10 +707,12 @@ def read_names():
     return (set(PW.POWER_EVENTS) | set(WM.WING_EVENTS) | set(WM.RESET_EVENTS)
             | set(IDENTITY_EVENTS) | set(BODY_EVENTS) | set(SRV_EVENTS)
             | set(RUN_EVENTS) | set(SYSTEM_EVENTS) | set(OTHER_READ_EVENTS)
-            | set(SQ.EVENTS) | set(ED.EVENTS) | set(VC.EVENTS))
+            | set(SQ.EVENTS) | set(ED.EVENTS) | set(VC.EVENTS) | set(RS.EVENTS)
+            | set(ES.EVENTS) | set(SY.EVENTS) | set(MMS.EVENTS))
 
 
 _READ_NAMES = None
+RIG_SYNTH_MOST = 50
 _SKIPPED = {}
 # Celestia's cues want only what is happening now: a backlog is cut short.
 VOICE_EVENTS_MOST = 60
@@ -693,10 +744,17 @@ class JournalWatcher:
     # show that skipping those changes nothing.
     PARSE_ALL = False
     # What the app hung on its own reader, kept when it adopts another.
-    KEPT_ON_ADOPT = ("on_rewrite",)
+    KEPT_ON_ADOPT = ("on_rewrite", "folder_wait", "hold_folder", "_checker",
+                     "_clock")
 
-    def __init__(self, override=None):
-        self.directory = find_journal_dir(override)
+    def __init__(self, override=None, hold_folder=False, checker=None, clock=None):
+        # 1.204: with hold_folder, a folder named in Settings is kept to and
+        # waited for (folderwait.py), never swapped for another.
+        self.hold_folder = hold_folder
+        self._checker, self._clock = checker, clock
+        self.folder_wait = None
+        self._reopen = False
+        self.directory = self._choose(override)
         self.running = False
         self.system = ""
         # Where that system is, and Frontier's own 64-bit id for it. The
@@ -708,6 +766,10 @@ class JournalWatcher:
         self.star_pos = None           # (x, y, z) in light years
         self.system_address = None     # int, stable, Frontier's own
         self.body = ""
+        # 1.204: the game's BodyID of each body named in the journal, by
+        # (system, body). Kept by name so Status.json's body keeps the last
+        # word: the id follows whichever body is current (body_id).
+        self.body_ids = {}
         self.lat = None
         self.lon = None
         self.heading = None
@@ -718,6 +780,7 @@ class JournalWatcher:
         # Metres above the ground under you, when the game gives that - None
         # when it gives a height over the average radius or none at all.
         self.altitude = None
+        self.altitude_any = None
         self.altitude_from_average = False
         # The mining location the game has targeted, by its number, when
         # Status.json names one - see signal_targeted().
@@ -759,15 +822,42 @@ class JournalWatcher:
         # flags as last read, kept until the app takes them.
         self.voice_events = []
         self.flags = self.flags2 = 0
+        # 1.204: what the commander is looking at (Status.json GuiFocus):
+        # 0 is the cockpit, anything else a panel or a map.
+        self.gui_focus = 0
+        # True for a reader that replays an old journal for the books
+        # (sessionrecover.py): it must not add to the mining event log.
+        self.no_log = False
+        # 1.204: whether to note the game's music states (Settings >
+        # About). The app answers; off for every other reader.
+        self.music_wanted = lambda: False
+        self._music_told = None        # the states already in the log
+        self._status_seen = None       # (FireGroup, GuiFocus, bit 27) as last read
+        # 1.204 (row 797): the raw stock, and the materials just filled.
+        self.rawstock = RS.RawStock()
+        self.raw_full = []
+        self.rig_synth = []      # 1.204: when rigs were synthesised
         # Mining-location messages for EDDN (1.10040, #159), made as the
         # events are read and kept until the app takes them.
         self.eddn = ED.Tracker()
         self.eddn_items = []
+        self.edsm = ES.Tracker()       # a flight log line at a time (1.204)
+        self.edsm_items = []
+        self.security = SY.Book()      # each system's security, and wanted (1.204)
+        self.missions = MMS.Book()     # mining missions in this journal (1.204)
         self.pending_land = None       # a Touchdown waiting to be reported
         # Where the Rhino was left, and where the ship came down: the places
         # the overlay points back to. Each is {"lat", "lon", "body"} or None.
         self.rhino_parked = None
         self.ship_down = None
+        self.ship_was = None          # where it was parked at the last lift-off
+        # 1.204: how finely Status.json writes a position in the Rhino, the
+        # ship and on foot, measured from the readings (posstep.py); the
+        # figures already put in the event log; and whether ship_down is the
+        # journal's own Touchdown point, which a reading does not replace.
+        self.pos_steps = PST.StepMeter()
+        self._steps_told = {}
+        self._ship_down_fixed = False
         self.srv_last = None           # the last place the Rhino was driven
         self._park_wait = False        # a Disembark seen before any position
         self.detected_type = None      # deposit type the game named, if any
@@ -775,6 +865,7 @@ class JournalWatcher:
         self.last_event = ""           # newest mining-ish event name seen
         self.unknown_events = set()    # every mining-ish event name this session
         self.pending_market = None     # a Market.json waiting to be shared
+        self.own_carriers = set()      # IDs of your own and your squadron's carriers
         self.market = None             # and the last one seen, kept not drained
         self.means = {}                # commodity -> the game's galactic average
         self.docked = False
@@ -835,13 +926,11 @@ class JournalWatcher:
         self.body_leaves = 0
         # When it last said so, in seconds; None until it has.
         self.left_body_at = None
-        # Which vehicle the commander is in, by the game's own ID. A Panther
-        # Clipper carries two Rhinos and a Nomad: seen in a real 1.10032-era
-        # journal, the commander parks one Rhino, flies off, launches the
-        # other, and later walks back and climbs into the first. Those swaps
-        # are Disembark / Embark with SRV true and the vehicle's ID - not
-        # LaunchSRV / DockSRV - so following only those lost track of which
-        # Rhino was being driven. kinds: "rhino", "srv", "nomad", "ship".
+        # Which vehicle the commander is in, by the game's own ID, so a ship
+        # that carries two Rhinos and a Nomad keeps track of which one is
+        # being driven. Swaps arrive as Disembark / Embark with SRV true and
+        # the vehicle's ID as well as LaunchSRV / DockSRV.
+        # kinds: "rhino", "srv", "nomad", "ship".
         self.vehicle_id = None
         self.vehicle_kinds = {}
         self.last_rhino = None         # the Rhino most recently driven
@@ -874,6 +963,13 @@ class JournalWatcher:
         # Told the raw text of every Status.json and Cargo.json read, for
         # trace mode (#273). Kept when a reader that caught up is adopted.
         self.on_rewrite = None
+
+    @property
+    def body_id(self):
+        """The game's BodyID of the body we are at, or None when the journal
+        has not named it with one (1.204)."""
+        return self.body_ids.get((str(self.system or "").strip().lower(),
+                                  str(self.body or "").strip().lower()))
 
     @property
     def has_position(self):
@@ -961,6 +1057,9 @@ class JournalWatcher:
         being read at all, and what the game is actually saying about where
         the commander is.
         """
+        if not self.folder_ready():
+            return ("journal folder: cannot be reached: %s - EDSMT keeps "
+                    "looking" % self.directory)
         if not self.directory:
             return ("journal folder: NOT FOUND - set it in Settings, it is "
                     "the Elite Dangerous folder inside Saved Games")
@@ -1014,7 +1113,8 @@ class JournalWatcher:
         offset that means nothing.
         """
         self.close()
-        self.directory = find_journal_dir(path)
+        self.directory = self._choose(path)
+        self._reopen = False
         self._journal = None
         self._pos = 0
         self._tail = b""
@@ -1038,10 +1138,50 @@ class JournalWatcher:
         self.system = self.body = ""
         self.star_pos = None
         self.system_address = None
+        self.body_ids = {}
         self.eddn = ED.Tracker()
         self.eddn_items = []
         self.lat = self.lon = self.heading = None
         return self.directory is not None
+
+    def _choose(self, override):
+        """The folder to read, and the wait on it when it is one to keep."""
+        named = clean_folder(override) if self.hold_folder else ""
+        if not named:
+            self.folder_wait = None
+            return find_journal_dir(override)
+        # The same folder saved again keeps what has been said about it.
+        if self.folder_wait is None or self.folder_wait.folder != named:
+            self.folder_wait = FW.FolderWait(named, self._checker, self._clock)
+        return named
+
+    def _waiting(self):
+        wait = self.folder_wait
+        return wait if wait is not None and wait.folder == self.directory else None
+
+    def folder_ready(self):
+        """False while the folder kept to cannot be reached. Never waits."""
+        wait = self._waiting()
+        return True if wait is None else wait.step()
+
+    def folder_news(self):
+        """"gone" or "back", once for each change; else None."""
+        wait = self._waiting()
+        return None if wait is None else wait.news()
+
+    def _lost(self):
+        """Let go of the journal, keeping the place in it."""
+        self.running = False
+        if self._handle is not None:
+            self.close()
+            self._reopen = True
+        if self.folder_wait.state is False:
+            self.problem = FW.GONE_WHERE
+
+    def _doubt(self):
+        wait = self._waiting()
+        if wait is not None:
+            wait.doubt()
 
     def close(self):
         if self._handle:
@@ -1052,7 +1192,14 @@ class JournalWatcher:
             self._handle = None
 
     def poll(self):
-        if not self.directory or not os.path.isdir(self.directory):
+        wait = self._waiting()
+        if wait is not None:
+            if not wait.step():
+                self._lost()
+                return self
+            if self.problem == FW.GONE_WHERE:
+                self.problem = ""
+        elif not self.directory or not os.path.isdir(self.directory):
             self.running = False
             return self
         # Journal first, Status.json second. Status.json carries the current
@@ -1060,6 +1207,8 @@ class JournalWatcher:
         # word - otherwise an FSDJump replayed from the journal wipes a body
         # the game has already told us we are back at.
         self._read_journal()
+        if wait is not None and wait.state is not True:
+            return self
         self._read_status()
         self._read_market()
         # The hold last, and the journal first, for the same reason the order
@@ -1075,6 +1224,24 @@ class JournalWatcher:
         out, self.squad_events = self.squad_events, []
         return out
 
+    def _see_raw(self, event):
+        """Follow the raw stock; a material that fills is kept for the app."""
+        for name in self.rawstock.feed(event):
+            if name not in self.raw_full:
+                self.raw_full.append(name)
+
+    def take_raw_full(self):
+        """The raw materials that reached their cap since last asked;
+        the list is emptied."""
+        out, self.raw_full = self.raw_full, []
+        return out
+
+    def take_rig_synth(self):
+        """When mining rigs were synthesised since last asked (the journal's
+        own timestamps); the list is emptied."""
+        out, self.rig_synth = self.rig_synth, []
+        return out
+
     def take_voice_events(self):
         """The events Celestia's cues read, since last asked; the list is
         emptied."""
@@ -1086,6 +1253,11 @@ class JournalWatcher:
         out, self.eddn_items = self.eddn_items, []
         return out
 
+    def take_edsm(self):
+        """The flight log lines made since last asked; the list is emptied."""
+        out, self.edsm_items = self.edsm_items, []
+        return out
+
     def poll_status(self):
         """Status.json on its own, for the fast loop. True if you moved.
 
@@ -1095,7 +1267,7 @@ class JournalWatcher:
         fresh as this, and the game rewrites the file as the SRV moves.
         Reading it on its own ten times a second costs one small file.
         """
-        if not self.directory:
+        if not self.directory or not self.folder_ready():
             return False
         before = (self.lat, self.lon, self.heading, self.body, self.in_srv,
                   self.altitude, self.gliding)
@@ -1108,9 +1280,7 @@ class JournalWatcher:
 
         # The game rewrites this in place several times a second, so an
         # empty or half-written read is normal - just wait for the next
-        # tick. Do NOT skip the read when mtime and size look unchanged:
-        # Windows does not reliably refresh the directory entry while
-        # another process holds the file, and the app then goes blind.
+        # tick. Always read it; never rely on its size or modified time.
         try:
             with open(path, "rb") as fh:
                 raw = fh.read().decode("utf-8", errors="replace").strip()
@@ -1118,8 +1288,10 @@ class JournalWatcher:
             self.problem = NO_ACCESS
             self.running = False
             return
-        except OSError:
+        except OSError as exc:
             self.running = False
+            if FW.folder_fault(exc):
+                self._doubt()
             return
         self.problem = ""
         if not raw:
@@ -1133,6 +1305,9 @@ class JournalWatcher:
         flags = whole(data.get("Flags"))
         flags2 = whole(data.get("Flags2"))
         self.flags, self.flags2 = flags, flags2
+        self.gui_focus = whole(data.get("GuiFocus"))
+        self._log_status_change(whole(data.get("FireGroup")), self.gui_focus,
+                                bool(flags & FLAG_HUD_ANALYSIS), data.get("timestamp"))
         self.running = True
         self.landed = bool(flags & FLAG_LANDED)
         self.in_srv = bool(flags & FLAG_IN_SRV)
@@ -1147,6 +1322,8 @@ class JournalWatcher:
         self.altitude_from_average = bool(flags & FLAG_ALT_FROM_AVERAGE)
         self.altitude = (None if height is None or self.altitude_from_average
                          else height)
+        # 1.204: whatever it is measured from, for coming down to a marker.
+        self.altitude_any = height
         self.on_foot = bool(flags2 & (FLAG2_ON_FOOT | FLAG2_ON_FOOT_PLANET
                                       | FLAG2_ON_FOOT_EXTERIOR))
 
@@ -1174,6 +1351,7 @@ class JournalWatcher:
         if lat is not None and lon is not None:
             self.lat, self.lon = lat, lon
             self.heading = number(data.get("Heading")) or 0.0
+            self._note_step(data.get("timestamp"))
         else:
             self.lat = self.lon = self.heading = None
 
@@ -1200,12 +1378,52 @@ class JournalWatcher:
         if self.in_srv:
             self.srv_last = here
         elif self.in_ship and self.landed and not self.on_foot:
-            self.ship_down = here
+            # 1.204: the journal's Touchdown point stands until Liftoff. A
+            # landed ship does not move, and Status.json may give the ship's
+            # position in coarser steps than the journal wrote.
+            fixed = self.ship_down if self._ship_down_fixed else None
+            if not (fixed and fixed.get("body") == self.body):
+                self.ship_down = here
+                self._ship_down_fixed = False
         if self._park_wait and not self.in_srv:
             # The Disembark was read before there was a position to give it;
             # the first one on foot, beside the Rhino, stands in.
             self.rhino_parked = here
             self._park_wait = False
+
+    def _step_vehicle(self):
+        """Which of the three a position is being read in."""
+        if self.in_srv:
+            return "srv"
+        return "foot" if self.on_foot else "ship"
+
+    def _note_step(self, stamp=None):
+        """Give the reading to the step measure; a figure that is new for the
+        Rhino, the ship or on foot goes in the mining event log once, so it
+        can be checked. The size of the step only, never a place."""
+        vehicle = self._step_vehicle()
+        if not self.pos_steps.feed(vehicle, self.lat, self.lon):
+            return
+        step = self.pos_steps.step_deg(vehicle)
+        if step is None or self._steps_told.get(vehicle) == step:
+            return
+        self._steps_told[vehicle] = step
+        self._log_line("PositionStep", json.dumps(
+            {"event": "PositionStep", "timestamp": str(stamp or ""),
+             "vehicle": vehicle, "step_deg": step}))
+
+    def position_step_m(self):
+        """How long one step of the position being read is on the ground
+        here, in metres, or None while it has not been measured."""
+        return self.pos_steps.step_m(self._step_vehicle(), self.radius_m)
+
+    def position_coarse(self):
+        """True when the position comes in steps too long to mark a deposit
+        by. Never in the Rhino: its position is the one everything else is
+        measured against."""
+        if self.in_srv:
+            return False
+        return self.pos_steps.coarse(self._step_vehicle(), self.radius_m)
 
     def _note_parked(self, name, event):
         """The Rhino left on the ground, and the ship's touchdown point.
@@ -1232,8 +1450,11 @@ class JournalWatcher:
                 and event.get("Longitude") is not None:
             self.ship_down = {"lat": event.get("Latitude"), "lon": event.get("Longitude"),
                               "body": str(event.get("Body") or self.body)}
+            self._ship_down_fixed = True
         elif name == "Liftoff":
+            self.ship_was = self.ship_down
             self.ship_down = None
+            self._ship_down_fixed = False
             self.rhino_parked = None
             self._park_wait = False
 
@@ -1280,9 +1501,44 @@ class JournalWatcher:
             except Exception:
                 pass
 
+    def _log_status_change(self, fire_group, gui_focus, analysis, stamp):
+        """Write a line to the mining event log when the fire group, the
+        panel in focus or the HUD's Analysis mode (Flags bit 27) changes in
+        Status.json (1.204). The first read only sets the starting point."""
+        now = (fire_group, gui_focus, analysis)
+        before = self._status_seen
+        self._status_seen = now
+        if before is None or before == now:
+            return
+        names = ("FireGroup", "GuiFocus", "HudAnalysis")
+        changed = [n for n, was, is_ in zip(names, before, now) if was != is_]
+        self._log_line("StatusChange", json.dumps(
+            {"event": "StatusChange", "timestamp": str(stamp or ""),
+             "FireGroup": fire_group, "GuiFocus": gui_focus,
+             "HudAnalysis": analysis, "changed": changed}))
+
+    def _see_music(self, line):
+        """Note a music state in the mining event log the first time it is
+        met, with the vehicle it was met in. Nothing acts on it."""
+        try:
+            event = json.loads(line)
+        except ValueError:
+            return
+        track = event.get("MusicTrack") if isinstance(event, dict) else None
+        if not isinstance(track, str) or not track or not EVENT_LOG or self.no_log:
+            return
+        if self._music_told is None:
+            self._music_told = music_noted(EVENT_LOG)
+        if track in self._music_told:
+            return
+        self._music_told.add(track)
+        self._log_line("Music", json.dumps(
+            {"event": "Music", "timestamp": str(event.get("timestamp") or ""),
+             "MusicTrack": track, "vehicle": self._step_vehicle()}))
+
     def _log_line(self, name, line):
         """Keep one line in the mining event log, quietly."""
-        if not EVENT_LOG:
+        if not EVENT_LOG or self.no_log:
             return
         try:
             with open(EVENT_LOG, "a", encoding="utf-8") as handle:
@@ -1324,6 +1580,7 @@ class JournalWatcher:
             self.problem = NO_ACCESS
             return
         except OSError:
+            self._doubt()
             return
         if not files:
             return
@@ -1337,7 +1594,7 @@ class JournalWatcher:
                 continue
         if not stamped:
             return
-        newest = max(stamped)[1]
+        newest = max(stamped, key=lambda item: journal_key(item[1], item[0]))[1]
 
         if self._roll_over and newest == self._journal:
             # The game told us it is starting a new part, but the new file
@@ -1358,13 +1615,19 @@ class JournalWatcher:
                 self._handle = None
                 return
 
+        if self._handle is None and self._reopen:
+            # The folder came back: the same journal, from the same place.
+            try:
+                self._handle = open(newest, "rb", 0)
+                self._reopen = False
+            except OSError:
+                return
         if self._handle is None:
             return
 
         try:
-            # Reset the sticky EOF flag. Without these two seeks a handle
-            # that has once reached the end keeps returning b"" no matter
-            # how much the game appends, and the location never updates.
+            # Clear the end-of-file state, so lines the game has appended
+            # since are read.
             self._handle.seek(0, os.SEEK_END)
             self._handle.seek(self._pos, os.SEEK_SET)
             # A chunk at a time while catching up (1.10040, #276); torn
@@ -1372,6 +1635,10 @@ class JournalWatcher:
             chunk = self._handle.read(limit) if limit else self._handle.read()
             self._pos = self._handle.tell()
         except (OSError, ValueError):
+            if self._waiting() is not None:
+                self.close()
+                self._reopen = True
+                self._doubt()
             return
 
         if not chunk:
@@ -1407,6 +1674,8 @@ class JournalWatcher:
                 # their name, unparsed (1.10040, #254).
                 found = EVENT_NAME.search(line, 0, EVENT_NAME_WITHIN)
                 if found is not None and skipped(found.group(1)):
+                    if found.group(1) == "Music" and self.music_wanted():
+                        self._see_music(line)
                     continue
             try:
                 event = json.loads(line)
@@ -1422,10 +1691,24 @@ class JournalWatcher:
                     self.squad_events.append(picked)
                     if len(self.squad_events) > SQ.MOST:
                         del self.squad_events[:-SQ.MOST]
+            if name in RS.EVENTS:
+                self._see_raw(event)
+            if name == "Synthesis" and RGC.is_rig_synthesis(event):
+                self.rig_synth.append(str(event.get("timestamp") or ""))
+                del self.rig_synth[:-RIG_SYNTH_MOST]
             if name in VC.EVENTS:
                 self.voice_events.append(event)
                 if len(self.voice_events) > VOICE_EVENTS_MOST:
                     del self.voice_events[:-VOICE_EVENTS_MOST]
+            if name in SY.EVENTS:
+                self.security.see(event)
+            if name in MMS.EVENTS:
+                self.missions.see(event, self.cmdr)
+            if name in ES.EVENTS:
+                made = self.edsm.see(event)
+                if made is not None:
+                    self.edsm_items.append(made)
+                    del self.edsm_items[:-ES.MOST]
             if name in ED.EVENTS:
                 made = self.eddn.see(event)
                 if made is not None:
@@ -1479,6 +1762,10 @@ class JournalWatcher:
             if name == "SendText":
                 self._chat_note(event)
                 continue
+
+            carrier = SHR.own_carrier(event)
+            if carrier:
+                self.own_carriers.add(carrier)
 
             if name == "Fileheader":
                 self.game_version = str(event.get("gameversion") or "")
@@ -1666,6 +1953,12 @@ class JournalWatcher:
             body = event.get("Body") or event.get("BodyName")
             if body:
                 self.body = str(body)
+                body_id = event.get("BodyID")
+                if isinstance(body_id, int) and not isinstance(body_id, bool):
+                    if len(self.body_ids) > 2000:
+                        self.body_ids.clear()
+                    self.body_ids[(self.system.strip().lower(),
+                                   str(body).strip().lower())] = body_id
             if name == "Touchdown" and event.get("Latitude") is not None:
                 self.pending_land = {
                     "system": self.system,
@@ -1761,6 +2054,7 @@ class JournalWatcher:
                 "landable": facts.get("landable"),
                 "distance_ls": facts.get("distance_ls"),
                 "planet_class": profile["planet_class"],
+                "ringed": bool(facts.get("ringed")),
                 "volcanism": profile["volcanism"],
                 "gravity_g": profile["gravity"],
                 "temperature_k": profile["temperature_k"],
@@ -2026,7 +2320,10 @@ class JournalWatcher:
                 "sell_price": price,
                 # TotalSale is the figure the game actually moved, so it
                 # wins; count x price only stands in when it is missing.
-                "total": whole(event.get("TotalSale")) or count * price,
+                # A line that carries TotalSale with nought in it paid
+                # nothing (1.204): only a line with none at all is worked out.
+                "total": (whole(event.get("TotalSale")) if "TotalSale" in event
+                          else count * price),
                 # Nothing that came out of the ground was ever paid for, so
                 # on a real haul this is zero. It is carried anyway, because
                 # a hold of bought goods going over the same counter at the
@@ -2421,16 +2718,12 @@ class JournalWatcher:
                              "cmdr": self.cmdr})
 
     def _record_mining_event(self, name, line, event):
-        """Log a surface-mining event and pull a commodity out of it if named.
-
-        The schema is undocumented so far, so this keeps a copy of everything
-        the game writes. If Frontier names the deposit, the type fills itself
-        in; if not, the log shows exactly what is available to work with.
-        """
+        """Keep a copy of a mining-related event and take the commodity and
+        density from it when it names them."""
         self.last_event = name
         if name not in self.unknown_events:
             self.unknown_events.add(name)
-            if not EVENT_LOG:
+            if not EVENT_LOG or self.no_log:
                 return self._detect(event)
             try:
                 with open(EVENT_LOG, "a", encoding="utf-8") as fh:

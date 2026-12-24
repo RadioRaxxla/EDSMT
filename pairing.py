@@ -1,6 +1,7 @@
 """Pairing EDSMT with the commander's member page on radioraxxla.com (1.10040).
 
-The member page - sign in with Discord, then Tools - makes a pairing code:
+The member page - sign in on radioraxxla.com to your Radio Raxxla account, then
+Tools - makes a pairing code:
 eight letters and digits such as PWP4-ZQMA, good for one use and ten
 minutes. EDSMT hands the code in once and gets a token back once; the member
 page keeps only a fingerprint of it, lists the computer, and revokes it.

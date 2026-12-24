@@ -49,16 +49,26 @@ def tonne(what, t, srv="7", lat=10.0, lon=20.0, **kw):
 print("== one rig on its commodity: exact ==")
 rigs = [{"n": 1, "lat": 10.0, "lon": 20.0, "at": T0, "commodity": "Platinum", "srv": "7"},
         {"n": 2, "lat": 10.001, "lon": 20.0, "at": T0, "commodity": "Gold", "srv": "7"}]
-check("a rig holds 12", RF.RIG_HOLDS_T == 12)
-check("nothing counted to begin with", RF.count(rigs[0]) == 0 and RF.text(rigs[0]) == "0/12")
+check("a full rig gives 11, or 12 at the most", (RF.RIG_GIVES_T, RF.RIG_HOLDS_T) == (11, 12))
+check("nothing counted to begin with", RF.count(rigs[0]) == 0 and RF.text(rigs[0]) == "0/11")
 got = RF.credit(rigs, tonne("Platinum", T0 + 60))
 check("a tonne of its commodity is put against it", got is rigs[0] and RF.count(rigs[0]) == 1)
 check("the other rig is not touched", RF.count(rigs[1]) == 0)
-for k in range(11):
+for k in range(9):
     RF.credit(rigs, tonne("platinum", T0 + 70 + k))
-check("twelve: full, and exact", RF.is_full(rigs[0]) and RF.text(rigs[0]) == "12/12", RF.text(rigs[0]))
-check("a full rig takes no more", RF.credit(rigs, tonne("Platinum", T0 + 200)) is None
+check("ten: not yet", not RF.is_full(rigs[0]) and RF.text(rigs[0]) == "10/11")
+RF.credit(rigs, tonne("platinum", T0 + 79))
+check("eleven: emptied, and exact", RF.is_full(rigs[0]) and RF.text(rigs[0]) == "11/11", RF.text(rigs[0]))
+RF.credit(rigs, tonne("platinum", T0 + 80))
+check("the odd twelfth is still its own", RF.is_full(rigs[0]) and RF.text(rigs[0]) == "12/12", RF.text(rigs[0]))
+check("after twelve the run is over", RF.credit(rigs, tonne("Platinum", T0 + 82)) is None
       and RF.count(rigs[0]) == 12)
+check("a tonne minutes later is the first of its next load",
+      RF.credit(rigs, tonne("Platinum", T0 + 400)) is rigs[0] and RF.text(rigs[0]) == "1/11",
+      RF.text(rigs[0]))
+import rigcharge as RCH
+check("a rig emptied once gets no recharge reminder on its next load",
+      RCH.due([rigs[0]], T0 + 420) == [] and RCH.due([dict(rigs[1])], T0 + 420) != [])
 check("a by-product or another commodity: no rig", RF.credit(rigs, tonne("Water", T0 + 60)) is None)
 check("a tonne from before the rig went down: not its",
       RF.credit(rigs, tonne("Gold", T0 - 600)) is None and RF.count(rigs[1]) == 0)
@@ -71,7 +81,7 @@ print("== two rigs on one commodity: the nearest, and marked as an estimate ==")
 pair = [{"n": 3, "lat": 10.0, "lon": 20.0, "at": T0, "commodity": "Osmium", "srv": "7"},
         {"n": 4, "lat": 10.01, "lon": 20.0, "at": T0, "commodity": "Osmium", "srv": "7"}]
 check("refined by rig 4: rig 4", RF.credit(pair, tonne("Osmium", T0 + 60, lat=10.0099)) is pair[1])
-check("both shown as estimates", RF.text(pair[0]) == "~0/12" and RF.text(pair[1]) == "~1/12",
+check("both shown as estimates", RF.text(pair[0]) == "~0/11" and RF.text(pair[1]) == "~1/11",
       (RF.text(pair[0]), RF.text(pair[1])))
 nowhere = [{"n": 5, "lat": 1.0, "lon": 1.0, "at": T0, "commodity": "Silver", "srv": "7", "t": 4},
            {"n": 6, "lat": 1.1, "lon": 1.0, "at": T0, "commodity": "Silver", "srv": "7", "t": 2}]
@@ -97,14 +107,17 @@ app.refresh_rigs_note = lambda: notes.append(1)
 app.rig_label = lambda rig: str(rig.get("n"))
 app.rigs_at = {"system": "Ega", "body": "Ega 1", "rhinos": ["7"],
                "rigs": [{"n": 1, "lat": 10.0, "lon": 20.0, "at": T0, "commodity": "Platinum", "srv": "7"}]}
-for k in range(11):
+for k in range(10):
     app.rig_fill(tonne("Platinum", T0 + 60 + k))
-check("each tonne counted on the rig", app.rigs_at["rigs"][0].get("t") == 11 and not flashes)
-check("and the rigs note redrawn", len(notes) == 11)
+check("each tonne counted on the rig", app.rigs_at["rigs"][0].get("t") == 10 and not flashes)
+check("and the rigs note redrawn", len(notes) == 10)
 app.rig_fill(tonne("Platinum", T0 + 100))
-check("the twelfth: RIG 1 FULL over the game", flashes and flashes[-1][0] == "RIG 1 FULL", flashes)
+check("the eleventh: RIG 1 EMPTIED over the game", flashes and flashes[-1][0] == "RIG 1 EMPTIED", flashes)
 check("and in words, saying it is counted from the journal",
-      lines and "Rig 1 full" in lines[-1] and "counted from the journal" in lines[-1], lines)
+      lines and "Rig 1 emptied" in lines[-1] and "counted from the journal" in lines[-1], lines)
+app.rig_fill(tonne("Platinum", T0 + 101))
+check("a twelfth is counted and not said again",
+      app.rigs_at["rigs"][0].get("t") == 12 and len(flashes) == 1, flashes)
 check("on another body: nothing", app.rig_fill(tonne("Platinum", T0 + 60, body="Ega 2")) is None)
 check("each refined tonne goes to it", "self.rig_fill(note)" in inspect.getsource(A.EDSMT.tick))
 check("the rigs note shows each rig's count", "RF.text(" in inspect.getsource(A.EDSMT.refresh_rigs_note))

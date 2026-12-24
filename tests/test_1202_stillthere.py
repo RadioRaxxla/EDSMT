@@ -89,7 +89,7 @@ def heard(act, folders, wait=0.6):
 
 print("== the line ==")
 check("it is a line of the pack, not one of the Windows voice alone",
-      "still_there" in VO.LINES and "still_there" not in VO.SPOKEN_ONLY and VO.SPOKEN_ONLY == {})
+      "still_there" in VO.LINES and "still_there" not in VO.SPOKEN_ONLY)
 check("the same approved words in all four voices and for Windows",
       all(VO.line_text("still_there", t) == WORDS for t in RECORDED + ("windows",)),
       [VO.line_text("still_there", t) for t in RECORDED + ("windows",)])

@@ -51,6 +51,30 @@ def fresh_environment(environ=None, unpacked=None):
     return env
 
 
+def mend_library_path(environ=None, unpacked=None, linux=None):
+    """The one-file program on Linux: what it starts gets the system's own
+    libraries (1.204).
+
+    The one-file program tells the loader to look in its unpack folder first
+    (LD_LIBRARY_PATH), which it needs only while it starts itself. Left as
+    it is, the browser or the file manager opened from here is told the same
+    and can stop on a library older than its own. The value there was before,
+    which the packager keeps as LD_LIBRARY_PATH_ORIG, is put back; with none
+    kept the word is taken out. `environ` (the real one when none is given)
+    is changed in place. Nothing is done from source or on Windows.
+    """
+    environ = os.environ if environ is None else environ
+    folder = unpack_folder() if unpacked is None else str(unpacked or "")
+    linux = sys.platform.startswith("linux") if linux is None else bool(linux)
+    if not folder or not linux:
+        return
+    before = environ.pop("LD_LIBRARY_PATH_ORIG", None)
+    if before:
+        environ["LD_LIBRARY_PATH"] = before
+    else:
+        environ.pop("LD_LIBRARY_PATH", None)
+
+
 def start(command, popen=None, environ=None, unpacked=None, windows=None):
     """Start `command` as a program of its own and return it.
 

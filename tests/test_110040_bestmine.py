@@ -34,6 +34,10 @@ import bestmine as BM      # noqa: E402
 import survey as SV        # noqa: E402
 import zone as ZN          # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -267,9 +271,7 @@ app.community = Link()
 
 
 def pump(times=3):
-    for _ in range(times):
-        app.update_idletasks()
-        app.update()
+    settled(app, times)
 
 
 def settle(seconds=2.0):

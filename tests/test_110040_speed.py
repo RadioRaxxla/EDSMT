@@ -398,7 +398,10 @@ print("        the longest the window stood still: %.2f s, over %d beats (%s)" %
     gap, len(beats), ", ".join("%.2f" % g for g in sorted(gaps)[-4:])))
 check("the journal was read on its own thread, and the window said how far it had got",
       any(t.startswith("Reading your journal from the top") for t in said), said[:5])
-check("the window kept going: never still for %.1f s" % GAP_BUDGET_S, gap < GAP_BUDGET_S and len(beats) > 20,
+# Enough beats to show the window was turning while the read went on. The
+# read of this journal now takes under half a second on a desktop, so the
+# count asked for is small: it was 20, which a quick read no longer reaches.
+check("the window kept going: never still for %.1f s" % GAP_BUDGET_S, gap < GAP_BUDGET_S and len(beats) > 8,
       (gap, len(beats)))
 handover = max([b - a for a, b in zip(beats[-1:] + after, after)] or [99.0])
 print("        and when the app's reader took over: %.2f s" % handover)

@@ -16,6 +16,10 @@ TMP = tempfile.mkdtemp(prefix="edsmt-tabs-")
 os.environ["LOCALAPPDATA"] = os.path.join(TMP, "appdata")
 os.environ["HOME"] = TMP
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -61,9 +65,7 @@ app.updates.check = lambda *args, **kwargs: None
 
 
 def pump(times=4):
-    for _ in range(times):
-        app.update_idletasks()
-        app.update()
+    settled(app, times)
 
 
 pump()
@@ -99,7 +101,7 @@ def _tabs():
               isinstance(tool, cls) and tool.docked and tool.master is app.tool_area
               and not shells(), (type(tool).__name__, shells()))
         check("%s is on show in the map's place, and its button is lit" % key,
-              app.active_tab == key and tool.winfo_manager() == "grid"
+              app.active_tab == key and tool.winfo_manager() == "place"
               and app.plan.winfo_manager() == ""
               and app.tab_strip.lit == key)
         check("and the tab has the window's width: the rail steps aside (%s)" % key,

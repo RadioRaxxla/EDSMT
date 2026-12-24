@@ -93,14 +93,15 @@ except ImportError as _exc:
 @section("the layers: one switch each, starting where the map has always been")
 def _layers():
     names = [name for _k, name, _l, _d in MK.LAYERS]
-    check("border, circles to drive, range rings, waypoints, gaps, pointer, links",
-          names == ["border", "drive", "rings", "waypoints", "gaps", "pointer", "links"], names)
+    check("border, circles to drive, range rings, waypoints, gaps, pointer, links, the wing's kept ground",
+          names == ["border", "drive", "rings", "waypoints", "gaps", "pointer", "links", "wingkept"], names)
     check("each kept in settings under a name of its own",
           all(MK.setting_of(n).startswith("map_show_") for n in names)
           and len({MK.setting_of(n) for n in names}) == len(names))
     check("as it ships, everything that was drawn is still drawn; the new lines are off",
           MK.layers({}) == {"border": True, "drive": True, "rings": True, "waypoints": True,
-                            "gaps": True, "pointer": True, "links": False}, MK.layers({}))
+                            "gaps": True, "pointer": True, "links": False,
+                            "wingkept": True}, MK.layers({}))
     check("a switch turned off is off", MK.layers({"map_show_rings": False})["rings"] is False
           and MK.layers({"map_show_links": True})["links"] is True)
     prefs = {"layers": MK.layers({"map_show_gaps": False})}
@@ -513,11 +514,16 @@ def _menu():
     empty = viewport.to_canvas(-1200.0, 1200.0)
     menu = menu_at(*empty)
     labels = [label for kind, label in menu_entries(menu) if kind == "command"]
-    check("on open ground: Recentre, Planning circle here, the key",
-          labels == ["Recentre", "Planning circle here (4.5 km)", "Map key - what every mark is"],
+    check("on open ground: Recentre, Planning circle here, the ship drop, the key",
+          labels == ["Recentre", "Marker here", "Rig down here", "Marker at a position I paste...",
+                      "Plan rigs from a picture...",
+                     "Planning circle here (4.5 km)",
+                     "Where to set the ship down for this site · Beta", "Map key - what every mark is"],
           labels)
     switches = [label for kind, label in menu_entries(menu) if kind == "checkbutton"]
-    check("and a switch for every layer", switches == [label for _k, _n, label, _d in MK.LAYERS],
+    check("and a switch for every layer, after the two for how the map sits",
+          switches == ["Hold the map still on the signal", "Turn the map with me"]
+          + [label for _k, _n, label, _d in MK.LAYERS],
           switches)
     menu.destroy()
     plan.planning_ring = (500.0, 500.0)
@@ -566,7 +572,7 @@ def _menu():
           asked)
     del asked[:]
     for i in range(menu.index("end") + 1):
-        if menu.type(i) == "checkbutton" and menu.entrycget(i, "label") == "Range rings":
+        if menu.type(i) == "checkbutton" and menu.entrycget(i, "label") == MK.label_of("rings"):
             menu.invoke(i)
     check("a layer's switch says which, and that it is now off", asked == [("layer", ("rings", False))],
           asked)

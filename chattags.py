@@ -18,6 +18,7 @@ own prefix ("!rr" unless changed in Settings) is read as a command:
     !rr zoom                   global keys needs no joystick)
     !rr plan                   the rig planner: start or close the trace
     !rr skip                   the rig planner: skip this pin
+    !rr stop                   stop guiding to a far deposit (1.204)
 
 Only the commander's own messages are ever read (SendText, never the
 messages other commanders send), only when the switch in Settings is on,
@@ -306,14 +307,16 @@ def _deposit_words(tokens):
 
 HELP = ("Try: <commodity> h/m 4, <bearing> <distance> <commodity>, "
         "rig down 3, rig up 3, rigs up, centre, undo, signal, border, zoom, "
-        "plan, skip.")
+        "plan, skip, stop, seen.")
 
 # 1.10042: words that do what a key does. The first word, and any that may
 # follow it ("log signal", "plan rigs", "skip pin").
 KEY_WORDS = {"signal": "signal", "border": "border", "zoom": "zoom",
-             "plan": "plan", "skip": "skip_pin"}
+             "plan": "plan", "skip": "skip_pin", "stop": "stop_guiding",
+             "seen": "seen"}
 _KEY_EXTRA = {"signal": ("log",), "plan": ("rigs", "rig"), "skip_pin": ("pin",),
-              "border": (), "zoom": ()}
+              "border": (), "zoom": (), "stop_guiding": ("guiding", "guide"),
+              "seen": ("here", "it")}
 
 
 def _key_word(tokens):
@@ -335,7 +338,8 @@ def parse_command(message, prefix=DEFAULT_PREFIX):
     {"action": "rig_down", "rig": n or None}   {"action": "rig_up", "rig": n}
     {"action": "all_up"}   {"action": "centre"}   {"action": "undo"}
     {"action": "signal"}   {"action": "border"}   {"action": "zoom"}
-    {"action": "plan"}     {"action": "skip_pin"}
+    {"action": "plan"}     {"action": "skip_pin"}   {"action": "stop_guiding"}
+    {"action": "seen"}
     {"action": "error", "why": "..."} - addressed to EDSMT but not understood.
     """
     rest = addressed(message, prefix)

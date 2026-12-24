@@ -42,6 +42,7 @@ settings.json.bak
 settings-history/
 sessions.csv
 rigs.json
+rig-loads.json
 imported.json
 sessions-seen.json
 surfaceminingmap.csv

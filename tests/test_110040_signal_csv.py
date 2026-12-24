@@ -12,6 +12,7 @@ button.
 
     xvfb-run -a -s "-screen 0 1920x1200x24" python3.12 tests/test_110040_signal_csv.py
 """
+from waitlib import wait_until, settled
 import csv
 import os
 import sys
@@ -177,9 +178,7 @@ else:
     app.updates.check = lambda *a, **k: None
 
     def pump(times=3):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     pump(5)
     loc = app.store.set_location("Ega", "Ega 1", "2", lat=10.0, lon=20.0, radius_m=RADIUS,
@@ -202,7 +201,6 @@ else:
           [r["kind"] for r in got].count("deposit") == 2 and got[1]["kind"] == "signal", [r["kind"] for r in got])
     check("and it says where the file went", any(out in s for s in said), said)
     win = A.EditLocationWindow(app, row)
-    pump(3)
     found = []
 
     def walk(widget):
@@ -211,7 +209,12 @@ else:
                 found.append(child)
             walk(child)
 
-    walk(win)
+    def look():
+        del found[:]
+        walk(win)
+        return len(found) == 1
+
+    wait_until(look, lambda: pump(1), 5.0, "the Export CSV button")
     check("the signal editor has an Export CSV button", len(found) == 1, len(found))
     win.destroy()
     pump(2)

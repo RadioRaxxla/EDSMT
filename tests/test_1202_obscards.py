@@ -10,7 +10,7 @@ on one baseline, and the indented commodity rows do too.
 The Earnings cards are on OBS too (1.202): "intergrate these into the obs
 overlay" - "Remember the obs cards please". A page of their own, /cards, a
 Browser Source he places where he likes, one switch for each of the thirteen
-cards in Settings > Overlay > Streaming (Time, Mined, t/hr, Est. value, Cr/hr,
+cards in Settings > Streamer > Streaming (Time, Mined, t/hr, Est. value, Cr/hr,
 Rhino full and Ship full on to start with), the figures the Map band shows
 and on its step, and dashes with no session. The first half of this file
 checks the page and /state.json without the app; the second builds the app,
@@ -42,6 +42,10 @@ os.environ["XDG_DATA_HOME"] = os.path.join(TMP, "xdg")
 os.environ["HOME"] = TMP
 
 import streamout as SO     # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
 
 fails = []
 
@@ -149,7 +153,8 @@ def browse(url, sizes):
             if ok.returncode != 0:
                 continue
             done = subprocess.run([exe, "-c", _BROWSER, url, json.dumps(sizes), chrome],
-                                  capture_output=True, text=True, timeout=180)
+                                  capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=180)
             if done.returncode == 0:
                 return json.loads(done.stdout.strip().splitlines()[-1])
             print("  NOTE  the browser check could not run: %s" % done.stderr.strip()[-300:])
@@ -201,7 +206,7 @@ state = SO.stream_state(cmdr="Raxxla One", cards=shown, cards_label="CURRENT SES
 check("/state.json lists every card in order, as name, figure and on",
       state["cards"] == shown and state["cards_label"] == "CURRENT SESSION", state["cards"][:2])
 check("and still has every key it had, with the schema number as it was",
-      OLD_KEYS <= set(state) and state["schema"] == SO.SCHEMA == 1 and set(state) - OLD_KEYS == {"cards", "cards_label"},
+      OLD_KEYS <= set(state) and state["schema"] == SO.SCHEMA == 1 and set(state) - OLD_KEYS == {"cards", "cards_label", "goal", "scope", "merit_goal"},
       sorted(set(state) ^ OLD_KEYS))
 empty = SO.stream_state()
 check("with no cards handed in: an empty list and no label, never missing",
@@ -225,11 +230,11 @@ page = SO.CARDS_PAGE
 hud = re.search(r"#hud \{([^}]*)\}", page)
 check("the page is as clear as the overlay: nothing behind it, a panel only behind each card",
       "background: transparent" in page and hud is not None and "background" not in hud.group(1)
-      and re.search(r"\.card \{[^}]*background: var\(--panel\)", page) is not None)
+      and re.search(r"\.card \{[^}]*background-color: var\(--panel\)", page) is not None)
 check("it wears the same fonts, shadow, colours and one-second refresh as the overlay",
       all(part in page and part in SO.OVERLAY_PAGE for part in (
-          'font-family: Consolas, "Cascadia Mono", "DejaVu Sans Mono", monospace',
-          "text-shadow: 0 0 3px #000, 0 2px 4px #000", "--panel: rgba(11, 7, 5, 0.62)",
+          "font-family: var(--words)", '--words: "EDSMT Rajdhani"',      # 1.204: the one look (cardlook.py)
+          "text-shadow: 0 0 3px #000, 0 2px 4px #000", SO._ROOT.split("\n")[-1].strip().split(";")[0],
           "setTimeout(ask, 1000)", 'fetch("state.json", { cache: "no-store" })', "theme(s, 0.62)")))
 check("it shows the cards that are on, and the session they are of, and loads nothing from outside",
       "c.on !== true" in page and "s.cards_label" in page and "NO SESSION" in page
@@ -312,9 +317,7 @@ app._cards_at = 1e12            # the tick does not redraw the band under the ch
 
 
 def pump(times=6):
-    for _ in range(times):
-        app.update_idletasks()
-        app.update()
+    settled(app, times)
 
 
 def iso(seconds):
@@ -436,7 +439,7 @@ check("the coverage figure is kept between its own steps, never dropped",
 check("the band's own cards call is the same one function", "self.band_figures(now)" in inspect.getsource(A.EDSMT.show_map_cards)
       and "map_band_figures(" not in inspect.getsource(A.EDSMT.stream_cards))
 
-print("== Settings > Overlay > Streaming ==")
+print("== Settings > Streamer > Streaming ==")
 win = A.SettingsWindow(app)
 pump(4)
 saved, said = [], []
@@ -451,7 +454,7 @@ def keep_and_apply(data):
 app.apply_settings = keep_and_apply
 win.say = lambda text, colour=None: said.append(str(text))
 try:
-    inside = set(walk(win.pages["Overlay"]))
+    inside = set(walk(win.pages["Streamer"]))
     switches = {}
     for name in A.MAP_CARDS:
         key = SO.card_key(name)
@@ -468,7 +471,8 @@ try:
     buttons = getattr(win, "stream_copy", {})
     # 9 Dec 2026: the hologram's page has one too, in the same row.
     check("and a Copy button for the cards address beside the others",
-          sorted(buttons) == ["/cards", "/hologram", "/overlay", "/viewer"] and buttons["/cards"] in inside
+          sorted(buttons) == ["/alerts", "/bar", "/cards", "/hologram", "/overlay", "/panel", "/scope", "/strip", "/viewer"]
+          and buttons["/cards"] in inside
           and buttons["/hologram"] in inside and getattr(buttons["/hologram"], "_edsmt_tip", "")
           and getattr(buttons["/cards"], "_edsmt_tip", ""), sorted(buttons))
     box = win.fields.get("stream_port")

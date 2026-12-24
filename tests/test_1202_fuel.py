@@ -96,6 +96,7 @@ app = types.SimpleNamespace(settings={"overlay_status_tph": False, "overlay_stat
                                       "overlay_status_fill": False},
                             watcher=watcher, earnings=None)
 app.fill_lines = lambda run=None, now=None: {}
+app.best_status_text = lambda now=None: None      # the Best to mine line (1.204)
 lines = E.EDSMT.status_lines(app)
 check("0.47 t, not 0.00 t", lines.get("fuel") == ("0.47 t", False), lines)
 watcher.fuel_reservoir, watcher.low_fuel = 0.04, True

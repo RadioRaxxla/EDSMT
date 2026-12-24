@@ -432,10 +432,11 @@ def sync(listing, fetch, root, vault, most=0, skip=(), fetch_archive=None, no_ar
 
 
 def auth(perks_state, staff_token):
-    """The header that asks for the packs: a supporter's grant, else a staff
-    key (staff have every voice), else None - nothing is asked."""
+    """The header that asks for the packs: a supporter's or a tester's
+    grant, else a staff key (staff have every voice), else None - nothing
+    is asked."""
     state = perks_state or {}
-    if state.get("supporter") and state.get("grant"):
+    if (state.get("supporter") or state.get("tester")) and state.get("grant"):
         return {"Authorization": "Bearer " + str(state["grant"])}
     token = str(staff_token or "").strip()
     if token:

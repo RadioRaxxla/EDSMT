@@ -119,6 +119,9 @@ blind = store.add_deposit(system="HR 7280", body="HR 7280 A 3", location="5", co
                           recorded="2026-09-21T10:00:00Z")
 
 app.here = lambda: ("Ega", "Ega A 1")
+# 1.204: this starts from a folded list; opening on the body you are on has
+# its own test (test_1204_sitesopenhere.py).
+app.settings["sites_open_here"] = False
 shown_tabs = []
 app.show_map = lambda: shown_tabs.append("map")
 win = app.open_sites()
@@ -358,6 +361,11 @@ check("ticks only the materials worth a trip", ticked == sorted(A.MT.worth_minin
                                                                                  app.market_prices())),
       ticked)
 check("and that is fewer than all", 0 < len(ticked) < len(picker.ticks), len(ticked))
+row = [w for frame in picker.winfo_children() for w in frame.winfo_children()
+       if isinstance(w, A.ctk.CTkButton) and w.cget("text") in ("All", "None", "The thirteen", "Worth mining only")]
+check("all four quick buttons are drawn as wide as their words need", len(row) == 4
+      and all(w.winfo_width() >= w.winfo_reqwidth() for w in row),
+      [(w.cget("text"), w.winfo_width(), w.winfo_reqwidth()) for w in row])
 picker.destroy()
 
 print("== C16: the saved picture circles the top patches at the map's own width ==")

@@ -17,6 +17,7 @@ What goes in it, and what never does:
 Nothing here touches a widget. The app writes the zip and opens its folder.
 """
 
+import getpass
 import json
 import os
 import platform
@@ -57,13 +58,14 @@ NEVER_WORDS = (
     "your community token",
     "any Discord webhook address",
     "your wing code or member ID",
+    "your Twitch sign-in",
     "the name of your home folder (it reads \"~\")",
 )
 
 # Settings named outright, whatever they are called by the time a new one is
 # added: the pattern below catches the rest.
 SECRET_KEYS = {"inara_api_key", "community_token", "discord_webhook",
-               "discord_webhooks", "wing_code", "wing_member"}
+               "discord_webhooks", "wing_code", "wing_member", "own_carriers"}
 _SECRET_NAME = re.compile(r"(token|grant|secret|password|webhook|api_?key|_key$|^key$)", re.I)
 _WEBHOOK = re.compile(r"https?://(?:[\w.-]+\.)?discord(?:app)?\.com/api/webhooks/\S+", re.I)
 _API_KEY_FIELD = re.compile(r'("?(?:apiKey|api_key|token|Authorization)"?\s*[:=]\s*)"?[^"\s,}]+"?', re.I)
@@ -115,6 +117,28 @@ def secret_values(settings):
     return sorted(found, key=len, reverse=True)
 
 
+# Files in the data folder that hold a sign-in and nothing else. They never
+# go in a bundle, and what they hold is taken out of every text as well.
+SIGN_IN_FILES = ("twitch.token",)
+
+
+def file_secrets(data_dir):
+    """Every secret a sign-in file in `data_dir` holds, longest first; an
+    empty list when there is none or it cannot be read."""
+    found = set()
+    for name in SIGN_IN_FILES:
+        try:
+            with open(os.path.join(str(data_dir or ""), name), encoding="utf-8") as handle:
+                data = json.load(handle)
+        except (OSError, ValueError, UnicodeDecodeError):
+            continue
+        if isinstance(data, dict):
+            for key, value in data.items():
+                if is_secret_key(key) and isinstance(value, str) and len(value.strip()) >= 4:
+                    found.add(value.strip())
+    return sorted(found, key=len, reverse=True)
+
+
 def _clean_value(value):
     """A secret value as it goes in the bundle: "[removed]" if it is set,
     as it is if not; a list of rows keeps each row with only its secret
@@ -141,9 +165,31 @@ def clean_settings(settings):
     return out
 
 
-def scrub(text, secrets=(), home=None):
+# 1.204 (row 813): a user folder is the commander's account name, often a real
+# name. The home folder is swapped for ~ below, but a path on another drive,
+# a redirected Documents folder or another account's folder was not.
+_USER_FOLDER = re.compile(
+    r"(?:[A-Za-z]:[\\/]+Users[\\/]+|/Users/|/home/)(?!(?:Public|Default|All Users)(?:[\\/\s]|$))"
+    r"[^\\/\s\"'<>|:*?,;]+", re.I)
+_GENERIC_ACCOUNTS = frozenset(("user", "users", "admin", "administrator", "root", "default",
+                               "public", "owner", "guest"))
+
+
+def account_name():
+    """The sign-in name of this account, or "" when it is too common a word to
+    take out of a text."""
+    try:
+        name = getpass.getuser()
+    except Exception:
+        return ""
+    return name if len(name) >= 4 and name.lower() not in _GENERIC_ACCOUNTS else ""
+
+
+def scrub(text, secrets=(), home=None, account=None):
     """`text` with every secret value, webhook address and key field removed,
-    and the home folder's name shortened to ~."""
+    and the home folder's name shortened to ~; any other user folder
+    shortened to ~ too, and the account's own name taken out wherever it
+    stands alone."""
     text = str(text)
     for value in secrets:
         if len(value) >= 4:
@@ -155,6 +201,11 @@ def scrub(text, secrets=(), home=None):
     if home and len(home) > 3:
         for form in {home, home.replace("\\", "/"), home.replace("/", "\\")}:
             text = re.sub(re.escape(form), "~", text, flags=re.I)
+    text = _USER_FOLDER.sub("~", text)
+    if account is None:
+        account = account_name() if home is None else ""
+    if account:
+        text = re.sub(r"(?<![\w])%s(?![\w])" % re.escape(account), "[user]", text, flags=re.I)
     return text
 
 
@@ -240,7 +291,7 @@ def make_bundle(dest_dir, data_dir, settings, version, build="", when=None,
     caller's to report."""
     os.makedirs(dest_dir, exist_ok=True)
     path = os.path.join(dest_dir, bundle_name(version, when, prefix))
-    secrets = secret_values(settings)
+    secrets = secret_values(settings) + file_secrets(data_dir)
     listing = []
     try:
         for name in sorted(os.listdir(data_dir)):

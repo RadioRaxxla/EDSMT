@@ -68,6 +68,9 @@ import edsmt as A   # noqa: E402
 class FakeEarnings:
     _rows = [{"id": 1}, {"id": 2}]
     _cell = staticmethod(A.EarningsWindow._cell)
+    # 1.204: the export follows the Sessions switch, sessions or months.
+    for _name in ("_by_month", "_shown_rows", "_table_row", "_table_headers"):
+        locals()[_name] = getattr(A.EarningsWindow, _name)
 
     def _sorted(self, rows):
         return rows

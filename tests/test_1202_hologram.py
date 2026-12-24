@@ -1410,8 +1410,10 @@ class Stub:
     def trouble(self, stage, exc):
         self.troubles.append((stage, exc))
 
+    supporter = True       # 1.204: the hologram comes with supporter voices
+
     def packs_allowed(self):
-        return False
+        return self.supporter
 
     def __getattr__(self, name):
         if name.startswith("hologram_") or name == "stream_colours":
@@ -1442,6 +1444,12 @@ check("with nothing left to show the looking stops by itself", app._holo_on is F
 check("and the last thing the overlay was shown is nothing", app.overlay.views[-1] == HG.NOTHING)
 check("none of it was a fault", app.troubles == [], app.troubles)
 
+free = Stub()
+free.supporter = False
+free._holo_look = time.monotonic() + 999
+free.holo.sent(free.holo.line("celestia", sound, []), time.monotonic())
+check("without supporter voices a voice speaking starts nothing", free.hologram_tick() is False and free.later == []
+      and free.overlay.views == [])
 off = Stub({"hologram": False})
 off._holo_look = time.monotonic() + 999
 off.holo.sent(off.holo.line("celestia", sound, []), time.monotonic())
@@ -1496,7 +1504,7 @@ finally:
 
 source = open(os.path.join(REPO, "edsmt.py"), encoding="utf-8").read()
 check("the speaker tells the hologram's timeline", "self.voice.heard = self.holo" in source)
-check("the quick tick is where a hologram is started from", re.search(r"finally:\n\s+self\.hologram_tick\(\)\n\s+self\.after\(FAST_TICK_MS, self\.fast_tick\)", source) is not None)
+check("the quick tick is where a hologram is started from", re.search(r"finally:\n\s+self\.hologram_tick\(\)\n(?:\s+self\.\w+\(\)\n)*\s+self\.after\(FAST_TICK_MS, self\.fast_tick\)", source) is not None)
 check("Settings has a tab for the hologram, after the overlay's", "Hologram" in E.SETTINGS_TABS
       and E.SETTINGS_TABS.index("Hologram") == E.SETTINGS_TABS.index("Overlay") + 1 and 'body = self.pages["Hologram"]' in source)
 check("with its switch, when it shows, what a voice with no film shows, its box and the films' colour",

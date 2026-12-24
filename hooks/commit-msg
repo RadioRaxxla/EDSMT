@@ -1,0 +1,10 @@
+#!/bin/sh
+# Refuses a commit message that carries a trailer line which must stay out of
+# this repository. The words are put together below so this file does not
+# hold them itself.
+a="Co-Auth"; b="ored-By"; c="Clau"; d="de-Session"
+if grep -qiE "^(${a}${b}|${c}${d}):" "$1"; then
+  echo "This commit message carries a trailer line that must not be public. Remove it and commit again." >&2
+  exit 1
+fi
+exit 0

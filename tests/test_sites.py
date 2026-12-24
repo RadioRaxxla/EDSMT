@@ -278,9 +278,14 @@ for _node in _ast.walk(_tree):
 # the key (or joystick button) the commander bound to it.
 # 1.202: open_site_walk brings the walk-through forward when it is asked for
 # again - from Help or the button on the welcome window, each a click.
+# 1.204: open_patch_notes and open_rig_shot bring their one window forward
+# when it is asked for again - the Full patch notes button, the map's
+# right-click menu or the button in Settings, each a click.
 check("only windows opened by a click, a typed box and the key capture do",
       set(_raisers) == {"open_sites", "open_land", "open_materials", "_capture", "show",
                         "open_site_walk",
+                        # 1.204: where to land, opened from Help - a click.
+                        "open_ship_stops",
                         "show_tab", "lift", "focus_force", "pop_out",
                         "_paint_dock_button", "show_welcome", "_hold_keyboard",
                         "open_map_key", "light", "show_sites_key",
@@ -295,7 +300,8 @@ check("only windows opened by a click, a typed box and the key capture do",
                         # 1.202: open_settings brings the one Settings window forward when it
                         # is asked for again - the Settings button, Help, the welcome window
                         # or a link naming a tab, each a click.
-                        "open_settings"},
+                        "open_settings",
+                        "open_patch_notes", "open_rig_shot"},
       _raisers)
 
 print("== every copy goes through the one clipboard writer ==")
@@ -337,6 +343,7 @@ class _Bar:
     def grid_remove(self): self.calls.append("grid_remove"); self.managed = False
     def place(self, **kw): self.calls.append("place")
     def place_forget(self): self.calls.append("place_forget"); self.mapped = False
+    def after(self, _ms, _look): pass
 stuck = _Bar(managed=True, mapped_after_forget=True)
 A.ScrollTable._toggle(stuck, "0.0", "1.0", {})
 check("forgotten with grid_forget, which the toolkit does not undo",

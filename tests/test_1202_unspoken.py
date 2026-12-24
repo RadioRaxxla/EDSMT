@@ -119,7 +119,7 @@ app.land_rows = lambda system, landable_only=True: list(rows)
 window = Thing(table=table, app=app, _system=lambda: "Ega", _shown_for=None,
                show_all=Thing(get=lambda: False), _best=lambda *a: None,
                _carrying=lambda: [], _summarise=lambda system: None,
-               _sorted=lambda r: r, _land_row=None, _buttons=None,
+               _sorted=lambda r: r, _own=lambda r, system="": r, _land_row=None, _buttons=None,
                _sort_column=0, _sort_reverse=False, sort_by=None,
                _advice=lambda system: "none", say=lambda *a, **kw: None)
 A.LandWindow._paint(window)

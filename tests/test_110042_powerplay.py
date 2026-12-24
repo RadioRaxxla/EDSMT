@@ -623,7 +623,7 @@ def _counts_search():
             reader.calls[reads:])
         check("only the newer answer is drawn - the older one is ignored",
               len(drawn) == 1 and count_rows(win).get("Reach 003") == "Reinforce"
-              and count_rows(win).get("Reach 000") == "Nothing",
+              and count_rows(win).get("Reach 000") == "No merits",
               (len(drawn), count_rows(win).get("Reach 000")))
     finally:
         grid.show = real_show

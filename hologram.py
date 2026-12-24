@@ -56,6 +56,11 @@ HOLD_S = 0.45
 FADE_OUT_S = 0.5
 # Sound is heard this long after the player says it has started.
 LATENCY_MS = 60
+# 1.204: that figure is a setting, judged by eye on the PC it runs on. Below
+# nought shows the face ahead of the player's mark, for a screen that is
+# itself slow to show it.
+LATENCY_MIN_MS = -200
+LATENCY_MAX_MS = 500
 # The loudness of a recording is kept as one figure for each of these.
 LEVEL_STEP_MS = 40
 # A line the player never says it started, or never says it finished, is
@@ -388,6 +393,16 @@ View = collections.namedtuple("View", "theme alpha film level speaking rising ag
 NOTHING = View(None, 0.0, None, 0.0, False, False, 0.0)
 
 
+def clean_latency(value):
+    """The sound lag as whole milliseconds between LATENCY_MIN_MS and
+    LATENCY_MAX_MS; LATENCY_MS for anything that is not a number."""
+    try:
+        ms = int(round(float(str(value).strip().lower().replace("ms", "").strip())))
+    except (TypeError, ValueError, OverflowError):
+        return LATENCY_MS
+    return max(LATENCY_MIN_MS, min(LATENCY_MAX_MS, ms))
+
+
 class Timeline:
     """What the hologram shows at a moment, from what the player is told to
     play and what it says back.
@@ -404,6 +419,8 @@ class Timeline:
 
     def __init__(self):
         self._lock = threading.Lock()
+        # 1.204: how long after the player's mark the sound is heard here.
+        self.latency_ms = LATENCY_MS
         self._lines = collections.deque()
         self._alpha = 0.0
         self._seen = None
@@ -456,7 +473,7 @@ class Timeline:
         with self._lock:
             for line in self._lines:
                 if line.started is None:
-                    line.started = now + LATENCY_MS / 1000.0
+                    line.started = now + clean_latency(self.latency_ms) / 1000.0
                     break
 
     def ended(self, now):

@@ -367,8 +367,8 @@ pump(0.3)
 check("Sessions are a tree view table with every session in it",
       isinstance(ledger.scroller, A.NativeTable) and ledger.scroller.row_count() == len(ledger._rows) >= 300,
       (type(ledger.scroller).__name__, ledger.scroller.row_count() if hasattr(ledger.scroller, "row_count") else None))
-check("each session row carries its card and delete buttons",
-      [b[0] for b in ledger.scroller.actions_for(0)][-2:] == ["card", "delete"],
+check("each session row carries its card, report page and delete buttons",
+      [b[0] for b in ledger.scroller.actions_for(0)][-3:] == ["card", "page", "delete"],
       [b[0] for b in ledger.scroller.actions_for(0)])
 check("a sold session reads green", any(ledger.scroller.row_tone(i) == "good" for i in range(4)))
 

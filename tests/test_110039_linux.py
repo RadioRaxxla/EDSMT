@@ -32,6 +32,10 @@ os.environ["HOME"] = TMP
 
 import journal as JN       # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -577,7 +581,7 @@ def _packaging():
           "x11keys" in spec and "Xlib" in spec)
     yml = read(".github", "workflows", "build.yml")
     jobs = yml.split("\njobs:\n")[1]
-    check("a separate linux job on ubuntu", "\n  linux:\n" in jobs and "ubuntu-latest" in jobs.split("\n  linux:\n")[1])
+    check("a separate linux job on ubuntu", "\n  linux:\n" in jobs and "ubuntu-22.04" in jobs.split("\n  linux:\n")[1])
     linux = jobs.split("\n  linux:\n")[1].split("\n  release:\n")[0]
     check("it runs the tests under xvfb", "xvfb-run" in linux and "tests/run_all.py" in linux)
     check("builds the one-file spec", "build/EDSMT-onefile.spec" in linux)
@@ -655,9 +659,7 @@ app.community = Link()
 
 
 def pump(times=3):
-    for _ in range(times):
-        app.update_idletasks()
-        app.update()
+    settled(app, times)
 
 
 def words_in(widget):

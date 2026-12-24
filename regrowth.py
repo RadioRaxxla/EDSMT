@@ -23,11 +23,19 @@ and a few rules over those two dates:
   * tonnes refined at it since it was marked mean it has grown back, so the
     next time it is worked out that is a new depletion, with a new first date.
 
+Until the reports have measured it, the commander's own records can (1.204,
+own_measure): every deposit marked back leaves a note with the days it had
+been worked out, and with MIN_SEEN of those their middle value stands in for
+the fortnight. Those days run to when it was FOUND full, so it may have been
+back sooner. The last look that found it still empty is the other end, and is
+kept in the same note; the two ends are said as a range.
+
 No window code in here: everything is a function of a deposit row and a
 clock, so the whole timeline can be checked day by day.
 """
 
 import calendar
+import functools
 import math
 import re
 import time
@@ -36,6 +44,15 @@ import survey as SV
 
 HOLD_DAYS = 14
 RECHECK_DAYS = 7
+
+# 1.204: how long a deposit takes to come back has not been measured from
+# recorded sessions, so the fortnight above is a guess and is said to be one.
+# Measuring it needs the commander's own sessions; once it has been done,
+# put the measured days in MEASURED_HOLD_DAYS and set the flag True. Nothing
+# else needs to change: hold_days() is the one place the figure is read.
+REFORMATION_MEASURED = False
+MEASURED_HOLD_DAYS = None
+ESTIMATE_TEXT = "the time to wait is an estimate - not measured yet"
 DAY = 86400.0
 
 # How close counts as having arrived at a deposit, for "it is due a look".
@@ -46,6 +63,130 @@ ARRIVED_M = 100.0
 BACK_TEXT = "may be back - needs a check"
 
 _NOTE_DATE = re.compile(r"(\d{2})/(\d{2})/(\d{4})(?:\s+(\d{2}):(\d{2}))?")
+
+
+def hold_days():
+    """The days after which a deposit with no community figure is due a
+    look: the measured time once REFORMATION_MEASURED, else the fortnight."""
+    if REFORMATION_MEASURED and MEASURED_HOLD_DAYS:
+        return float(MEASURED_HOLD_DAYS)
+    return float(HOLD_DAYS)
+
+
+def is_estimate(regrow_days=None):
+    """True while the wait before a recheck is a guess: no figure from the
+    community's reports and none measured here."""
+    return not regrow_days and not REFORMATION_MEASURED
+
+
+# How many of your own deposits seen back make a figure (1.204).
+MIN_SEEN = 3
+
+# When the game's own updates went live (UTC). Deposits found empty before one
+# were found with stock after it, sooner than they had been coming back, so a
+# return that spans an update says nothing about how long a deposit takes. The
+# numbered updates only, not the small fixes that follow them.
+GAME_UPDATES = ("2026-10-20T07:00:00Z", "2026-12-09T07:00:00Z")
+
+
+def spans_update(start, end):
+    """True when a game update went live between the two times (seconds)."""
+    return any(start < at < end for at in map(when_of, GAME_UPDATES) if at)
+
+
+def _line_time(line):
+    """The local date a note line ends with, as seconds, or None."""
+    found = _NOTE_DATE.search(line)
+    if not found:
+        return None
+    day, month, year, hour, minute = found.groups()
+    try:
+        return float(time.mktime((int(year), int(month), int(day),
+                                  int(hour or 12), int(minute or 0), 0, 0, 0, -1)))
+    except (OverflowError, ValueError):
+        return None
+
+
+# The lines set_active_changes(), first_tonne_changes() and
+# still_depleted_changes() write, and a mark lifted by editing the amount.
+_CAME_BACK = re.compile(r"Regrown(?: - the first tonne refined)? "
+                        r"\((?:depleted|worked out) (\d+) d(?: ago)?"
+                        r"(?:, still empty at (\d+) d)?\)")
+_LOOKED = re.compile(r"Rechecked: still depleted at (\d+) days")
+_LIFTED = re.compile(r"Amount .*\(was Depleted\)")
+
+
+@functools.lru_cache(maxsize=4096)
+def _days_back(notes, updates=()):
+    """(longest seen still empty, days to found full) for each time it came
+    back; the first is 0 when nobody looked. One that spans a game update is
+    left out. `updates` is only there so the answer kept is for that list."""
+    out, empty = [], 0
+    for line in notes.splitlines():
+        looked = _LOOKED.match(line)
+        if looked:
+            empty = max(empty, int(looked.group(1)))
+        elif _LIFTED.match(line):
+            empty = 0
+        elif line.startswith("Regrown"):
+            found = _CAME_BACK.match(line)
+            if found:
+                full = int(found.group(1))
+                seen = max(int(found.group(2) or 0), empty if empty <= full else 0)
+                at = _line_time(line[found.end():])
+                # The note keeps whole days, so it may have begun a day sooner.
+                refilled = at is not None and spans_update(at - (full + 1) * DAY, at)
+                # Under a day is a mark put on by mistake and taken off again.
+                if full >= 1 and not refilled:
+                    out.append((seen, full))
+            empty = 0
+    return tuple(out)
+
+
+def _empty_for(deposit, whole=False):
+    """Whole days it had been worked out at the last look that found it still
+    empty, 0 with no look. `whole` leaves out looks with a game update
+    between: it may have come back then and been worked out by somebody else."""
+    first = first_date(deposit)
+    if first is None:
+        return 0
+    return max([int((at - first) // DAY) for at in looks(deposit)
+                if at >= first and not (whole and spans_update(first, at))] or [0])
+
+
+def own_measure(deposits, commodity=""):
+    """{"count", "low", "high", "days"} from your own deposits seen back, or
+    None with fewer than MIN_SEEN. The commodity's own once it has that
+    many, else all of them. Returns that span a game update are left out.
+
+    "low" and "high" are the soonest and latest found full. "empty", when
+    there is one, is the longest any was seen still empty (one still worked
+    out counts). Where that is no later than "low" the two bracket the time
+    and "days" is "low"; otherwise "days" is the middle of those found full."""
+    wanted = SV.fold(SV.canonical(commodity or "") or "")
+    own, every = ([], []), ([], [])
+    for row in deposits or ():
+        seen = _days_back(str(row.get("notes") or ""), GAME_UPDATES)
+        now_empty = _empty_for(row, whole=True) if depleted(row) and not refined_since(row) else 0
+        groups = [every]
+        if wanted and SV.fold(SV.canonical(row.get("commodity") or "") or "") == wanted:
+            groups.append(own)
+        for back, empty in groups:
+            back.extend(seen)
+            empty.append(now_empty)
+    back, empties = own if len(own[0]) >= MIN_SEEN else every
+    if len(back) < MIN_SEEN:
+        return None
+    days = sorted(full for _empty, full in back)
+    middle = len(days) // 2
+    typical = days[middle] if len(days) % 2 else (days[middle - 1] + days[middle] + 1) // 2
+    out = {"count": len(days), "low": days[0], "high": days[-1], "days": typical}
+    empty = max([seen for seen, _full in back] + empties)
+    if empty:
+        out["empty"] = empty
+        if empty <= days[0]:
+            out["days"] = days[0]
+    return out
 
 
 def stamp(epoch):
@@ -154,7 +295,8 @@ def standing(deposit, now=None, regrow_days=None):
     """
     now = time.time() if now is None else now
     out = {"state": "intact", "age_days": None, "due": False, "text": "",
-           "off_in_days": None, "look_age_days": None, "looks": 0}
+           "off_in_days": None, "look_age_days": None, "looks": 0,
+           "estimate": False}
     if not depleted(deposit):
         return out
     first = first_date(deposit)
@@ -186,11 +328,11 @@ def standing(deposit, now=None, regrow_days=None):
     if regrow_days and (now - first) >= float(regrow_days) * DAY:
         out.update(state="back", due=True, text=BACK_TEXT)
         return out
-    if not regrow_days and age >= HOLD_DAYS:
-        out.update(state="look", due=True,
+    if not regrow_days and age >= hold_days():
+        out.update(state="look", due=True, estimate=is_estimate(regrow_days),
                    text="depleted %d days - recheck due" % age)
         return out
-    out.update(state="fresh",
+    out.update(state="fresh", estimate=is_estimate(regrow_days),
                text="depleted today" if age == 0 else "depleted %d d ago" % age)
     return out
 
@@ -198,7 +340,11 @@ def standing(deposit, now=None, regrow_days=None):
 def card_lines(deposit, now=None, regrow_days=None):
     """The lines a deposit's card adds, [] for one that is not depleted."""
     info = standing(deposit, now, regrow_days)
-    return [info["text"]] if info["text"] else []
+    if not info["text"]:
+        return []
+    if info["estimate"]:
+        return [info["text"], ESTIMATE_TEXT]
+    return [info["text"]]
 
 
 def mark_changes(deposit, now=None, regrow_days=None):
@@ -239,11 +385,18 @@ def still_depleted_changes(deposit, now=None, regrow_days=None):
     return changes, kind
 
 
+def _still_empty(deposit):
+    """", still empty at 15 d" for the note of one that has come back, or ""."""
+    days = _empty_for(deposit)
+    return ", still empty at %d d" % days if days else ""
+
+
 def set_active_changes(deposit, now=None):
     """Regrown: the depleted mark off, the amount unread (blank) until it
     is read again, the dates cleared. The note keeps what it was."""
     info = standing(deposit, now)
-    was = "" if info["age_days"] is None else " (depleted %d d)" % info["age_days"]
+    was = "" if info["age_days"] is None else \
+        " (depleted %d d%s)" % (info["age_days"], _still_empty(deposit))
     return {"amount": "", "depleted_at": "", "rechecks": "",
             "notes": SV.stamp_note((deposit or {}).get("notes"),
                                    "Regrown" + was)}
@@ -254,7 +407,8 @@ def first_tonne_changes(deposit, now=None):
     worked out: it has come back. The mark off, the amount unread (blank)
     until it is read again, the dates cleared, and the note says why."""
     info = standing(deposit, now)
-    was = "" if info["age_days"] is None else " (worked out %d d ago)" % info["age_days"]
+    was = "" if info["age_days"] is None else \
+        " (worked out %d d ago%s)" % (info["age_days"], _still_empty(deposit))
     return {"amount": "", "depleted_at": "", "rechecks": "",
             "notes": SV.stamp_note((deposit or {}).get("notes"),
                                    "Regrown - the first tonne refined" + was)}
@@ -272,6 +426,8 @@ def due_near(store, system, body, lat, lon, radius_m, now=None,
         return []
     out = []
     for row in store.at(system, body):
+        if not depleted(row):       # nothing to look at, so nothing to work out
+            continue
         days = regrow_days(row.get("commodity")) if callable(regrow_days) else regrow_days
         if not standing(row, now, days)["due"]:
             continue

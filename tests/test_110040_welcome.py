@@ -18,6 +18,10 @@ os.environ["LOCALAPPDATA"] = os.path.join(TMP, "appdata")
 os.environ["XDG_DATA_HOME"] = os.path.join(TMP, "xdg")
 os.environ["HOME"] = TMP
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -138,17 +142,18 @@ def _donate():
 @section("useful links: every button has a link or an action")
 def _links():
     labels = [label for label, _target, _note in WL.USEFUL_LINKS]
-    check("User guide, Report a bug, Changelog, Quick start",
-          labels == ["User guide", "Report a bug", "Changelog", "Quick start"], labels)
+    # 1.204: a report always comes with its support bundle (changed on purpose).
+    check("User guide, Report a problem, Changelog, Quick start",
+          labels == ["User guide", "Report a problem", "Changelog", "Quick start"], labels)
     for label, target, note in WL.USEFUL_LINKS:
-        ok = target == WL.TOUR or str(target).startswith(
+        ok = target in (WL.TOUR, WL.REPORT) or str(target).startswith(
             "https://github.com/RadioRaxxla/EDSMT")
         check("%s goes somewhere: %s" % (label, target), ok and note, (target, note))
     targets = dict((label, target) for label, target, _n in WL.USEFUL_LINKS)
     check("the guide is docs/GUIDE.md and the changelog CHANGELOG.md",
           targets["User guide"].endswith("/docs/GUIDE.md")
           and targets["Changelog"].endswith("/CHANGELOG.md"), targets)
-    check("a bug goes to the issues page", targets["Report a bug"].endswith("/issues"))
+    check("a problem is reported with its bundle", targets["Report a problem"] == WL.REPORT)
     check("Quick start is the tour", targets["Quick start"] == WL.TOUR)
 
 
@@ -396,12 +401,10 @@ if HAVE_DISPLAY:
 
     def pump(times=3):
         app = STATE["app"]
-        for _ in range(times):
-            try:
-                app.update_idletasks()
-                app.update()
-            except Exception:
-                pass
+        try:
+            settled(app, times)
+        except Exception:   # the window may be going
+            pass
 
     def settle_until(cond, seconds=6.0):
         """Wait for what the check is about, not for a number of loops."""
@@ -495,7 +498,9 @@ if HAVE_DISPLAY:
             check("%s is a button" % label, found is not None)
             if found is not None:
                 found.invoke()
-                check("and it opens %s" % target, OPENED[-1:] == [target], OPENED[-1:])
+                # A report opens the Discord, once its bundle is made.
+                goes = WL.DISCORD_URL if target == WL.REPORT else target
+                check("and it opens %s" % goes, OPENED[-1:] == [goes], OPENED[-1:])
         check("CHECK THE SETTINGS stands out near the top",
               "CHECK THE SETTINGS" in words and words.index("CHECK THE SETTINGS")
               < words.index("ONE MAP, EVERYBODY'S"), words[:14])
@@ -592,7 +597,7 @@ if HAVE_DISPLAY:
         go.invoke()
         check("the welcome closes", settle_until(lambda: not welcomes(), 3))
         opened = []
-        settle_until(lambda: opened.extend(w for w in app.winfo_children()
+        settle_until(lambda: opened.extend(w for w in app.tool_area.winfo_children()
                                            if isinstance(w, A.SettingsWindow)
                                            and w.winfo_exists()) or opened, 4)
         check("and Settings is open", len(opened) >= 1, app.winfo_children())
@@ -627,13 +632,19 @@ if HAVE_DISPLAY:
                   for i in range(app.help_menu.index("end") + 1)]
         # 1.10042: the map's key is on it too, after the tour, and it ends
         # with the voice packs link, named for what it is.
-        check("its menu: Welcome, Show me round, Map key, User guide, Report a bug, Changelog, What did it say?, Voice packs, A site from landing to leaving, Tidy my finds, Visited not updated, Keeping the map right",
+        check("its menu: Welcome, Show me round, Map key, User guide, Report a problem, Suggest an idea, Changelog, What did it say?, Voice packs, A site from landing to leaving, Tidy my finds, Visited not updated, Keeping the map right",
               labels == ["Welcome", "Show me round", "Map key - how to customise the map",
-                         "User guide", "Report a bug", "Changelog",
+                         "User guide",
+                         # 1.204: both make the support bundle (changed on purpose).
+                         "Report a problem", "Suggest an idea", "Changelog",
                          "What did it say? - the last spoken lines",
                          "Voice packs: HCS (affiliate link)",
                          # 1.202: what is by itself and what needs a press.
                          "A site from landing to leaving",
+                         # 1.204: the rig planner from a picture (changed on purpose).
+                         "Rig planner from a picture · Beta",
+                         # 1.204: stops for the ship (changed on purpose).
+                         "Where to land to scan a whole location · Beta",
                          # 1.202: your own doubles, merged into one (changed
                          # on purpose with Tidy my finds).
                          "Tidy my finds - merge doubles",
@@ -641,8 +652,13 @@ if HAVE_DISPLAY:
                          # answer can be opened again once it has been closed
                          # (changed on purpose: a tester could not find it).
                          "Visited, not updated - deposits left without an answer",
-                         # 1.10042: the how-to for checking the map, last.
-                         "Keeping the map right - checking deposits"],
+                         # 1.10042: the how-to for checking the map.
+                         "Keeping the map right - checking deposits",
+                         # 1.204: the radio and the system page (changed on purpose).
+                         "Radio Raxxla - play or stop · Beta",
+                         "Open this system's page in the browser",
+                         # 1.204: one press sends a support bundle, last.
+                         "Send a support bundle to the Radio Raxxla team"],
               labels)
         app.help_menu.invoke(0)
         check("Welcome opens it", settle_until(lambda: len(welcomes()) == 1))
@@ -651,7 +667,7 @@ if HAVE_DISPLAY:
         welcomes()[0].answer(True)
         settle_until(lambda: not welcomes(), 3)
         OPENED.clear()
-        app.help_menu.invoke(5)
+        app.help_menu.invoke(labels.index("Changelog"))
         check("Changelog opens the changelog", OPENED == [dict(
             (l, t) for l, t, _n in WL.USEFUL_LINKS)["Changelog"]], OPENED)
         toured = []

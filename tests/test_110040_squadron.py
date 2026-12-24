@@ -30,6 +30,10 @@ os.environ["HOME"] = TMP
 import squadshare as SQ  # noqa: E402
 import journal as J      # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -180,9 +184,7 @@ if HAVE_DISPLAY:
     app.worker.submit = lambda tag, fn: sent.append((tag, fn))
 
     def pump(times=3):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     def settle_until(cond, seconds=6.0):
         end = time.time() + seconds

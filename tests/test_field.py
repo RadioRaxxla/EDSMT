@@ -426,7 +426,7 @@ A.set_high_g({"high_g_warn": 2.0})
 class _Alarm:
     def __init__(self):
         self.up = []
-    def alarm(self, title, detail=""):
+    def alarm(self, title, detail="", clear=""):
         self.up.append(title)
         return True
     def end_alarm(self):

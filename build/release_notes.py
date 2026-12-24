@@ -77,15 +77,15 @@ def _sections(body):
     [(name, [words, ...]), ...] with New, Changed and Fixed first. A heading
     is filed under what it says before a dash ("New - a welcome window" is
     New, and every New is one list); a bullet is the words it opens with in
-    bold, on one line. A bullet that opens with none is detail, and stays in
+    bold, on one line, with (Beta) after them where the entry has it. A bullet that opens with none is detail, and stays in
     the patch notes."""
     found, names, name, bullet = {}, {}, None, None
 
     def close():
-        opened = re.match(r"\*\*(.+?)\*\*", " ".join(bullet)) if bullet else None
+        opened = re.match(r"\*\*(.+?)\*\*( \(Beta\))?", " ".join(bullet)) if bullet else None
         words = opened.group(1).strip().rstrip(".:,;").strip() if opened else ""
         if words and name:
-            found.setdefault(name, []).append(words)
+            found.setdefault(name, []).append(words + (opened.group(2) or ""))
 
     for line in (body or "").splitlines() + [""]:
         if line.startswith("### "):

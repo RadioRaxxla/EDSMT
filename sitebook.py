@@ -1,6 +1,7 @@
 """What My sites keeps beside the finds themselves (1.10035).
 
   * favourites  - a star on a site; the list can be narrowed to the starred;
+  * bodies      - your star and note on a body, for Where to land (1.204);
   * the bin     - a site you remove goes here, with every find and signal it
                   held, and stays for a number of days (Settings: "Keep the
                   bin for") before it goes for good; Restore puts it back;
@@ -17,6 +18,7 @@ import json
 import os
 import time
 
+import bodymarks as BMK
 import survey as SV
 
 FILE = "sitebook.json"
@@ -66,7 +68,8 @@ class SiteBook:
             data = {}
         favourites = data.get("favourites")
         trash = data.get("trash")
-        return {"favourites": [str(k) for k in favourites] if isinstance(favourites, list) else [],
+        return {"bodies": BMK.clean(data.get("bodies")),
+                "favourites": [str(k) for k in favourites] if isinstance(favourites, list) else [],
                 "trash": [t for t in trash if isinstance(t, dict)] if isinstance(trash, list) else []}
 
     def _write(self, data):
@@ -100,6 +103,18 @@ class SiteBook:
 
     def toggle_favourite(self, key):
         return self.set_favourite(key, not self.is_favourite(key))
+
+    # -- bodies (1.204) --------------------------------------------------
+
+    def bodies(self):
+        """{body key: {"star", "note"}}: your marks for Where to land."""
+        return self._read()["bodies"]
+
+    def mark_body(self, key, star=None, note=None):
+        """Change a body's star, its note or both. True when it was saved."""
+        data = self._read()
+        data["bodies"] = BMK.change(data["bodies"], key, star, note)
+        return self._write(data)
 
     # -- the bin ---------------------------------------------------------
 
@@ -304,6 +319,15 @@ def unmarked_refine(store, note, within_m, spots):
              "lat": lat, "lon": lon, "radius_m": radius}
     spots.append(dict(found))
     return found
+
+
+def still_there(prompt, system, body, lat, lon, within_m):
+    """Is (lat, lon) on this body still where the prompt's tonne was refined?"""
+    if (SV.fold(prompt["system"]), SV.fold(prompt["body"])) != \
+            (SV.fold(system), SV.fold(body)):
+        return False
+    return SV.surface_range_m(lat, lon, prompt["lat"], prompt["lon"],
+                              prompt["radius_m"]) <= within_m
 
 
 def refine_line(commodity, key=""):

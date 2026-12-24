@@ -27,6 +27,10 @@ os.environ["HOME"] = TMP
 
 import overlay as OV       # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -214,9 +218,7 @@ app.community.enabled = False
 
 
 def pump(times=3):
-    for _ in range(times):
-        app.update_idletasks()
-        app.update()
+    settled(app, times)
 
 
 def settle(seconds=1.0):
@@ -243,14 +245,14 @@ def _map():
     check("white to begin with (1.10042)", got == ["#ffffff"], (got, theme))
 
 
-@section("the app: Settings -> Theme has the colour, and a pick is kept")
+@section("the app: Settings -> Accessibility has the colour, and a pick is kept")
 def _settings():
     app.open_settings()
     settle(1.0)
-    window = [w for w in app.winfo_children() if isinstance(w, A.SettingsWindow)][-1]
+    window = [w for w in app.tool_area.winfo_children() if isinstance(w, A.SettingsWindow)][-1]
     box, options, _patch = window.colours["srv_colour"]
     # 1.10042: the box opens on White, which a new install is drawn in.
-    check("on the Theme tab, the theme's own first in the list, White picked",
+    check("the theme's own first in the list, White picked",
           options[0] == ("Theme's own", "") and str(box.get()) == "White", (options[:2], box.get()))
     box.set("#ff00aa")
     window.save()

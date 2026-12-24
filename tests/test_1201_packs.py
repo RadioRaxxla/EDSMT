@@ -9,7 +9,8 @@ They are Radio Raxxla's (ASSETS-LICENCE.txt) and play only within EDSMT.
   * voice.py finds a sealed recording like a plain one and plays it from
     memory; the comm sound and a distance's join of sealed recordings are
     kept sealed too;
-  * the free install holds one take of every Basic line, and nothing else.
+  * the free install holds one take of every Basic line, the Short wordings
+    of them, and nothing else.
 
     python tests/test_1201_packs.py
 """
@@ -262,7 +263,7 @@ if A is not None:
     app.settings["community_token"] = ""
     src = open(os.path.join(REPO, "edsmt.py"), encoding="utf-8").read()
     check("her hints, reactions and asides need the packs",
-          "or not self.packs_allowed():" in src.split("def follow_cues", 1)[1][:2500])
+          "or not self.packs_allowed():" in src.split("def follow_cues", 1)[1][:3500])
     check("the fetch answer is taken", "if tag == PX.JOB_TAG:" in src and "self.follow_packs(" in src)
 
 print("== the players take a sound as well as a file ==")
@@ -276,13 +277,18 @@ check("a later take's words come from take 1 when take 1 is what plays",
       VO.take_words(os.path.join("voice", "celestia", "online_2.wav.rrv"), "celestia")
       == VO.take_words(os.path.join("voice", "celestia", "online_2.wav"), "celestia"))
 
-print("== the free install: one take of every Basic line ==")
+print("== the free install: one take of every Basic line, and its Short wording ==")
 for theme in ("celestia", "ship_computer", "flight_controller", "on_air"):
     base = os.path.join(REPO, "voice", theme)
     names = sorted(os.path.relpath(os.path.join(d, f), base).replace(os.sep, "/")
                    for d, _s, fs in os.walk(base) for f in fs if f.endswith(".wav"))
+    # The Short wordings are free too (1.204): short/<line>.wav, one take each.
+    short = [name for name in names if name.startswith("short/")]
+    basic = [name for name in names if name not in short]
     check("%s: exactly the %d Basic lines" % (theme, len(VO.LINES)),
-          names == sorted("%s.wav" % line for line in VO.LINES), (len(names), names[:5]))
+          basic == sorted("%s.wav" % line for line in VO.LINES), (len(basic), basic[:5]))
+    stray = [name for name in short if name[len("short/"):-len(".wav")] not in VO.LINES]
+    check("%s: every Short recording is of a Basic line" % theme, not stray, stray)
 iss = open(os.path.join(REPO, "build", "installer.iss"), encoding="utf-8").read()
 check("an update clears the old program files first, so the moved recordings go",
       'Type: filesandordirs; Name: "{app}\\_internal"' in iss)

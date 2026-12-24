@@ -20,6 +20,10 @@ HEADER = "X-EDSMT-Key"
 # After the map says no (busy, too many keys from one address today), wait
 # this long before asking again.
 RETRY_S = 6 * 3600
+# With no answer at all (no connection), only this long.
+NO_ANSWER_S = 5 * 60
+# The map's words for a key it has no record of.
+UNKNOWN_SAYS = "does not know this copy of EDSMT's key"
 _SHAPE = re.compile(r"[A-Za-z0-9_-]{20,128}")
 
 
@@ -69,9 +73,21 @@ def from_reply(text):
     return key if valid(key) else ""
 
 
-def due(have, asked_at, now):
+def unknown(message):
+    """True for the map saying it has no record of the key it was sent. Not
+    for a key it has withdrawn: that one is never replaced."""
+    return UNKNOWN_SAYS in str(message or "")
+
+
+def wait_after(message):
+    """How long to leave it after asking for a key brought none: hours when
+    the map said no, minutes when nothing answered."""
+    return RETRY_S if "HTTP 4" in str(message or "") else NO_ANSWER_S
+
+
+def due(have, asked_at, now, wait=RETRY_S):
     """Whether to ask the map for a key now: when there is none, and not
-    within RETRY_S of the last time it said no."""
+    within `wait` of the last time it brought none."""
     if have:
         return False
-    return asked_at is None or now - asked_at >= RETRY_S
+    return asked_at is None or now - asked_at >= wait

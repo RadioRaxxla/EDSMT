@@ -56,7 +56,27 @@ REACTIONS = {"LaunchSRV": "react_launch_srv", "DockSRV": "react_dock_srv",
 FLAG_REACTIONS = {FLAG_OVERHEAT: "react_overheat", FLAG_LOW_FUEL: "react_low_fuel",
                   FLAG_SCOOPING: "react_scooping"}
 EVENTS = set(REACTIONS) | {"Cargo", "CargoTransfer", "Disembark", "MarketSell",
-                           "FSSBodySignals", "SAASignalsFound"}
+                           "FSSBodySignals", "SAASignalsFound", "UnderAttack", "HullDamage"}
+# 1.204: the ship sitting by the Rhino under fire. Said to everyone, not a
+# supporter's extra, and not again inside this.
+ATTACK_EVERY_S = 60
+# 1.204: the line about the ship's pips, on screen only, this long after the
+# first Rhino goes out - after the notices the launch itself brings.
+PIPS_AFTER_S = 5
+
+
+def ship_hit(event):
+    """True when the journal says the ship - not you, not a fighter - is
+    being shot at: UnderAttack with Target Mothership, or HullDamage that is
+    neither the pilot's own ship nor a fighter (Frontier's journal manual)."""
+    if not isinstance(event, dict):
+        return False
+    name = event.get("event")
+    if name == "UnderAttack":
+        return str(event.get("Target") or "") == "Mothership"
+    if name == "HullDamage":
+        return event.get("PlayerPilot") is False and event.get("Fighter") is False
+    return False
 
 # Lines that were thrown out (1.202). A rejected line is not picked, has no
 # wording and no recording in the free set; a pack that still holds a
@@ -122,6 +142,10 @@ class Cues:
         self.last_activity = None     # an event or any line
         self.last_lore = None
         self.lore_last_id = ""
+        self.attacked = None          # 1.204: when the waiting ship was last hit
+        self.attack_said = None
+        self.pips_at = None           # 1.204: when the pips line is due
+        self.pips_told = False        # shown once for each run of the app
         self._random = random.Random(seed)
 
     # -- what comes in ---------------------------------------------------------
@@ -145,6 +169,16 @@ class Cues:
         if name not in EVENTS:
             return
         self.last_activity = now
+        if name in ("UnderAttack", "HullDamage"):
+            if ship_hit(event):
+                self.pips_at = None       # too late: the warning says what to do
+            # 1.204: the ship left by the Rhino is being shot at - send it away.
+            if ship_hit(event) and self.srv_out and self.ship_landed and not self.ship_away:
+                self.attacked = now
+                # The app says it now (attack_warning); the reminder is not
+                # said a second time behind it.
+                self._drop("hint_dismiss_ship")
+            return
         if name == "Touchdown":
             if _yours(event):
                 self.ship_landed, self.ship_away = True, False
@@ -160,6 +194,7 @@ class Cues:
                 self._react("react_liftoff", now)
             else:
                 self.ship_landed, self.ship_away = False, True
+                self.pips_at = None
                 self._drop("hint_dismiss_ship")
         elif name == "LaunchSRV":
             if not _yours(event):
@@ -168,16 +203,19 @@ class Cues:
             self._drop("hint_deploy_srv")
             if self.ship_landed and not self.ship_away:
                 self._schedule("hint_dismiss_ship", now)
+            kind = "%s %s" % (event.get("SRVType"), event.get("SRVType_Localised"))
+            if "rhino" in kind.lower() and not self.ship_away and not self.pips_told:
+                self.pips_at = now + PIPS_AFTER_S
             self._react("react_launch_srv", now)
         elif name == "Disembark":
             self._drop("hint_deploy_srv")
         elif name == "DockSRV":
-            self.srv_out = False
+            self.srv_out, self.pips_at = False, None
             self._drop("hint_dismiss_ship", "hint_recall_ship", "hint_board_ship",
                        "hint_transfer_cargo", "hint_handbrake")
             self._react("react_dock_srv", now)
         elif name == "SRVDestroyed":
-            self.srv_out = False
+            self.srv_out, self.pips_at = False, None
             self._drop("hint_dismiss_ship", "hint_recall_ship", "hint_board_ship",
                        "hint_transfer_cargo", "hint_handbrake")
             self._react("react_srv_destroyed", now)
@@ -292,6 +330,30 @@ class Cues:
             self.lore_last_id, self.last_lore = line_id, now
             return self._said(line_id, now)
         return ""
+
+    def attack_warning(self, now):
+        """1.204: True once when the waiting ship has just been hit, and not
+        again inside ATTACK_EVERY_S - the app's own warning, for every
+        commander. Taken back as soon as the ship is away or the Rhino home."""
+        if self.attacked is None:
+            return False
+        if self.ship_away or not self.srv_out:
+            self.attacked = None
+            return False
+        if self.attack_said is not None and now - self.attack_said < ATTACK_EVERY_S:
+            self.attacked = None
+            return False
+        self.attacked = None
+        self.attack_said = now
+        return True
+
+    def pips_reminder(self, now):
+        """1.204: True once for each run of the app, shortly after the first
+        Rhino goes out with the ship there."""
+        if self.pips_at is None or now < self.pips_at:
+            return False
+        self.pips_at, self.pips_told = None, True
+        return True
 
     def _said(self, line_id, now):
         self.said_at[line_id] = now

@@ -25,6 +25,8 @@ import re
 import struct
 import time
 
+import groundtexture as GTX
+import mapcolour as MCL
 import planview as PV
 
 SS = 2                                  # drawn at twice the size, then shrunk
@@ -156,6 +158,27 @@ def fit_view(rows, signal="", anchor=None, survey=None, rigs=None, trail=None):
             "away": len(view["away"])}
 
 
+def gap_lines(markers, most=14):
+    """Each deposit and the one nearest it, as (x1, y1, x2, y2, metres): the
+    distance between deposits a zoomed picture writes on the map. Each pair
+    once; the shortest `most` of them."""
+    live = [m for m in markers if not m.get("dim")]
+    pairs = {}
+    for a in live:
+        best = None
+        for b in live:
+            if b is a:
+                continue
+            gap = math.hypot(a["east_m"] - b["east_m"], a["north_m"] - b["north_m"])
+            if best is None or gap < best[0]:
+                best = (gap, b)
+        if best is not None:
+            key = tuple(sorted((str(a["id"]), str(best[1]["id"]))))
+            pairs.setdefault(key, (best[0], a, best[1]))
+    ordered = sorted(pairs.values(), key=lambda p: p[0])[:most]
+    return [(a["x"], a["y"], b["x"], b["y"], gap) for gap, a, b in ordered]
+
+
 def _deposit_facts(item):
     deposit = item.get("deposit") or {}
     depleted = str(deposit.get("amount") or "").strip().lower() in ("depleted", "exhausted", "empty")
@@ -180,14 +203,22 @@ def position_text(position):
 
 def build_scene(rows, system="", body="", signal="", anchor=None, survey=None,
                 rigs=None, trail=None, cmdr="", when=None, version="",
-                colour=None, size=SIZE, note="", golden_m=None):
-    """Everything a picture draws, as data. See the module note."""
+                colour=None, size=SIZE, note="", golden_m=None, golden=True,
+                extent_m=None, distances=False, ground=""):
+    """Everything a picture draws, as data. See the module note. `golden`
+    False leaves the golden circles out, as the map's switch does.
+    `extent_m` draws the picture at the map's own zoom (metres from the
+    middle to the plot's edge); `distances` writes the gap in metres between
+    each deposit and its nearest neighbour. `ground` is the texture under
+    the plot (groundtexture.KINDS), or "" for a plain one."""
     colour = colour or (lambda name: DEFAULT_COLOUR)
     width, height = int(size[0]), int(size[1])
     side = height - 150
     x0, y0 = 24, 96
     fit = fit_view(rows, signal, anchor, survey, rigs, trail)
     centre, extent = fit["centre"], fit["extent_m"]
+    if extent_m:
+        extent = max(PV.ZOOM_CLOSEST_M, float(extent_m))
     viewport = PV.Viewport(side, side, extent, margin=30)
     plan = PV.layout(fit["rows"], viewport, origin=centre)
 
@@ -201,13 +232,13 @@ def build_scene(rows, system="", body="", signal="", anchor=None, survey=None,
              "extent_m": extent, "centre": centre, "markers": [], "rig_marks": [],
              "swept": [], "rings": [], "ring_labels": [], "border": None,
              "trail": [], "patch": None, "texts": [], "legend": [],
-             "taken": [], "beyond": 0}
+             "taken": [], "beyond": 0, "ground": str(ground or "")}
     cx, cy = put(*viewport.centre)
     scene["middle"] = (cx, cy)
 
     # The swept ground, inside the survey border, under everything.
     if isinstance(survey, dict) and survey.get("scan_m"):
-        for shape in PV.swept_shapes(survey.get("points"), survey.get("scan_m"),
+        for shape in PV.swept_shapes(survey.get("paint", survey.get("points")), survey.get("scan_m"),
                                      survey.get("centre"), survey.get("border_m")):
             if shape[0] == "disc":
                 px, py = spot(shape[1], shape[2])
@@ -239,12 +270,15 @@ def build_scene(rows, system="", body="", signal="", anchor=None, survey=None,
             "id": item["id"], "x": px, "y": py, "r": item["radius"],
             "commodity": item["commodity"], "colour": colour(item["commodity"]),
             "hollow": facts["depleted"], "rigs": facts["rigs"],
+            "medal": MCL.medal(facts["rigs"]),
             # A site card (1.10040, #325): the rest of the body, faint.
             "dim": bool(deposit.get("dim")) if (deposit := item.get("deposit") or {}) else False,
             "range_m": item["range_m"], "amount": facts["amount"],
             "density": facts["density"], "position": facts["position"],
             "from_centre_m": math.hypot(item["east_m"], item["north_m"]),
+            "east_m": item["east_m"], "north_m": item["north_m"],
             "compass": PV.compass_point(PV.to_polar(item["east_m"], item["north_m"])[1])})
+    scene["gaps"] = gap_lines(scene["markers"]) if distances else []
     # The rigs, numbered.
     rig_list = (rigs.get("rigs") or []) if isinstance(rigs, dict) else []
     limit = float(rigs.get("limit_m") or 0) if isinstance(rigs, dict) else 0
@@ -267,9 +301,10 @@ def build_scene(rows, system="", body="", signal="", anchor=None, survey=None,
     # 1.10042: the top patches - the map's own golden groups, the same knots
     # the map and the scope circle - each circled and numbered.
     scene["top_patches"] = []
+    draw_golden = bool(golden)
     golden = PV.golden_radius(golden_m) if golden_m else PV.GOLDEN_RADIUS_M
     live = [item for item in shown if not (item.get("deposit") or {}).get("dim")]
-    for group in PV.golden_groups(live, {}, radius_m=golden):
+    for group in (PV.golden_groups(live, {}, radius_m=golden) if draw_golden else []):
         centre = group["centre"]
         px, py = put(centre["x"], centre["y"])
         scene["top_patches"].append({"n": group["n"], "x": px, "y": py,
@@ -329,6 +364,18 @@ def build_scene(rows, system="", body="", signal="", anchor=None, survey=None,
     return scene
 
 
+def ground_at(scene, x, y):
+    """The point (x, y) of a full-size picture as (east, north) metres from
+    where its rows were measured, or None off the map's square."""
+    x0, y0, x1, y1 = scene["plot"]
+    if not (x0 <= x <= x1 and y0 <= y <= y1):
+        return None
+    per_metre = scene["scale"]["px"] / float(scene["scale"]["metres"])
+    mid_x, mid_y = scene["middle"]
+    east, north = scene["centre"]
+    return east + (x - mid_x) / per_metre, north + (mid_y - y) / per_metre
+
+
 # -- painting ----------------------------------------------------------------
 
 def draw_scene(scene):
@@ -362,6 +409,10 @@ def draw_scene(scene):
     # The plot is painted on its own layer and pasted, so nothing drawn for
     # the ground can spill over the header or the legend.
     layer = Image.new("RGB", (int(s(x1 - x0)), int(s(y1 - y0))), PLOT)
+    grid = GRID
+    if scene.get("ground"):
+        layer = GTX.cover(scene["ground"], PLOT, layer.size[0], layer.size[1], SS)
+        grid = GTX.ink(GRID, scene["ground"], PLOT)
     pen = ImageDraw.Draw(layer)
 
     def local(x, y):
@@ -377,9 +428,9 @@ def draw_scene(scene):
     mx, my = local(cx, cy)
     for radius, _metres in scene["ring_labels"]:
         pen.ellipse([mx - s(radius), my - s(radius), mx + s(radius), my + s(radius)],
-                    outline=GRID, width=s(1))
-    pen.line([(0, my), (layer.size[0], my)], fill=GRID, width=s(1))
-    pen.line([(mx, 0), (mx, layer.size[1])], fill=GRID, width=s(1))
+                    outline=grid, width=s(1))
+    pen.line([(0, my), (layer.size[0], my)], fill=grid, width=s(1))
+    pen.line([(mx, 0), (mx, layer.size[1])], fill=grid, width=s(1))
     for bx, by, br in scene["rings"]:
         lx, ly = local(bx, by)
         pen.ellipse([lx - s(br), ly - s(br), lx + s(br), ly + s(br)], outline=CYAN,
@@ -409,6 +460,9 @@ def draw_scene(scene):
     if scene["patch"]:
         p = scene["patch"]
         circle(p["x"], p["y"], p["r"], outline=GOLD, line=2)
+    for ax, ay, bx, by, gap in scene.get("gaps") or []:
+        draw.line([(s(ax), s(ay)), (s(bx), s(by))], fill=DIM, width=s(1))
+        text((ax + bx) / 2.0, (ay + by) / 2.0 - 8, metres_text(gap), 12, AMBER, False, "mm")
     for marker in scene["markers"]:
         r = marker["r"]
         if marker.get("dim"):
@@ -417,6 +471,8 @@ def draw_scene(scene):
             circle(marker["x"], marker["y"], r, fill=PLOT, outline=marker["colour"], line=2)
         else:
             circle(marker["x"], marker["y"], r, fill=marker["colour"], outline=BACKGROUND)
+        if marker.get("medal") and not marker["hollow"] and not marker.get("dim"):
+            circle(marker["x"], marker["y"], r + 4, outline=marker["medal"][1], line=2)
     for mark in scene["rig_marks"]:
         tint = RED if mark["far"] else mark["colour"]
         draw.rectangle([s(mark["x"] - 8), s(mark["y"] - 8), s(mark["x"] + 8), s(mark["y"] + 8)],

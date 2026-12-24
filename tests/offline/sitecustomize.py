@@ -37,3 +37,22 @@ def _local_only_ex(self, address, *args, **kwargs):
 
 socket.socket.connect = _local_only
 socket.socket.connect_ex = _local_only_ex
+
+
+# A check never opens the browser or a folder window on this machine either:
+# a pressed link button would otherwise load the real page, in the real
+# browser, in front of whoever is using the PC. A check that wants to see
+# what would have been opened puts its own function in place of these.
+OPENED = []
+
+
+def _not_opened(target, *args, **kwargs):
+    OPENED.append(str(target))
+    return False
+
+
+import webbrowser  # noqa: E402
+
+webbrowser.open = webbrowser.open_new = webbrowser.open_new_tab = _not_opened
+if hasattr(os, "startfile"):
+    os.startfile = _not_opened

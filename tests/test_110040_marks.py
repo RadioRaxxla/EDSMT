@@ -28,6 +28,10 @@ os.environ["HOME"] = TMP
 import edonline as EDO     # noqa: E402
 import sitemarks as SM     # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -253,9 +257,7 @@ app.watcher.cmdr = "Jameson"
 
 
 def pump(times=3):
-    for _ in range(times):
-        app.update_idletasks()
-        app.update()
+    settled(app, times)
 
 
 def settle(seconds=1.0):

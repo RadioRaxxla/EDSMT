@@ -191,7 +191,7 @@ def line(state):
     """The Settings line, in plain words."""
     state = state or {}
     if not state.get("paired"):
-        return "Not paired. Supporter voices: no - pair this PC on your member page."
+        return "Not paired. Supporter voices: no - pair this PC with your Radio Raxxla account."
     if state.get("supporter"):
         said = "Paired. Supporter voices: yes."
     elif state.get("why") == "not a supporter":
@@ -199,7 +199,7 @@ def line(state):
     else:
         said = "Paired. Supporter voices: no - %s." % (state.get("why") or "not checked yet")
     if state.get("tester"):
-        said += " Tester builds: yes."
+        said += " Tester: yes."
     when = stamp(state.get("checked"))
     return said + (" Last checked %s." % when if when else " Not checked yet.")
 
@@ -219,3 +219,78 @@ def due(settings, asked_at, now):
 def went(was, now):
     """Whether a perk has just gone."""
     return bool(was) and not now
+
+
+def welcome(state, cmdr, told, hide_name=False):
+    """The greeting for a supporter whose voices hold: "Welcome back,
+    Commander <name>." Said once for each commander (`told` is the one
+    already greeted, "" for none), never with no name yet, and without the
+    name while it is hidden for a stream. None when there is nothing to say."""
+    state = state if isinstance(state, dict) else {}
+    cmdr = str(cmdr or "").strip()
+    if not (cmdr and state.get("supporter") is True) or str(told or "") == cmdr:
+        return None
+    return "Welcome back, Commander." if hide_name else "Welcome back, Commander %s." % cmdr
+
+
+def supporter_report(state, cmdr, sent):
+    """What to tell the community map so the member page can show a
+    supporter chip (1.204): (commander, grant), once for each commander and
+    grant, and only while supporter voices hold. None when there is nothing
+    to send. The map checks the grant itself and says only yes or no."""
+    state = state if isinstance(state, dict) else {}
+    cmdr = str(cmdr or "").strip()
+    grant = str(state.get("grant") or "")
+    if not (cmdr and state.get("supporter") is True and grant):
+        return None
+    todo = (cmdr, grant)
+    return None if sent == todo else todo
+
+
+def tester_report(state, cmdr, sent):
+    """The same for a tester (1.204), so the thanks in Settings > About
+    follow the role on the member page: (commander, grant) once for each,
+    and only while the grant says tester. None when there is nothing to send."""
+    state = state if isinstance(state, dict) else {}
+    cmdr = str(cmdr or "").strip()
+    grant = str(state.get("grant") or "")
+    if not (cmdr and state.get("tester") is True and grant):
+        return None
+    todo = (cmdr, grant)
+    return None if sent == todo else todo
+
+
+TESTERS_MOST = 200
+
+
+def tester_names(message):
+    """The names in the community map's answer, cleaned: whole printable
+    lines of 2 to 40 characters, at most TESTERS_MOST. [] for anything else."""
+    try:
+        found = json.loads(message or "{}").get("testers")
+    except (ValueError, TypeError, AttributeError):
+        return []
+    out = []
+    for name in found if isinstance(found, list) else []:
+        name = " ".join(name.split()) if isinstance(name, str) else ""
+        if 2 <= len(name) <= 40 and name.isprintable():
+            out.append(name)
+    return out[:TESTERS_MOST]
+
+
+def tester_credits(typed, named):
+    """Who About thanks: everybody on the app's own list, then the testers
+    the community map names who are not on it. Nobody loses a credit when
+    the role goes or the map cannot be reached."""
+    out = list(typed)
+    seen = {_bare(name) for name in out}
+    for name in named or ():
+        if _bare(name) and _bare(name) not in seen:
+            seen.add(_bare(name))
+            out.append("CMDR " + name if not name.lower().startswith("cmdr ") else name)
+    return out
+
+
+def _bare(name):
+    name = str(name or "").strip().lower()
+    return name[5:].strip() if name.startswith("cmdr ") else name

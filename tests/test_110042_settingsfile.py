@@ -65,6 +65,21 @@ check("a byte-order mark does not matter", SFL.read_text("﻿" + text, defaults)
 check("merge lays the accepted over what is in use",
       SFL.merge({"a": 1, "b": 2}, {"b": 3}) == {"a": 1, "b": 3})
 
+print("== what stays on this PC (1.204) ==")
+PRIVATE = {"stream_address": "10.77.3.9", "radio_stream_url": "http://private.example/r",
+           "journal_dir": "D:/SomeName/Saved Games", "pictures_dir": "D:/SomeName/Pictures",
+           "portal_device": "NAMED-PC", "powerplay_shown": ["CMDR Quill"], "perks": {"supporter": True},
+           "perks_keys": ["KEYPART"], "last_system": "Hidden Reach", "last_body": "Hidden Reach 4",
+           "discord_daily_sent": "3312-12-01"}
+text = SFL.export_text(dict(defaults, **PRIVATE))
+for key, value in PRIVATE.items():
+    check("%s is not in the file" % key, key not in text)
+check("no private value is in it either", not any(
+    word in text for word in ("10.77.3.9", "private.example", "SomeName", "NAMED-PC", "Quill", "Hidden Reach")), text)
+accepted, ignored, problem = SFL.read_text(json.dumps({"settings": PRIVATE, "edsmt_settings_file": 1}),
+                                           dict(defaults, **PRIVATE))
+check("and none is taken from a file", accepted == {} and set(ignored) == set(PRIVATE), (accepted, ignored))
+
 print("== through the app ==")
 import edsmt as E   # noqa: E402
 os.makedirs(E.DATA_DIR, exist_ok=True)
@@ -98,6 +113,13 @@ try:
     check("a missing file is refused", False)
 except ValueError:
     check("a missing file is refused", True)
+
+check("every private setting is one the app has", all(k in E.DEFAULT_SETTINGS for k in SFL.PRIVATE_KEYS),
+      [k for k in SFL.PRIVATE_KEYS if k not in E.DEFAULT_SETTINGS])
+import re   # noqa: E402
+odd = [k for k in E.DEFAULT_SETTINGS if re.search(r"(_dir|_folder|_path|_address|_host|_url|_device)$", k)
+       and not SFL.is_private(k) and k not in ("community_url", "system_page_url", "audio_device")]
+check("no address or folder setting is forgotten", not odd, odd)
 
 print("== wiring ==")
 src = read("edsmt.py")

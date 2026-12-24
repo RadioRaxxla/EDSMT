@@ -114,6 +114,10 @@ for n in ("CTk", "CTkFrame", "CTkLabel", "CTkButton", "CTkEntry", "CTkComboBox",
           "CTkProgressBar", "CTkSlider", "CTkRadioButton", "CTkScrollbar",
           "CTkFont", "CTkImage", "CTkInputDialog"):
     setattr(ctk, n, type(n, (_W,), {}))
+# Every window but the main one adjusts these two for the text size (1.204)
+# and passes them on, so the toolkit's own have to be there to pass on to.
+ctk.CTkToplevel.geometry = lambda self, spec=None: None
+ctk.CTkToplevel.minsize = lambda self, *a, **k: None
 ctk.CTkComboBox = _Combo
 ctk.StringVar = _Var; ctk.BooleanVar = _Var; ctk.IntVar = _Var; ctk.DoubleVar = _Var
 ctk.set_appearance_mode = lambda *a, **k: None

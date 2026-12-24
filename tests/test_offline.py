@@ -52,6 +52,14 @@ near = child("import socket\ns = socket.socket()\ns.settimeout(5)\ns.connect(('1
 listener.close()
 check("a connection to this machine goes through", "LOCAL OK" in near, near)
 
+page = child("import webbrowser, sitecustomize\nprint('WENT', webbrowser.open('https://192.0.2.1/x'), "
+             "webbrowser.open_new_tab('https://192.0.2.1/y'), sitecustomize.OPENED)\n")
+check("no page is opened in the browser of the PC the checks run on, and what was asked for is kept",
+      "WENT False False" in page and "192.0.2.1/x" in page and "192.0.2.1/y" in page, page)
+folder = child("import os, sitecustomize\nprint('HAS', hasattr(os, 'startfile'))\n"
+               "print('KEPT', os.startfile('nowhere') if hasattr(os, 'startfile') else False, sitecustomize.OPENED)\n")
+check("nor a folder window", "KEPT False" in folder, folder)
+
 print("== every check is started behind it ==")
 runner = open(os.path.join(HERE, "run_all.py"), encoding="utf-8").read()
 check("run_all.py puts the guard on the module path of every check",

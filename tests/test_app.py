@@ -1138,7 +1138,8 @@ check("the fixed width is still enforced on the column itself",
 # Pinned to the constants rather than a literal so widening the rail
 # cannot silently leave the minimum too small for it.
 check("the window's minimum width holds the rail and a usable map",
-      "self.minsize(RAIL_WIDTH + SCROLLBAR_W + 420, 560)" in src)
+      "LEAST_WIDTH = RAIL_WIDTH + SCROLLBAR_W + 420" in src
+      and "self.minsize(*self.room_for(LEAST_WIDTH, TX.LEAST_HEIGHT))" in src)
 check("and the rail is wide enough that its buttons are not clipped",
       A.RAIL_WIDTH >= 370, A.RAIL_WIDTH)
 check("with the scrollbar's pixels on top, not taken out of the controls",
@@ -1165,9 +1166,11 @@ print("== the rail follows the order of operations ==")
 rail = src.split("def _rail")[1].split("\n    def ")[0]
 # Case-insensitive: the section headings go through hud_header now, which
 # puts them in caps at render time rather than in the source.
-locs_at = rail.lower().find('"mining locations"')
+# 1.204 renamed the heading: "Mining signals", the word the rest of the app
+# uses. The order it stands for is the same.
+locs_at = rail.lower().find('"mining signals"')
 mark_at = rail.find('"MARK DEPOSIT')
-check("mining locations come before mark deposit",
+check("mining signals come before mark deposit",
       0 < locs_at < mark_at, (locs_at, mark_at))
 
 # Amount before Density, and the SAME order in the editor - two screens that
@@ -1766,13 +1769,22 @@ def _from_card_look(value):
             and value.slice.value in _CARD_FONTS)
 
 
+def _from_scale(value):
+    """The step itself, or tk_font's live copy of it for a plain Tk widget
+    (1.204: the text size)."""
+    if (isinstance(value, _ast.Call) and isinstance(value.func, _ast.Name)
+            and value.func.id == "tk_font" and value.args):
+        value = value.args[0]
+        if isinstance(value, _ast.Name) and value.id == "F_MENU":
+            return True
+    return (isinstance(value, _ast.Name) and value.id in SCALE
+            or isinstance(value, _ast.Tuple) or _from_card_look(value))
+
+
 _offscale = ["line %d" % n.lineno for n in _ast.walk(_tree)
              if isinstance(n, _ast.Call)
              for kw in n.keywords
-             if kw.arg == "font" and not (
-                 isinstance(kw.value, _ast.Name) and kw.value.id in SCALE
-                 or isinstance(kw.value, _ast.Tuple)
-                 or _from_card_look(kw.value))]
+             if kw.arg == "font" and not _from_scale(kw.value)]
 check("every font= on screen names a step of the scale", not _offscale, _offscale)
 _steps = {tuple(getattr(A, n)) for n in SCALE}
 _card_off = [(k, tuple(table[k])) for table in (A.STAT_CARD, A.STAT_CARD_COMPACT)
@@ -1824,7 +1836,10 @@ for _n in _ast.walk(_tree):
 check("every button on screen wears one of them", not _roleless, _roleless)
 check("and none of them also carries a colour of its own", not _mixed, _mixed)
 check("the destructive one is the only one that is red",
-      A.BTN_DANGER["hover_color"] == A.RED
+      # Its edge and its ground: under the mouse it darkens like the rest,
+      # as pale words on bright red could not be read (1.204).
+      A.BTN_DANGER["border_color"] == A.RED and A.BTN_DANGER["fg_color"] == A.DANGER
+      and not any(A.RED in getattr(A, r).values() for r in ROLES - {"BTN_DANGER"})
       and A.BTN_PRIMARY["fg_color"] == A.ORANGE
       and A.BTN_SECONDARY["fg_color"] == A.STEEL)
 
@@ -2552,14 +2567,14 @@ check("the Still there table has one too",
       '"Last seen", "Found by"' in src and src.count('"Found by"') >= 3,
       src.count('"Found by"'))
 check("and every one of those tables actually fills it in",
-      src.count("self._found_by(row)") >= 3, src.count("self._found_by(row)"))
+      src.count("self._found_cell(row)") >= 3 and "cls._found_by(row)" in src, src.count("self._found_cell(row)"))
 _rowfns = [n for n in _ast.walk(_ast.parse(src))
            if isinstance(n, _ast.FunctionDef)
            and n.name in ("_site_row", "_deposit_row", "_intact_row")]
 check("all three row builders exist", len(_rowfns) == 3,
       [n.name for n in _rowfns])
 _missing = [n.name for n in _rowfns
-            if "_found_by" not in _ast.dump(n)]
+            if "_found_cell" not in _ast.dump(n)]
 check("and not one of them leaves the commander out", not _missing, _missing)
 # The header count and the row length have to agree or the column silently
 # shifts - which is how a table ends up showing the score under "Found by".
@@ -2786,6 +2801,8 @@ class _Reader:
     can_read = True
     def body_deposits(self, system, body):
         asks.append((system, body)); return True
+    def seen_in(self, system):
+        return True
 up.community = _Reader()
 up.settings["show_shared_finds"] = True
 _ustatus(37.2, -44.6)

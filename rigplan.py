@@ -387,6 +387,24 @@ def drive_order(pins, start=(0.0, 0.0)):
     return order
 
 
+def pickup_route(rigs, here, radius_m):
+    """1.204: (the rigs in the order to fetch them, metres in all) from
+    `here`, a (lat, lon): the nearest first, then the nearest to that. As
+    they came, and None, when a rig has no position or the body no size."""
+    rigs = list(rigs)
+    try:
+        spots = [to_local(here, (float(r["lat"]), float(r["lon"])), float(radius_m)) for r in rigs]
+    except (KeyError, TypeError, ValueError):
+        return rigs, None
+    left, at, order, metres = dict(enumerate(spots)), (0.0, 0.0), [], 0.0
+    while left:
+        near = min(left, key=lambda i: math.dist(left[i], at))
+        metres += math.dist(left[near], at)
+        at = left.pop(near)
+        order.append(rigs[near])
+    return order, metres
+
+
 # -- tracing ------------------------------------------------------------------
 
 class Trace:
@@ -557,6 +575,20 @@ def nearest_legal(point, centres, spacing, polygon=None):
         if best is None or apart < best[1]:
             best = (candidate, apart)
     return best[0] if best else None
+
+
+RINGS_SMALL = "ZOOM IN TO SEE THE RIG RINGS"
+RINGS_CLEAR_PX = 3.0        # a ring shows once it is this far outside the rig's square
+
+
+def rings_note(radar_view, ring_px, square_px):
+    """1.204 (row 819): RINGS_SMALL when the view is so wide that a rig's
+    spacing ring is no bigger than the rig's own square (half its side is
+    `square_px`), so the ring is drawn and cannot be seen. "" otherwise, and
+    with every rig down, when there is no next rig to space."""
+    if not radar_view or not radar_view.get("rings") or radar_view.get("state") == "full":
+        return ""
+    return RINGS_SMALL if float(ring_px) < float(square_px) + RINGS_CLEAR_PX else ""
 
 
 def radar(spot, centres, spacing=RIG_SPACING_M, polygon=None, down=0,
@@ -755,3 +787,31 @@ class PlanBook:
         """Say which deposit a kept plan belongs to."""
         record["deposit"] = str(deposit_id or "")
         return self.save()
+
+
+# ---------------------------------------------------------------------------
+# 1.204: a warning before boarding with rigs still down
+# ---------------------------------------------------------------------------
+# Boarding the ship takes every rig off the ground. The game says nothing, so
+# the Rhino coming up to the ship with rigs down is the moment to say it.
+BOARD_NEAR_M = 150.0
+BOARD_CLEAR_M = 400.0
+
+
+def board_warning(warned, metres, rigs, near=BOARD_NEAR_M, clear=BOARD_CLEAR_M):
+    """(warned, say): whether to warn now that the Rhino is `metres` from the
+    ship with `rigs` rigs down. Said once on each approach: again only after
+    the Rhino has been `clear` metres away. No distance or no rigs: nothing,
+    and the next approach starts fresh."""
+    try:
+        rigs = int(rigs or 0)
+        metres = None if metres is None else float(metres)
+    except (TypeError, ValueError):
+        return False, False
+    if rigs <= 0 or metres is None:
+        return False, False
+    if metres <= near:
+        return True, not warned
+    if metres >= clear:
+        return False, False
+    return bool(warned), False

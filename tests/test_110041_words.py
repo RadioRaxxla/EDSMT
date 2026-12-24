@@ -35,7 +35,7 @@ check("nothing a commander reads in Settings calls a feature beta", not shown, s
 check("the guide's heading is the wing link, plainly", "### The wing link\n" in guide
       and "wing link (beta)" not in guide.lower())
 check("Settings still has the section, the automatic link and the code",
-      '_section(body, "Wing link",' in app and '"wing_auto"' in app and '"wing_code"' in app)
+      '_section(body, BTA.tag("Wing link"),' in app and '"wing_auto"' in app and '"wing_code"' in app)
 check("the patch notes say so", "no longer called beta" in read("CHANGELOG.md").split("## 1.10040")[0])
 
 print("== Rich Presence ==")

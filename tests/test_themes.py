@@ -57,7 +57,7 @@ check("and none of them is the overlay's see-through colour",
       all(v.lower() != OV.CHROMA for p in OV.PALETTES.values() for v in p.values()))
 check("the cockpit is still the Radio Raxxla cockpit",
       OV.PALETTES["cockpit"]["ORANGE"] == "#ff7a18"
-      and OV.PALETTES["cockpit"]["VOID"] == "#0b0705")
+      and OV.PALETTES["cockpit"]["VOID"] == "#050505")
 
 print("== readable in every one ==")
 for name, palette in OV.PALETTES.items():
@@ -83,7 +83,7 @@ check("the app theme re-points the window's colours",
 check("and every button and box follows",
       A.BTN_PRIMARY["fg_color"] == A.ORANGE and A.BTN_SECONDARY["fg_color"] == A.STEEL
       and A.BOX["fg_color"] == A.VOID and A.LIST["fg_color"] == A.PANEL
-      and A.BTN_DANGER["hover_color"] == A.RED, A.BTN_PRIMARY)
+      and A.BTN_DANGER["hover_color"] == A.RULE, A.BTN_PRIMARY)
 same = A.BTN_PRIMARY
 A.apply_app_theme("fleet")
 check("in place - anything holding a style holds the new one", same is A.BTN_PRIMARY

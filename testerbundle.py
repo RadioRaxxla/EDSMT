@@ -11,7 +11,10 @@ button is never touched), what the switch does to trace mode, and the words
 the Settings page uses to say what is sent.
 """
 
+import calendar
 import os
+import re
+import time
 
 import supportbundle as SB
 
@@ -26,9 +29,23 @@ PREFIX = "EDSMT-session-support"               # the name of a zip made by the s
 MAX_BYTES = 8 * 1024 * 1024                    # what the team's server takes
 GAP_S = 600.0                                  # ten minutes between two
 KEEP = 5                                       # zips kept that this switch made
+KEEP_DAYS = 90                                 # and none kept longer than this (1.204, row 813)
 
 SENT = "Sent to the Radio Raxxla team after each Rhino session: "
 SWITCH_OFF_WORDS = "Turn it off at any time and nothing more is sent."
+
+
+REMINDER = ("Help fix EDSMT is on: a support bundle goes to the Radio Raxxla "
+            "team after each Rhino session. Settings > About turns it off.")
+HELP_LABEL = "Send a support bundle to the Radio Raxxla team"
+
+
+def reminder(settings):
+    """The line said once at each start while the switch is on, else "".
+
+    A commander who turned it on weeks ago is told each time the app
+    opens that it is still sending, and where to turn it off."""
+    return REMINDER if (settings or {}).get(SWITCH) else ""
 
 
 def session_id(row):
@@ -91,14 +108,39 @@ def old_zips(names, keep=KEEP):
     return mine[:max(0, len(mine) - keep)]
 
 
-def prune(folder, keep=KEEP):
-    """Remove the old zips this switch made from `folder`; the ones removed."""
+def made_at(name):
+    """When a zip this switch made was made (UTC seconds), from the time in its
+    name, or None when the name does not carry one."""
+    found = re.search(r"-(\d{8})-(\d{6})\.zip$", name or "", re.I)
+    if not found:
+        return None
+    try:
+        return calendar.timegm(time.strptime(found.group(1) + found.group(2), "%Y%m%d%H%M%S"))
+    except (ValueError, OverflowError):
+        return None
+
+
+def expired_zips(names, now, days=KEEP_DAYS):
+    """Of the file names in a folder, the zips this switch made more than
+    `days` days before `now`. Others are never in it."""
+    out = []
+    for name in zips_made_here(names):
+        when = made_at(name)
+        if when is not None and now - when > days * 86400:
+            out.append(name)
+    return out
+
+
+def prune(folder, keep=KEEP, now=None, days=KEEP_DAYS):
+    """Remove the old zips this switch made from `folder` - all but the newest
+    `keep`, and any older than `days` days; the ones removed."""
     try:
         names = os.listdir(folder)
     except OSError:
         return []
     gone = []
-    for name in old_zips(names, keep):
+    now = time.time() if now is None else now
+    for name in sorted(set(old_zips(names, keep)) | set(expired_zips(names, now, days))):
         try:
             os.remove(os.path.join(folder, name))
             gone.append(name)

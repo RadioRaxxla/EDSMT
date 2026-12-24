@@ -16,6 +16,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, REPO)
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled, turns   # noqa: E402
+
+
 fails = []
 def check(label, cond, extra=""):
     print(("  PASS  " if cond else "  FAIL  ") + label + ("" if cond else f"   <-- {extra}"))
@@ -41,9 +45,7 @@ OV.foreground_is_game = lambda: None
 
 
 def pump(times=3):
-    for _ in range(times):
-        root.update_idletasks()
-        root.update()
+    settled(root, times)
 
 
 print("== a box destroyed out from under the overlay is put back ==")
@@ -359,9 +361,7 @@ root = app
 app.updates.check = lambda *args, **kwargs: None
 
 def settle(times=4):
-    for _ in range(times):
-        app.update_idletasks()
-        app.update()
+    settled(app, times)
 
 
 # GitHub's Windows runner has a 1024x768 desktop. A check about what fits in
@@ -686,7 +686,7 @@ check("the other boxes are left as plain text",
       entry_of(_sw.fields["rig_warn_m"]).cget("show") == "")
 _real_reveal = A.REVEAL_S
 A.REVEAL_S = 0.3
-_sw.secrets["inara_api_key"].invoke(); settle(2)
+_sw.secrets["inara_api_key"].invoke(); turns(app, 2)   # before it hides again
 check("shown...", entry_of(_sw.fields["inara_api_key"]).cget("show") == "")
 _t_end = time.time() + 2.0
 while time.time() < _t_end and entry_of(_sw.fields["inara_api_key"]).cget("show") != A.MASK:

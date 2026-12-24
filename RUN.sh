@@ -29,15 +29,21 @@ if [ ! -f edsmt.py ]; then
 fi
 
 # Python 3.10 or newer, with tkinter. Linux distributions ship tkinter as
-# a separate package, so a Python that is new enough can still lack it.
+# a separate package, so a Python that is new enough can still lack it: the
+# first that has it is used, and the first new enough only when none has.
 PY=""
+FIRST=""
 for candidate in python3 python3.13 python3.12 python3.11 python3.10 python; do
     if command -v "$candidate" >/dev/null 2>&1 \
         && "$candidate" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)' >/dev/null 2>&1; then
-        PY="$candidate"
-        break
+        [ -n "$FIRST" ] || FIRST="$candidate"
+        if "$candidate" -c 'import tkinter' >/dev/null 2>&1; then
+            PY="$candidate"
+            break
+        fi
     fi
 done
+[ -n "$PY" ] || PY="$FIRST"
 if [ -z "$PY" ]; then
     say "Python 3.10 or newer is needed. Install it with your package manager,"
     say "for example:  sudo apt install python3 python3-venv python3-tk"

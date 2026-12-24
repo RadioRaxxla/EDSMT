@@ -31,7 +31,7 @@ if not defined PY (
     if not errorlevel 1 set "PY=python"
 )
 if not defined PY goto GETPYTHON
-%PY% -c "import sys;raise SystemExit(sys.version_info[:2].__lt__((3,10)))" >nul 2>&1
+%PY% -c "import sys;raise SystemExit(sys.version_info[:2].__lt__((3,11)))" >nul 2>&1
 if errorlevel 1 goto GETPYTHON
 echo         OK.
 
@@ -74,9 +74,20 @@ echo   [3/6] Preparing the build environment...
 if not exist ".venv-build\Scripts\python.exe" %PY% -m venv .venv-build
 if errorlevel 1 goto FAIL
 set "BPY=.venv-build\Scripts\python.exe"
-"%BPY%" -m pip install --upgrade pip --quiet --disable-pip-version-check
-"%BPY%" -m pip install -r requirements.txt "pyinstaller>=6.0,<7" --quiet --disable-pip-version-check
+rem  Every library, the build tools among them, is pinned with its checksums
+rem  in requirements-lock.txt (1.204). pip refuses anything else.
+"%BPY%" -m pip install --require-hashes -r requirements-lock.txt --quiet --disable-pip-version-check
 if errorlevel 1 goto FAIL
+rem  Nothing is built on a library with a known vulnerability.
+rem  One is skipped: GHSA-rr9w-vmjp-9cg9 (Pillow, a crash in ImageMath, which
+rem  EDSMT does not use) has no fixed release yet (22 December 2026). Take
+rem  the skip out, and the lock up, as soon as there is one.
+"%BPY%" -m pip_audit -r requirements-lock.txt --require-hashes --disable-pip --progress-spinner off --ignore-vuln GHSA-rr9w-vmjp-9cg9
+if errorlevel 1 (
+    echo         A library in requirements-lock.txt has a known vulnerability, or the
+    echo         check could not reach the advisory service. Nothing was built.
+    goto FAIL
+)
 rem  Anything this machine needs on top - more checks, more libraries - is
 rem  in build\local.cmd, which only this machine has.
 if exist "build\local.cmd" call "build\local.cmd"
@@ -205,7 +216,7 @@ goto END
 
 :GETPYTHON
 echo.
-echo   Python 3.10 or newer is needed to build.
+echo   Python 3.11 or newer is needed to build.
 where winget >nul 2>&1
 if errorlevel 1 goto MANUALPY
 choice /c YN /m "   Install Python now"

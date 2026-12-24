@@ -4,7 +4,8 @@ Your own Discord channels (1.10040, #315): up to five webhooks.
 Each one is a row of the settings list "discord_webhooks":
 
     {"name": "Radio Raxxla", "url": "https://discord.com/api/webhooks/...",
-     "finds": False, "sessions": True, "map": True, "card": False}
+     "finds": False, "sessions": True, "map": True, "card": False,
+     "worked": False, "daily": False}
 
     finds     every find you mark, one message each
     sessions  one summary when a Rhino session ends, edited after the sale
@@ -13,6 +14,10 @@ Each one is a row of the settings list "discord_webhooks":
               and the picture the summary shows (1.10042): on unless it is
               switched off, and switched on once for every webhook saved
               before - the card is what the channel is for
+    worked    one message when a find of yours is marked worked out (1.204);
+              off unless it is switched on
+    daily     one message for each day you mined, sent once that day is
+              over (1.204); off unless it is switched on
 
 A row saved before a switch existed takes a new row's setting for it, so an
 older settings file reads the same as it did.
@@ -30,11 +35,12 @@ Plain data, no Tk and no network, so all of it is checked without a display.
 import hashlib
 
 MAX_HOOKS = 5
-KINDS = ("finds", "sessions", "map", "card")
+KINDS = ("finds", "sessions", "map", "card", "worked", "daily")
 # A new row: the session summary with its map and its card, not every find -
 # a post per find was a channel nobody could read (1.10035). The card was
 # asked for until 1.10042; it is now what the summary shows.
-NEW_ROW = {"finds": False, "sessions": True, "map": True, "card": True}
+NEW_ROW = {"finds": False, "sessions": True, "map": True, "card": True,
+           "worked": False, "daily": False}
 # Set in the settings once every saved webhook has had its card turned on.
 CARD_ONCE = "discord_card_on_once"
 # The one webhook a settings file from before 1.10040 had becomes this.

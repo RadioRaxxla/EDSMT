@@ -5,11 +5,11 @@ no display and no Tkinter - so the only way to know a widget call is valid
 before a commander double-clicks the exe is to read the library's own
 signatures and compare.
 
-It exists because `bind_all` shipped once. customtkinter raises on it by
-design, so the app died on launch with a traceback that named the library
-rather than the line that called it. A second class of the same bug is an
-argument that simply is not a parameter of that widget: Tk swallows some and
-raises on others, and which is which is not obvious from the outside.
+customtkinter raises on `bind_all` by design, so a call to it stops the app
+at launch with a traceback that names the library rather than the line that
+made the call. A second class of the same fault is an argument that simply is
+not a parameter of that widget: Tk swallows some and raises on others, and
+which is which is not obvious from the outside.
 
 Skipped, not failed, if customtkinter is not installed - the rest of the
 suite still means something on a machine that has never had it.

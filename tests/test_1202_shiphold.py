@@ -166,6 +166,12 @@ PATTERN = re.compile(r"\b(re-?)?board(ing)?\s+(the|your|my)?\s*ship\b|\bBOARD SH
 # 1.203: voicewords.py holds the other voices' words of that same hint, said
 # by the same cue; checked below to be that hint and nothing else.
 ALLOWED = {"voice.py", "voicecues.py", "voicewords.py"}
+# 1.204: with rigs still down EDSMT warns that going aboard removes them
+# (CHANGELOG, "A warning before boarding with rigs down"). That warning and
+# the comment over it name boarding without telling anyone to do it. These two
+# lines, word for word, and no other.
+WARNS = {("rigplan.py", "# Boarding the ship takes every rig off the ground. The game says nothing, so"),
+         ("edsmt.py", 'self.say("Rig(s) %s still down. Boarding the ship removes every rig - "')}
 hits = []
 for root, dirs, files in os.walk(REPO):
     dirs[:] = [d for d in dirs if d not in ("tests", "tools", "build", "__pycache__", ".git")]
@@ -174,7 +180,7 @@ for root, dirs, files in os.walk(REPO):
             continue
         with io.open(os.path.join(root, name), encoding="utf-8") as handle:
             for number, line in enumerate(handle, 1):
-                if PATTERN.search(line):
+                if PATTERN.search(line) and (name, line.strip()) not in WARNS:
                     hits.append("%s:%d: %s" % (name, number, line.strip()[:90]))
 check("no Python file tells the commander to board the ship", not hits, hits)
 import voicewords as _VW   # noqa: E402

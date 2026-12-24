@@ -25,6 +25,7 @@ argument, so the checks hand it a stand-in.
 import atexit
 import base64
 import collections
+import io
 import math
 import os
 import queue
@@ -522,7 +523,10 @@ LORE_IDS = tuple(k for k in EXTRA if k.startswith("lore_"))
 # 1.202: none now. "Still there? Update, or deposit depleted." is recorded
 # in all four voices and is a line of the pack; the Windows voice reads its
 # words like any other.
-SPOKEN_ONLY = {}
+# 1.204: a rig that has probably filled needs recharging - said as an
+# estimate, and read by the Windows voice. A recorded voice says it once its
+# pack holds a recording of it, and nothing until then.
+SPOKEN_ONLY = {"rig_recharge": "A rig probably needs recharging, Commander."}
 
 
 def _plain(text):
@@ -554,6 +558,23 @@ def clean_detail(detail):
         if text in (key, name.lower()):
             return key
     return DEFAULT_DETAIL
+
+
+# 1.204: Normal and Chatty are supporter voices. Everyone else hears Short.
+DETAIL_LOCKED = ("Normal and Chatty are supporter voices. Without them every "
+                 "voice answers Short.")
+
+
+def allowed_detail(detail, supporter):
+    """The answer length in use: the one picked with supporter voices,
+    Short without them."""
+    return clean_detail(detail) if supporter else "short"
+
+
+def detail_hint(supporter):
+    """What Settings says under Answer length: nothing with supporter
+    voices, why Normal and Chatty are not heard without them."""
+    return "" if supporter else DETAIL_LOCKED
 
 
 def take_count(line_id, theme=DEFAULT_THEME):
@@ -624,6 +645,11 @@ def script(line_id, theme=DEFAULT_THEME, detail=DEFAULT_DETAIL, take=1):
         except (TypeError, ValueError):
             index = 0
         return takes[index] if index < len(takes) else (takes[0] if takes else "")
+    if theme == WINDOWS_THEME and clean_detail(detail) == "short":
+        # 1.204: on Short the Windows voice reads the Ship computer's Short words.
+        short = VOICE_SHORT.get("ship_computer", {}).get(line_id)
+        if short:
+            return short
     return LINES.get(line_id, {}).get(theme, "")
 
 
@@ -707,6 +733,11 @@ TAKES_REMEMBERED = 2
 TAKE_FILE = re.compile(r"^(?P<stem>.+)_(?P<n>\d+)\.wav(?:\.rrv)?$", re.IGNORECASE)
 
 
+# 1.204: takes withdrawn until they are recorded again. A copy still in a
+# pack or an install is never picked.
+PULLED_TAKES = {"celestia": frozenset(("rig_up_4_2", "rigs_all_up_3"))}
+
+
 def _take_names(line_id, place, detail):
     names = [os.path.join(clean_place(place), "%s" % line_id)] if place else []
     if clean_detail(detail) == "short":
@@ -741,6 +772,7 @@ def recording_takes(line_id, theme, folders, place=None, detail=DEFAULT_DETAIL):
                 hit = TAKE_FILE.match(name)
                 if hit and hit.group("stem").lower() == wanted and int(hit.group("n")) >= 2 \
                         and int(hit.group("n")) not in takes \
+                        and "%s_%d" % (wanted, int(hit.group("n"))) not in PULLED_TAKES.get(theme, ()) \
                         and os.path.isfile(os.path.join(where, name)):
                     takes[int(hit.group("n"))] = os.path.join(where, name)
         if takes:
@@ -767,6 +799,111 @@ def pick_number(count, recent, rng=random):
     return rng.choice([n for n in range(1, count + 1) if n not in avoid])
 
 
+# 1.204: lines built from parts. Short openers and endings are recorded
+# apart - part_open_<n>.wav, part_end_<group>_<n>.wav in the voice's own
+# folder - and joined to a line as it is said, so a line heard for hours is
+# not heard the same way: sometimes an opener before it, sometimes an ending
+# after it, never one played lately, never with Short. Only a voice that has
+# them recorded uses them; no voice borrows another's.
+PART_OPENERS = ("Commander.", "Right then.", "Okay.", "Oh!", "[curious] Ooh.", "Heads up.",
+                "Here we go.", "Mm.", "[clears throat] Commander.", "So.", "Look at that.",
+                "And...", "Well, well.", "Psst.")
+PART_ENDINGS = {
+    "find": ("Nice.", "Told you.", "[giggles] I like this one.", "Good eyes, Commander.",
+             "That'll do nicely.", "Keep them coming.", "The Void provides.", "Not bad at all.",
+             "Lovely.", "One more for the map."),
+    "move": ("Off we go.", "Lead on, Commander.", "I'm right behind you.", "Try not to flip us.",
+             "[sighs] Mind the rocks.", "Shall we?", "Whenever you're ready.",
+             "No rush. [giggles] Some rush."),
+    "wrap": ("We did well.", "That's a proper haul.", "[laughs] Greedy. I approve.",
+             "Somebody's going to be rich.", "Not a bad day's work.", "I'm almost impressed."),
+}
+# The lines that take parts, and the group their ending comes from.
+PART_ENDING_FOR = {"arrived": "find", "pin_reached": "find", "deposit_marked": "find",
+                   "signal_logged": "find", "deposit_updated": "find", "border_set": "find",
+                   "next_pin": "move", "nearest": "move",
+                   "hold_full": "wrap", "rigs_all_up": "wrap"}
+# The voices the parts were written for: each voice has its own wording or none.
+PART_THEMES = ("celestia",)
+PART_OPENER_CHANCE = 1.0 / 3.0
+PART_ENDING_CHANCE = 1.0 / 4.0
+PARTS_REMEMBERED = 6
+_PART_ID = re.compile(r"^part_(open|end_(find|move|wrap))_(\d+)$")
+
+
+def part_ids(kind):
+    """The ids (and file names) of a kind of part: "open", or an ending
+    group - "find", "move", "wrap". () for any other."""
+    if kind == "open":
+        return tuple("part_open_%d" % n for n in range(1, len(PART_OPENERS) + 1))
+    return tuple("part_end_%s_%d" % (kind, n) for n in range(1, len(PART_ENDINGS.get(kind, ())) + 1))
+
+
+def part_words(part_id):
+    """The words of a part as recorded, acting directions and all, or ""."""
+    hit = _PART_ID.match(str(part_id or ""))
+    if not hit:
+        return ""
+    words = PART_OPENERS if hit.group(1) == "open" else PART_ENDINGS[hit.group(2)]
+    number = int(hit.group(3))
+    return words[number - 1] if 1 <= number <= len(words) else ""
+
+
+def part_plain(words):
+    """A part's words without its acting directions."""
+    return re.sub(r"\s+", " ", re.sub(r"\[[^\]]*\]", " ", str(words or ""))).strip()
+
+
+def _pick_part(kind, theme, folders, recent, rng):
+    files = [f for f in (recording(ident, theme, folders) for ident in part_ids(kind)) if f]
+    if not files:
+        return ""
+    played = recent.setdefault("part:" + ("open" if kind == "open" else "end"), [])
+    avoid = played[-min(PARTS_REMEMBERED, len(files) - 1):] if len(files) > 1 else []
+    chosen = rng.choice([f for f in files if f not in avoid] or files)
+    played.append(chosen)
+    del played[:-PARTS_REMEMBERED]
+    return chosen
+
+
+def pick_parts(line_id, theme, detail, folders, recent, rng=random):
+    """(opener, ending) for a line about to be said: the path of a recording
+    of each, or "" for none. An opener about one time in three and an ending
+    about one in four, never one of the last six played (`recent`, a dict
+    kept by the caller); none with Short, none for a line that takes no
+    parts, none for a voice without its own. Nothing is picked - `rng` is
+    not touched - when the voice has no recording of that kind of part."""
+    theme, line_id = clean_theme(theme), str(line_id or "")
+    group = PART_ENDING_FOR.get(line_id)
+    if not group or theme not in PART_THEMES or clean_detail(detail) == "short":
+        return "", ""
+    opener = ending = ""
+    if any(recording(ident, theme, folders) for ident in part_ids("open")) \
+            and rng.random() < PART_OPENER_CHANCE:
+        opener = _pick_part("open", theme, folders, recent, rng)
+    if any(recording(ident, theme, folders) for ident in part_ids(group)) \
+            and rng.random() < PART_ENDING_CHANCE:
+        ending = _pick_part(group, theme, folders, recent, rng)
+    return opener, ending
+
+
+def _part_stem(path):
+    name = os.path.basename(str(path or ""))
+    if name.lower().endswith(SEALED):
+        name = name[:-len(SEALED)]
+    return os.path.splitext(name)[0].lower()
+
+
+def with_parts(words, opener, ending):
+    """The words of a line with its opener before and its ending after."""
+    first = part_plain(part_words(_part_stem(opener))) if opener else ""
+    last = part_plain(part_words(_part_stem(ending))) if ending else ""
+    middle = str(words or "").strip()
+    if last and middle and middle[-1] not in ".!?":
+        middle += "."
+    return " ".join(x for x in (first, middle, last) if x)
+
+
 # 1.10042: Celestia's later recordings (<id>_2.wav, <id>_3.wav) say a line
 # another way. Their words by file name, acting directions and all, as they
 # were recorded: What did it say? shows the words that were heard.
@@ -784,7 +921,6 @@ TAKE_SCRIPTS = {"celestia": {
     "rigs_full_2": "Six down, six working. [giggles] Look at them go.",
     "rigs_full_3": "That's the full set, Commander. Now we let them earn their keep.",
     "rigs_all_up_2": "All aboard. Nobody left behind.",
-    "rigs_all_up_3": "Rigs are home, Commander. Where next?",
     "plan_ready_2": "Pins are set, Commander. I've done the sums so you needn't.",
     "plan_ready_3": "There. A plan. Follow the pins and try not to improvise.",
     "swept_half_2": "Halfway, Commander. Don't stop now, it's just getting good.",
@@ -834,7 +970,6 @@ TAKE_SCRIPTS = {"celestia": {
     "rig_down_3_2": "Three's down.",
     "rig_up_3_2": "Three's home.",
     "rig_down_4_2": "Four's down.",
-    "rig_up_4_2": "Four's home.",
     "rig_down_5_2": "Five's down.",
     "rig_up_5_2": "Five's home.",
     "rig_down_6_2": "Six is down.",
@@ -1000,6 +1135,54 @@ def missing_blocks(theme, folders):
     in a theme in any of the folders, sorted: the list still to record."""
     theme = clean_theme(theme)
     return [ident for ident in sorted(VB.ALL_BLOCKS) if not recording_takes(ident, theme, folders)]
+
+
+# -- what the voice picked can say of the spoken directions (1.204) ------------
+
+def directions_said(theme, folders):
+    """(deposit, clock): whether the voice can say a distance and compass
+    point to the target deposit, and a distance and clock position to a
+    pin, a waypoint or a rig. The Windows voice reads both. A recorded voice
+    says one only with every recording it could need: all the distances,
+    and the sixteen compass points or the twelve clock positions."""
+    theme = clean_theme(theme)
+    if reads_words(theme):
+        return (True, True)
+    missing = set(missing_blocks(theme, folders))
+    distances = not any(ident in missing for ident, _w in VB.DISTANCES)
+    compass = not any(ident in missing for ident, _w in VB.COMPASS)
+    clock = not any(ident in missing for ident, _w in VB.CLOCK)
+    return (distances and compass, distances and clock)
+
+
+def directions_offered(theme, folders):
+    """Whether Spoken directions is a switch worth offering with this voice
+    picked: it can say at least one kind of them."""
+    return any(directions_said(theme, folders))
+
+
+def directions_note(theme, folders):
+    """What Settings says under Spoken directions about the voice picked:
+    which of them it can say. Nothing fills in for the rest - they are
+    shown on the overlay."""
+    theme = clean_theme(theme)
+    if reads_words(theme):
+        return "Windows voice reads every spoken direction itself."
+    name = dict(THEMES).get(theme, theme)
+    deposit, clock = directions_said(theme, folders)
+    if deposit and clock:
+        return "%s has every recording the spoken directions need." % name
+    if deposit:
+        return ("%s says the distance and compass point to the target deposit. It has "
+                "no recordings for the way to a pin, a waypoint or a rig: those are "
+                "shown on the overlay and not said." % name)
+    if clock:
+        return ("%s says the distance and clock position to a pin, a waypoint or a rig. "
+                "It has no recordings for the way to the target deposit: that is shown "
+                "on the overlay and not said." % name)
+    return ("%s has no recordings of distances and directions, so with it picked "
+            "spoken directions are not said, and no other voice says them in its "
+            "place. The overlay shows the way; Windows voice reads it out." % name)
 
 
 def needs_comms(path, theme, comms=True):
@@ -1174,6 +1357,50 @@ def session_line(was, now):
     return "session_paused" if now == "paused" else "session_resumed"
 
 
+# -- the rig plan's next pin, and old rigs cleared (1.204) -----------------------
+
+# How long after "rigs from before the relog - still there?" a press of
+# RIGS UP is taken as the answer "they are gone".
+RELOG_ANSWER_S = 180
+
+
+def plan_token(plan):
+    """What tells one rig plan from another: where it is, when it was made
+    and how many pins it has. None for no plan."""
+    if not isinstance(plan, dict):
+        return None
+    return (str(plan.get("system") or "").lower(), str(plan.get("body") or "").lower(),
+            plan.get("at"), len(plan.get("pins") or ()))
+
+
+def next_pin_line(was, now):
+    """The line for the pin being driven to giving way to another pin of
+    the same plan - the last one has its rig, or was skipped - or None.
+    `was` and `now` are (plan token, pin key) pairs, or None for no pin.
+    The first pin of a plan says nothing (the plan was just announced), and
+    neither does the last pin done or a different plan."""
+    if not was or not now:
+        return None
+    if was[0] != now[0] or was[1] == now[1]:
+        return None
+    return "next_pin"
+
+
+def rigs_up_line(asked_at, now, older, total, picked=False):
+    """The line for every rig coming off the board. "rigs_cleared_relog"
+    when it is the answer to the question about rigs marked before the game
+    was logged into again: RIGS UP pressed (no single rig's own key) within
+    RELOG_ANSWER_S of the question, and every rig cleared was one of those
+    old rigs. Otherwise "rigs_all_up", as before."""
+    try:
+        answered = (asked_at is not None and not picked and total > 0
+                    and older == total
+                    and 0 <= float(now) - float(asked_at) <= RELOG_ANSWER_S)
+    except (TypeError, ValueError):
+        answered = False
+    return "rigs_cleared_relog" if answered else "rigs_all_up"
+
+
 # -- the survey and the wing ---------------------------------------------------
 
 # The swept figure's marks, the higher first: passing both at once is "all".
@@ -1248,6 +1475,7 @@ SPEECH_SCRIPT = "\n".join((
     "  $rest = $line.Substring(2)",
     "  try {",
     "    if ($what -eq 'R') { if ($voice -ne $null) { $voice.Rate = [int]$rest } }",
+    "    elseif ($what -eq 'V') { if ($voice -ne $null) { $voice.Volume = [int]$rest } }",
     "    elseif ($what -eq 'S') {",
     "      if ($voice -eq $null) { throw 'Windows speech is not available on this PC' }",
     "      [Console]::Error.WriteLine('T')",
@@ -1289,6 +1517,29 @@ PROBLEM_MAX = 220
 TEST_WAIT_S = 2.5
 # 1.201: a distance whose recordings would not join is not said at all.
 JOIN_FAULT = "E W a distance could not be put together from its recordings, so it was not said"
+
+
+def clean_volume(value):
+    """The speech volume as a whole number from 0 to 100; 100 for anything
+    else (1.204)."""
+    try:
+        number = int(str(value).strip())
+    except (TypeError, ValueError):
+        return 100
+    return max(0, min(100, number))
+
+
+def quieter(data, volume):
+    """A wave file's bytes at `volume` per cent (1.204). At 100, or when the
+    bytes cannot be read, they are handed back as they are."""
+    volume = clean_volume(volume)
+    if volume >= 100:
+        return data
+    try:
+        samples, rate = CFX.read_wav(io.BytesIO(data))
+        return CFX.wav_bytes([s * volume / 100.0 for s in samples], rate)
+    except Exception:
+        return data
 
 
 def speakable(text):
@@ -1413,6 +1664,9 @@ class Speaker:
         # The take files played lately, for each line (1.10042).
         self._recent = {}
         self.rate = clean_rate(rate)
+        # 1.204: speech at a volume of its own, 0 to 100.
+        self.volume = 100
+        self._sent_volume = None
         self.proc = None
         self.starts = 0
         self.sent = 0
@@ -1522,6 +1776,9 @@ class Speaker:
     def set_rate(self, rate):
         self.rate = clean_rate(rate)
 
+    def set_volume(self, volume):
+        self.volume = clean_volume(volume)
+
     def set_device(self, device):
         """The audio device to play on: its id, or "" for the system's
         default. The process that plays on it is started when the next line
@@ -1561,7 +1818,8 @@ class Speaker:
         if not self.available:
             return False
         theme = clean_theme(theme)
-        if line_id in SPOKEN_ONLY:
+        if line_id in SPOKEN_ONLY and not recording_takes(
+                line_id, theme, self.folders, place=place, detail=detail):
             return self.say_words(SPOKEN_ONLY[line_id], theme)
         take = self.pick_take(line_id, theme, detail)
         found = recording(line_id, theme, self.folders, place=place, detail=detail, take=take)
@@ -1576,7 +1834,18 @@ class Speaker:
                 del recent[:-TAKES_REMEMBERED]
         if take > 1 and found and take_words(found, theme) == "" and "chatty" not in found:
             take = 1     # 1.201: the later take is not here; take 1 plays, with its words
-        words = take_words(found, theme) or line_text(line_id, theme, detail, take)
+        words = (take_words(found, theme) or line_text(line_id, theme, detail, take)
+                 or SPOKEN_ONLY.get(line_id, ""))
+        if found and os.path.basename(os.path.dirname(found)) not in PLACES:
+            # 1.204: sometimes an opener before the line, an ending after it.
+            opener, ending = pick_parts(line_id, theme, detail, self.folders, self._recent,
+                                        self._random)
+            if opener or ending:
+                paths = [p for p in (opener, found, ending) if p]
+                said = with_parts(words, opener, ending)
+                return self._sent(("JOIN", paths, clean_place(place),
+                                   bool(self.comms and theme in COMMS_THEMES), said), said,
+                                  {"theme": theme, "sources": paths, "gap_ms": VB.JOIN_GAP_MS})
         about = {"theme": theme, "sources": [found]}
         if found and needs_comms(found, theme, self.comms) and self.cache_dir:
             return self._sent(("FX", found, clean_place(place)), words, about)
@@ -1619,6 +1888,24 @@ class Speaker:
         return self._say_blocks(VB.clock_direction_blocks(metres, offset_deg), "", theme, place,
                                 detail, text or plain, plain)
 
+    def can_say_number(self, number, theme=DEFAULT_THEME):
+        """True when the voice picked can say a plain number: the Windows
+        voice always, a recorded voice when it has that number (1.204)."""
+        theme = clean_theme(theme)
+        if reads_words(theme):
+            return True
+        blocks = VB.number_blocks(number)
+        return bool(blocks) and bool(recording_takes(blocks[0], theme, self.folders))
+
+    def say_number(self, number, theme=DEFAULT_THEME, place=None, detail=DEFAULT_DETAIL):
+        """A plain number - a mining location's (1.204): the voice's own
+        recording of it, or the Windows voice, picked, reading it. False when
+        nothing will be said."""
+        if not self.available:
+            return False
+        return self._say_blocks(VB.number_blocks(number), "", clean_theme(theme), place, detail,
+                                str(number), str(number))
+
     def _say_blocks(self, blocks, lead, theme, place, detail, words, plain):
         """Say a line made of building blocks: every block found for the voice
         and joined, or (the Windows voice only) `words` read out."""
@@ -1636,6 +1923,12 @@ class Speaker:
             paths.append(chosen)
         if blocks and len(paths) == len(blocks):
             clean = not any(os.path.basename(os.path.dirname(p)) in PLACES for p in paths)
+            if lead and clean:
+                # 1.204: the lead's opener before it all, its ending after.
+                opener, ending = pick_parts(lead, theme, detail, self.folders, self._recent,
+                                            self._random)
+                paths = [p for p in [opener] + paths + [ending] if p]
+                words, plain = with_parts(words, opener, ending), with_parts(plain, opener, ending)
             return self._sent(("JOIN", paths, clean_place(place),
                                bool(clean and self.comms and theme in COMMS_THEMES), words), plain,
                               {"theme": theme, "sources": list(paths), "gap_ms": VB.JOIN_GAP_MS})
@@ -1744,6 +2037,18 @@ class Speaker:
                 if not sound:
                     continue
                 line = "B " + base64.b64encode(sound).decode("ascii")
+            volume = self.volume
+            if volume < 100 and isinstance(line, str) and line[:2] in ("W ", "B "):
+                # 1.204: a recording is turned down here, off the window's thread.
+                try:
+                    if sound is None and line.startswith("W "):
+                        with open(line[2:], "rb") as handle:
+                            sound = handle.read()
+                    if sound:
+                        sound = quieter(sound, volume)
+                        line = "B " + base64.b64encode(sound).decode("ascii")
+                except OSError:
+                    pass
             with self._lock:
                 proc = self._process()
                 if proc is None:
@@ -1755,6 +2060,11 @@ class Speaker:
                     if rate != self._sent_rate:
                         self._write(proc, "R %d" % rate)
                         self._sent_rate = rate
+                    # 1.204: the Windows voice is told its volume; full is
+                    # its own starting point, so nothing is sent for it.
+                    if volume != (100 if self._sent_volume is None else self._sent_volume):
+                        self._write(proc, "V %d" % volume)
+                        self._sent_volume = volume
                     self._tell(line, about, sound, lead_ms)
                     self._write(proc, line)
                     self.sent += 1
@@ -1801,6 +2111,7 @@ class Speaker:
             self._end(self.proc)
             return None
         self._sent_rate = None
+        self._sent_volume = None
         self._sent_device = None
         if not self._atexit:
             atexit.register(self.close)

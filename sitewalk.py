@@ -48,9 +48,11 @@ STEPS = (
     Step("While the rigs work",
          "Warns TOO CLOSE TO RIG before you drop the next one, TOO FAR FROM "
          "RIG when you drive out of range (3,500 m by default), and COLLECT "
-         "RIG once a rig has worked for two minutes and you are back beside "
-         "it. Counts the tonnes refined against each rig and flashes it full "
-         "at 12.",
+         "RIG when you are back beside a rig that went down more than two "
+         "minutes ago. That is a prompt to look at the rig, not a sign it is "
+         "full: a well-charged rig takes about 6 minutes to fill and a low "
+         "one about 8. Counts the tonnes refined against each rig and "
+         "flashes it full at 12.",
          "Nothing. Drive and mine."),
     Step("Picking rigs up",
          "Nothing. The game records nothing when a rig is collected, so "
@@ -64,12 +66,11 @@ STEPS = (
          "Rhino. AltGr+0 for every rig of the Rhino you are in. The last one "
          "up ends the session."),
     Step("Still there, or depleted",
-         "Asks \"Still there?\" once when you come back to a body and drive "
-         "onto a deposit of yours. Never while you work the site: not for a "
-         "deposit with a rig on it or one you have mined from, and not again "
-         "until you leave the body. It counts the tonnes mined from the "
-         "journal. It never answers for you: a question left alone goes on "
-         "a list shown once at the next start and kept under Help.",
+         "Stamps a deposit of yours as seen when you drive onto it, and "
+         "asks nothing: no question, no window. It counts the tonnes "
+         "mined from the journal. A rig on a deposit, or a tonne mined "
+         "from it, says it is still there. Settings has a switch if you "
+         "would like to be asked.",
          "UPDATE (AltGr+3 by default) if it is still there, or DEPOSIT "
          "DEPLETED if it is worked out. Both are always a press."),
     Step("Leaving the body",

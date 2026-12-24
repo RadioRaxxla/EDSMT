@@ -42,9 +42,12 @@ import urllib.parse
 import urllib.request
 from math import radians, sin, cos, sqrt, pi
 
+import cardlook as CL
 import installkey as IK
 import certstore as CS
 import redirects as RD
+import routefind as RTF
+import sharerules as SR
 
 # Every HTTPS request below is checked against the system's certificates that
 # are still in date (1.10041): Windows keeps the ones that have run out, and
@@ -54,10 +57,16 @@ CS.install(also=(RD.KeepPost,))
 
 HEALTH_TAG = "health"
 NOW_TAG = "now"      # the live status for the Twitch bot (nowstatus.py)
+BADGES_TAG = "badges"         # 1.204: the badges an app has earned
+DISCORD_LINK_TAG = "discord-link"   # 1.204: the code from /edsmt link
+SUPPORTER_TAG = "supporter"   # 1.204: the member page's supporter chip
+TESTER_TAG = "tester"         # 1.204: the same for a tester's credit in About
+TESTERS_TAG = "testers"       # 1.204: the testers to thank, by name
+CREW_TAG = "crew"             # 1.204: a streamer's week as counts (crewcredit.py)
 RIBBONS_TAG = "ribbons"   # 1.2: a commander's ribbon steps, for the voice
 
 APP_NAME = "EDSMT"
-APP_VERSION = "1.20300"
+APP_VERSION = "1.20400"
 # The worker tag the bodies of a system come back under.
 BODIES_TAG = "bodies"
 # How a deposit was rigged (#218): sent, and the best ones read back.
@@ -91,6 +100,9 @@ STAFF_CORRECT_SCHEMA = "radioraxxla/surfacemining-staff-correct/1"
 STAFF_MERGE_SCHEMA = "radioraxxla/surfacemining-staff-merge/1"
 # The answer to a commander taking a find of their own off the map (1.202).
 OWN_REMOVE_TAG = "own-remove"
+# 1.204: every find on the map, asked for once a run so that yours on every
+# body come back together (ownfinds.sweep).
+OWN_SWEEP_TAG = "own-sweep"
 # A support bundle sent after a session, when the commander asked (1.202).
 SUPPORT_TAG = "support-bundle"
 SUPPORT_MAX_BYTES = 8 * 1024 * 1024
@@ -99,6 +111,10 @@ STAFF_EDIT_TAG = "staff-edit"
 # 1.10040 (#302): a commander's good or bad mark on a shared site.
 MARK_SCHEMA = "radioraxxla/surfacemining-mark/1"
 MARK_TAG = "mark"
+# 1.204: materials seen at a location: your list out, everybody's back.
+SEEN_SCHEMA = "radioraxxla/surfacemining-seen/1"
+SEEN_TAG = "seen-note"
+SEEN_READ_TAG = "seen-here"
 # The wing link with your wing in the game (1.10040, #170): its own answers,
 # apart from the typed code's.
 WING_AUTO_TAG = "wing-auto"
@@ -126,8 +142,8 @@ CHALLENGE_MARKS = ("cf_chl_opt", "__cf_chl", "cf-mitigated", "just a moment")
 CHALLENGE_SAYS = ("The server answered with a browser check instead of an "
                   "answer, which a desktop app cannot pass. Nothing is wrong "
                   "with EDSMT or with your settings - it is a setting at the "
-                  "server's end. Please report it in the Radio Raxxla "
-                  "Discord.")
+                  "server's end. Please report it: Help > Report a "
+                  "problem.")
 
 
 def _challenged(body: str) -> bool:
@@ -169,7 +185,7 @@ def _decode(raw: str, url: str) -> dict:
         raise RuntimeError("%s accepted the request and sent nothing back."
                            % host)
     if _challenged(text) and not text.startswith(("{", "[")):
-        raise RuntimeError(CHALLENGE_SAYS)
+        raise Refused(CHALLENGE_SAYS)
     try:
         data = json.loads(text)
     except ValueError:
@@ -192,20 +208,42 @@ def _snippet(text: str, limit: int = 120) -> str:
     return line[:limit] + ("..." if len(line) > limit else "")
 
 
-def _read_error(exc: urllib.error.HTTPError, url: str) -> RuntimeError:
+class Refused(RuntimeError):
+    """An answer that is not a yes, or no answer at all, in words worth
+    reading. `code` is the HTTP status, or 0 when nothing answered; `wait`
+    the seconds the other end asked to be left alone for."""
+
+    def __init__(self, words: str, code: int = 0, wait: float = 0.0):
+        super().__init__(words)
+        self.code, self.wait = int(code or 0), float(wait or 0)
+
+
+def _read_error(exc: urllib.error.HTTPError, url: str) -> "Refused":
     """An HTTP error status, turned into something worth reading.
 
     The body has to come out of the exception: a challenge and a refusal
     both arrive WITH an error code, and urllib never hands back a response
     to read it from.
     """
+    said = _error_words(exc, url)
+    wait = 0.0
+    try:
+        wait = max(0.0, float((exc.headers or {}).get("Retry-After") or 0))
+    except (TypeError, ValueError, AttributeError):
+        pass
+    # A challenge page is the road, not the map: the map never saw the request.
+    return Refused(said, 0 if said == CHALLENGE_SAYS else exc.code, wait)
+
+
+def _error_words(exc: urllib.error.HTTPError, url: str) -> str:
+    """The words for `_read_error`."""
     body = ""
     try:
         body = exc.read().decode("utf-8", errors="replace")
     except Exception:
         pass
     if _challenged(body):
-        return RuntimeError(CHALLENGE_SAYS)
+        return CHALLENGE_SAYS
     host = _host_of(url)
     # A JSON error body is the useful case - most APIs say why in it.
     try:
@@ -219,22 +257,21 @@ def _read_error(exc: urllib.error.HTTPError, url: str) -> RuntimeError:
                 said = str(data.get("detail") or data.get("error")
                            or data.get("message") or "")
         if said:
-            return RuntimeError("%s refused it (HTTP %s): %s"
-                                % (host, exc.code, _snippet(said)))
+            return "%s refused it (HTTP %s): %s" % (host, exc.code, _snippet(said))
     except ValueError:
         pass
     if exc.code in (401, 403):
-        return RuntimeError("%s would not accept the request (HTTP %s). "
-                            "Check the key in Settings." % (host, exc.code))
+        return ("%s would not accept the request (HTTP %s). "
+                "Check the key in Settings." % (host, exc.code))
     if exc.code in (500, 502, 503, 504):
-        return RuntimeError("%s is having trouble at its end (HTTP %s) - "
-                            "try again in a few minutes." % (host, exc.code))
+        return ("%s is having trouble at its end (HTTP %s) - "
+                "try again in a few minutes." % (host, exc.code))
     if exc.code in RD.SAME_AGAIN:
         # A redirect that was not followed (to another site, or in a ring).
-        return RuntimeError("%s sent the request somewhere else (HTTP %s: %s) "
-                            "and it was not followed."
-                            % (host, exc.code, _snippet(getattr(exc, "reason", "") or "")))
-    return RuntimeError("%s replied HTTP %s." % (host, exc.code))
+        return ("%s sent the request somewhere else (HTTP %s: %s) "
+                "and it was not followed."
+                % (host, exc.code, _snippet(getattr(exc, "reason", "") or "")))
+    return "%s replied HTTP %s." % (host, exc.code)
 
 
 # The community map's address. Since 1.10040 every Radio Raxxla tool has a host
@@ -289,8 +326,8 @@ def post_json(url: str, payload: dict, timeout: float = 20.0,
     except urllib.error.HTTPError as exc:
         raise _read_error(exc, url) from None
     except urllib.error.URLError as exc:
-        raise RuntimeError("could not reach %s: %s"
-                           % (_host_of(url), exc.reason)) from None
+        raise Refused("could not reach %s: %s"
+                      % (_host_of(url), exc.reason)) from None
     return _decode(raw, url)
 
 
@@ -364,7 +401,7 @@ DISCORD_HOOK = re.compile(
 DISCORD_TAG = "discord"
 DISCORD_TEST_TAG = "discord-test"
 DISCORD_AVATAR = "https://radioraxxla.com/EDSMT/rhino-card.jpg"
-DISCORD_COLOUR = 0xFF7A18
+DISCORD_COLOUR = CL.EMBED_COLOUR   # the card's amber (cardlook.py)
 DISCORD_LIMITS = {"title": 256, "description": 4096, "name": 256,
                   "value": 1024, "footer": 2048, "content": 2000}
 
@@ -418,6 +455,49 @@ def discord_find_message(deposit: dict, cmdr: str = "", when=None) -> dict:
         ("Signal", deposit.get("location")), ("Amount", deposit.get("amount")),
         ("Density", deposit.get("density")), ("Lat, long", where),
         ("CMDR", cmdr)], when=when)
+
+
+def discord_worked_out_message(deposit: dict, cmdr: str = "", tonnes=None, when=None) -> dict:
+    """A find of yours just marked worked out, for your channel (1.204).
+    `tonnes` is what it gave, when that is known."""
+    commodity = str(deposit.get("commodity") or deposit.get("type") or "Deposit")
+    gave = ""
+    try:
+        if tonnes is not None and float(tonnes) > 0:
+            gave = "%d t" % round(float(tonnes))
+    except (TypeError, ValueError):
+        gave = ""
+    where = ""
+    try:
+        where = "%.4f, %.4f" % (float(deposit.get("lat")), float(deposit.get("lon")))
+    except (TypeError, ValueError):
+        pass
+    return discord_message("Worked out: %s" % commodity, [
+        ("System", deposit.get("system")), ("Body", deposit.get("body")),
+        ("Signal", deposit.get("location")), ("Gave", gave),
+        ("Lat, long", where), ("CMDR", cmdr)], when=when)
+
+
+def discord_daily_message(totals: dict, cmdr: str = "", when=None) -> dict:
+    """One day's mining, for your channel (1.204): daysummary.totals() as a
+    message. The tonnes of each commodity are the lines; the rest are fields."""
+    from daysummary import spent
+    totals = totals or {}
+    mined = totals.get("mined") or {}
+    lines = ["%s: %d t" % (name, count)
+             for name, count in sorted(mined.items(), key=lambda kv: (-kv[1], kv[0]))]
+    credits = int(totals.get("credits") or 0)
+    places = list(totals.get("places") or ())
+    where = ", ".join(places[:4]) + (" and %d more" % (len(places) - 4) if len(places) > 4 else "")
+    title = ("CMDR %s \u2014 Day Summary" % cmdr) if str(cmdr or "").strip() \
+        else "Day Summary"
+    return discord_message(title, [
+        ("Day", "%s (UTC)" % totals.get("day") if totals.get("day") else ""),
+        ("Sessions", str(int(totals.get("sessions") or 0))),
+        ("Time mined", spent(totals.get("hours"))),
+        ("Tonnes", "%d t" % int(totals.get("tonnes") or 0)),
+        ("Sold", "{:,} Cr".format(credits) if credits > 0 else ""),
+        ("Where", where)], description="\n".join(lines), when=when)
 
 
 def discord_session_message(row: dict, cmdr: str = "", when=None,
@@ -729,8 +809,6 @@ class InaraClient:
             "APIkey": self.api_key,
             "commanderName": self.cmdr,
         }
-        if self.fid:
-            head["commanderFrontierID"] = self.fid
         return head
 
     def add(self, event_name: str, data: dict, when: str | None = None) -> None:
@@ -798,7 +876,7 @@ class InaraClient:
 
     @staticmethod
     def _send(payload: dict) -> str:
-        reply = post_json(INARA_URL, payload)
+        reply = post_json(INARA_URL, SR.strip(payload))
         header = reply.get("header") or {}
         status = int(header.get("eventStatus") or 0)
         if status >= 400:
@@ -1118,6 +1196,10 @@ class CommunityClient:
         # This copy's own key (1.10040, audit finding 3): sent with every
         # request to the map once the map has given one. Never shown.
         self.install_key = ""
+        # 1.204: finds the link or the server could not take, for the app
+        # to hold and send again. Every find is shared; none is dropped.
+        self._failed = []
+        self._failed_lock = threading.Lock()
 
     # Where the community map lives. Used when a settings file carries a
     # blank URL - which every settings.json written before the address
@@ -1214,10 +1296,35 @@ class CommunityClient:
             return False
         payload = self.envelope(cmdr, deposits, self.share_name)
         url = f"{self.base_url}/v1/deposits"
-        self.worker.submit(
-            "share",
-            lambda: self._report(post_json(url, payload, headers=self._headers())))
+        self.worker.submit("share", lambda: self._send(url, payload, deposits))
         return True
+
+    def _send(self, url: str, payload: dict, deposits: list[dict]) -> str:
+        """Post one batch. One the link or the server could not take just
+        now is kept (1.204); one the server refuses outright is not. A
+        refusal for want of a key the map knows is not outright: the app is
+        getting one, and the find goes then."""
+        had_key = bool(self.install_key)
+        try:
+            return self._report(post_json(url, payload, headers=self._headers()))
+        except (Refused, urllib.error.HTTPError) as exc:
+            no_key = exc.code == 401 and (not had_key or IK.unknown(exc))
+            if not exc.code or exc.code >= 500 or exc.code == 429 or no_key:
+                self._keep_failed(deposits)
+            raise
+        except OSError:
+            self._keep_failed(deposits)
+            raise
+
+    def _keep_failed(self, deposits: list[dict]) -> None:
+        with self._failed_lock:
+            self._failed.extend(dict(row) for row in deposits)
+
+    def take_failed(self) -> list[dict]:
+        """The finds that could not be sent since this was last asked."""
+        with self._failed_lock:
+            rows, self._failed = self._failed, []
+        return rows
 
     @staticmethod
     def _flag(name, value):
@@ -1267,7 +1374,11 @@ class CommunityClient:
     def every_page(self, path: str, params: dict, key: str) -> str:
         """GET `path` page after page and answer with one result set, as
         JSON: the first page's fields, every page's rows under `key`, and
-        `pages`, `complete`. A server older than paging answers one page."""
+        `pages`, `complete`. A server older than paging answers one page.
+
+        1.204: a map that gives this copy a short answer only leaves the
+        offset out of account and sends the first page again. Such a page is
+        not added, and the search says it is not complete."""
         headers = self._headers()
         query = dict(params, limit=self.FIRST_PAGE)
         query.pop("offset", None)
@@ -1277,6 +1388,10 @@ class CommunityClient:
             data = get_json(url, headers=headers)
             if not isinstance(data, dict):
                 break
+            asked = query.get("offset", 0)
+            if data.get("offset", asked) != asked:
+                cut = True
+                break
             if first is None:
                 first = data
             rows.extend(data.get(key) or [])
@@ -1284,7 +1399,7 @@ class CommunityClient:
             more = bool(data.get("more")) and data.get("next_offset") is not None
             if not more:
                 break
-            if len(rows) >= self.ALL_ROWS:
+            if len(rows) >= self.ALL_ROWS or int(data["next_offset"]) <= asked:
                 cut = True
                 break
             query = dict(params, limit=self.NEXT_PAGE, offset=int(data["next_offset"]))
@@ -1313,6 +1428,23 @@ class CommunityClient:
         url = f"{self.base_url}/v1/deposits?" + urllib.parse.urlencode(params)
         self.worker.submit(
             "search", lambda: json.dumps(get_json(url, headers=self._headers())))
+        return True
+
+    def every_find(self, cmdr: str = "") -> bool:
+        """Every find on the map, every page of it, under OWN_SWEEP_TAG.
+
+        The question the Find window asks with nothing typed in, so it is
+        one every server answers. With a name (1.204) only that commander's
+        are asked for: for a map that says it can, as an older one takes no
+        notice and sends them all. Reading needs no consent."""
+        if not self.can_read:
+            return False
+        name = " ".join(str(cmdr or "").split())
+        if name.lower().startswith("cmdr "):
+            name = name[5:].strip()
+        params = {"uploader": name} if name else {}
+        self.worker.submit(OWN_SWEEP_TAG, lambda: self.every_page(
+            "/v1/deposits", params, "deposits"))
         return True
 
     def grounds(self) -> bool:
@@ -1510,6 +1642,57 @@ class CommunityClient:
                                        refused=any(code in said for code in MARK_REFUSED)))
             return json.dumps(dict(told, reply=reply))
         self.worker.submit(tag, send)
+        return True
+
+    def share_seen(self, cmdr: str, system: str, planet: str, spot: str, names) -> bool:
+        """The whole of a commander's list of materials seen at one location
+        (1.204). The answer names the place and the list it was for."""
+        if not (self.ready and cmdr and system and planet):
+            return False
+        names = list(names)
+        payload = {
+            "$schema": SEEN_SCHEMA,
+            "header": {
+                "uploaderID": cmdr if self.share_name else "",
+                "softwareName": APP_NAME,
+                "softwareVersion": APP_VERSION,
+                "gatewayTimestamp": utc_stamp(),
+            },
+            "message": {"system": system, "planet": planet, "spot": str(spot or "1"),
+                        "commodities": names},
+        }
+        url = f"{self.base_url}/v1/seen"
+        headers = self._headers()
+        told = {"place": [system, planet, str(spot or "1")], "names": names}
+
+        def send():
+            try:
+                post_json(url, payload, headers=headers)
+            except Exception as exc:                  # noqa: BLE001
+                said = str(exc)
+                return json.dumps(dict(told, error=said, refused=any(
+                    code in said for code in ("HTTP 400", "HTTP 422"))))
+            return json.dumps(told)
+        self.worker.submit(SEEN_TAG, send)
+        return True
+
+    def seen_in(self, system: str) -> bool:
+        """What everybody has seen at the locations of one system (1.204).
+        A map too old to know answers "not found", which is nothing seen."""
+        if not (self.can_read and system):
+            return False
+        url = f"{self.base_url}/v1/seen?" + urllib.parse.urlencode({"system": system})
+        headers = self._headers()
+
+        def ask():
+            try:
+                data = get_json(url, headers=headers)
+            except Exception as exc:                  # noqa: BLE001
+                if "HTTP 404" not in str(exc):
+                    raise
+                data = {}
+            return json.dumps({"system": system, "seen": data.get("seen") or []})
+        self.worker.submit(SEEN_READ_TAG, ask)
         return True
 
     def verify(self, cmdr: str, system: str, planet: str, spot: str = "1",
@@ -1926,6 +2109,80 @@ class CommunityClient:
         self.worker.submit(tag, lambda: json.dumps(post_json(url, payload, headers=headers)))
         return True
 
+    def send_crew(self, cmdr: str, figures, tag: str = CREW_TAG) -> bool:
+        """1.204: crew credit - a streamer's week as counts and their
+        channel's name, for the weekly page; or None to take them down.
+        Only ever called with its switch on, and once as the switch goes
+        off. Never a viewer's name."""
+        cmdr = str(cmdr or "").strip()
+        if not (self.ready and cmdr):
+            return False
+        payload = {"cmdr": cmdr, "figures": figures if isinstance(figures, dict) else None}
+        url = f"{self.base_url}/v1/crew"
+        headers = self._headers()
+        self.worker.submit(tag, lambda: json.dumps(post_json(url, payload, headers=headers)))
+        return True
+
+    def send_supporter(self, cmdr: str, grant: str, tag: str = SUPPORTER_TAG) -> bool:
+        """1.204: the member page's grant, so the community map can say yes
+        or no to "is this commander a supporter" for the supporter chip on
+        the member page. The map checks the grant itself; nothing else of it
+        is kept or shown."""
+        cmdr, grant = str(cmdr or "").strip(), str(grant or "").strip()
+        if not (self.ready and cmdr and grant):
+            return False
+        payload = {"cmdr": cmdr, "grant": grant}
+        url = f"{self.base_url}/v1/supporter"
+        headers = self._headers()
+        self.worker.submit(tag, lambda: json.dumps(post_json(url, payload, headers=headers)))
+        return True
+
+    def send_badges(self, cmdr: str, grant: str, names, tag: str = BADGES_TAG) -> bool:
+        """1.204: the names of the badges earned, for the member page; an
+        empty list takes them down. The grant is the proof this computer is
+        paired. Only ever called with the switch on, and once as it goes
+        off."""
+        cmdr, grant = str(cmdr or "").strip(), str(grant or "").strip()
+        if not (self.ready and cmdr and grant):
+            return False
+        payload = {"cmdr": cmdr, "grant": grant, "badges": [str(n) for n in names or ()]}
+        url = f"{self.base_url}/v1/badges"
+        headers = self._headers()
+        self.worker.submit(tag, lambda: json.dumps(post_json(url, payload, headers=headers)))
+        return True
+
+    def link_discord(self, cmdr: str, code: str, tag: str = DISCORD_LINK_TAG) -> bool:
+        """1.204: the code /edsmt link gave in the Radio Raxxla Discord, so
+        a Good or Bad pressed there counts as this commander's mark."""
+        cmdr, code = str(cmdr or "").strip(), str(code or "").strip()
+        if not (self.ready and cmdr and code):
+            return False
+        payload = {"cmdr": cmdr, "code": code}
+        url = f"{self.base_url}/v1/discord/link"
+        headers = self._headers()
+        self.worker.submit(tag, lambda: json.dumps(post_json(url, payload, headers=headers)))
+        return True
+
+    def send_tester(self, cmdr: str, grant: str, tag: str = TESTER_TAG) -> bool:
+        """1.204: the same for a tester, so About can thank them by name."""
+        cmdr, grant = str(cmdr or "").strip(), str(grant or "").strip()
+        if not (self.ready and cmdr and grant):
+            return False
+        payload = {"cmdr": cmdr, "grant": grant}
+        url = f"{self.base_url}/v1/tester"
+        headers = self._headers()
+        self.worker.submit(tag, lambda: json.dumps(post_json(url, payload, headers=headers)))
+        return True
+
+    def ask_testers(self, tag: str = TESTERS_TAG) -> bool:
+        """1.204: the names of the testers About thanks."""
+        if not self.can_read:
+            return False
+        url = f"{self.base_url}/v1/public/testers"
+        headers = self._headers()
+        self.worker.submit(tag, lambda: json.dumps(get_json(url, headers=headers)))
+        return True
+
     def crowd(self, what: str, tag: str = "") -> bool:
         """What the community has measured: "regrowth" (how long worked-out
         deposits took to come back) or "rig-spacing" (how close working rigs
@@ -2011,6 +2268,60 @@ class CommunityClient:
         return self._near_search("/v1/mining-bodies", "bodies", params, tag,
                                  "the community server has no mining bodies yet")
 
+    # The search across many systems (1.204): how far when not told, and the
+    # furthest the server goes.
+    FINDER_LY, FINDER_MOST_LY = 250, 20000
+    FINDER_TAKES = ("commodity", "match", "ground", "power", "state", "group",
+                    "min_deposits", "include_depleted", "verified_only")
+
+    def finder(self, near=None, within_ly: float = 0, tag: str = "many-systems",
+               limit: int = 0, **filters) -> bool:
+        """Shared deposits across many systems, one row a body or a system,
+        nearest a system name or a position (x, y, z) first (1.204). The
+        filters are widefind.query's. A server without the search answers
+        404, which is given back as an empty list saying so."""
+        if not self.can_read:
+            return False
+        params = self._near_point(near, within_ly, self.FINDER_LY,
+                                  self.FINDER_MOST_LY)
+        if not params:
+            return False
+        params["limit"] = max(1, min(int(limit or self.NEAR_PAGE), self.NEAR_PAGE))
+        for key in self.FINDER_TAKES:
+            value = filters.get(key)
+            if value not in (None, "", False):
+                params[key] = value
+        return self._near_search("/v1/finder", "rows", params, tag,
+                                 "the community server has no search across "
+                                 "many systems yet")
+
+    def finder_along(self, off_ly: float, plotted=None, start=None, to: str = "",
+                     tag: str = "many-systems", **filters) -> bool:
+        """The same search along a route (1.204, routefind.py): the plotted
+        one, or a straight line from a position to a system. One job, with a
+        request for each stop. The filters are finder's."""
+        if not self.can_read or not (plotted or (start and to)):
+            return False
+        extra = {key: filters[key] for key in self.FINDER_TAKES
+                 if filters.get(key) not in (None, "", False)}
+        extra["limit"] = self.NEAR_PAGE
+        base, headers = f"{self.base_url}/v1/finder?", self._headers()
+
+        def ask(near, within):
+            params = dict(self._near_point(near, within, self.FINDER_LY,
+                                           self.FINDER_MOST_LY), **extra)
+            try:
+                return get_json(base + urllib.parse.urlencode(params), headers=headers)
+            except RuntimeError as exc:
+                if "HTTP 404" not in str(exc):
+                    raise
+            return {"count": 0, "rows": [], "more": False, "missing":
+                    "the community server has no search across many systems yet"}
+
+        self.worker.submit(tag, lambda: json.dumps(
+            RTF.search(ask, off_ly, plotted=plotted, start=start, to=to)))
+        return True
+
     def powerplay_systems(self, near=None, within_ly: float = 50, power: str = "",
                           state: str = "", limit: int = 100,
                           tag: str = "powerplay-systems") -> bool:
@@ -2088,6 +2399,16 @@ class CommunityClient:
         payload = {"cmdr": report["cmdr"], "power": report["power"],
                    "rank": int(report.get("rank") or 0), "merits": int(report.get("merits") or 0)}
         self.worker.submit(tag, lambda: json.dumps(post_json(url, payload, headers=headers)))
+        return True
+
+    def hide_standing(self, cmdr: str, tag: str = "leaderboard-standing-off") -> bool:
+        """Ask the board to show no Powerplay beside a commander's name."""
+        cmdr = str(cmdr or "").strip()
+        if not (self.can_read and cmdr):
+            return False
+        url = f"{self.base_url}/v1/leaderboard/standing/off"
+        headers = self._headers()
+        self.worker.submit(tag, lambda: json.dumps(post_json(url, {"cmdr": cmdr}, headers=headers)))
         return True
 
     def report_merits(self, report: dict, tag: str = "leaderboard-merits") -> bool:

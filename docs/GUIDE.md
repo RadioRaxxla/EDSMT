@@ -11,8 +11,8 @@ The welcome window opens with these, in order; each has a button there.
 1. **Join the Discord** — the Radio Raxxla Discord: help, finds as they are
    made, and the patch notes the moment a version is out.
 2. **Open your member page** — https://radioraxxla.com/portal.html#first-steps.
-   Sign in with Discord, then link Twitch and YouTube there. It is for every
-   commander, in the squadron or not.
+   Sign in to your Radio Raxxla account with Discord, Frontier, Twitch,
+   YouTube or Inara, then link the others there. It is for every commander, in the squadron or not.
 3. **Pair EDSMT with it** — on the member page, Tools → Pair an app makes a
    code. Enter it in EDSMT under Settings → Sharing → Radio Raxxla account.
 4. **Streaming?** — the streamers' guide,
@@ -36,13 +36,13 @@ What EDSMT does by itself and what needs a press, in the order a site is worked.
    - **EDSMT does:** Counts a rig when you press its key, press RIG DOWN, or hold the SRV's fire button, if that is switched on in Settings > Rigs (a new install has it on). Once a rig is counted it draws it on the map, the scope and the compass, with its spacing circles round it. The first rig down starts your earnings session.
    - **You press:** The rig's key as you drop it: Alt+4 to Alt+9 by default for rigs 1 to 6. With a second Rhino, its rigs have their own keys: Shift+Alt+4 to Shift+Alt+9 by default. Or RIG DOWN for the next free one.
 5. **While the rigs work**
-   - **EDSMT does:** Warns TOO CLOSE TO RIG before you drop the next one, TOO FAR FROM RIG when you drive out of range (3,500 m by default), and COLLECT RIG once a rig has worked for two minutes and you are back beside it. Counts the tonnes refined against each rig and flashes it full at 12.
+   - **EDSMT does:** Warns TOO CLOSE TO RIG before you drop the next one, TOO FAR FROM RIG when you drive out of range (3,500 m by default), and COLLECT RIG when you are back beside a rig that went down more than two minutes ago. That is a prompt to look at the rig, not a sign it is full: a well-charged rig takes about 6 minutes to fill and a low one about 8. Counts the tonnes refined against each rig and flashes it full at 12.
    - **You press:** Nothing. Drive and mine.
 6. **Picking rigs up**
    - **EDSMT does:** Nothing. The game records nothing when a rig is collected, so EDSMT cannot see it. A rig stays counted, and its warnings stay, until you say it is up. A Rhino can collect only its own rigs: the list puts the Rhino you are in first and says whose the others are.
    - **You press:** AltGr plus the rig's number, AltGr+4 to AltGr+9 by default. For the second Rhino's rigs, Shift+AltGr+4 to Shift+AltGr+9 by default, which asks for a second press while you are in the other Rhino. AltGr+0 for every rig of the Rhino you are in. The last one up ends the session.
 7. **Still there, or depleted**
-   - **EDSMT does:** Asks "Still there?" once when you come back to a body and drive onto a deposit of yours. Never while you work the site: not for a deposit with a rig on it or one you have mined from, and not again until you leave the body. It counts the tonnes mined from the journal. It never answers for you: a question left alone goes on a list shown once at the next start and kept under Help.
+   - **EDSMT does:** Stamps a deposit of yours as seen when you drive onto it, and asks nothing: no question, no window. It counts the tonnes mined from the journal. A rig on a deposit, or a tonne mined from it, says it is still there. Settings has a switch if you would like to be asked.
    - **You press:** UPDATE (AltGr+3 by default) if it is still there, or DEPOSIT DEPLETED if it is worked out. Both are always a press.
 8. **Leaving the body**
    - **EDSMT does:** Clears the rigs and every warning for them by itself when you leave the body.
@@ -61,7 +61,11 @@ copied. While streamer mode is hiding the names, nothing is copied.
 2. **Click Where to land.** It ranks the system's bodies for the Rhino —
    pick one and fly to it. A body at or over 2 g gets a big warning.
 3. **Map the body with the DSS.** It reports *Planetary Mining Locations*,
-   numbered, scattered across the surface.
+   numbered, scattered across the surface. To compare them before you fly
+   down, drop out of supercruise anywhere in the system and target each one
+   in the navigation panel: the game lists what it holds. If a list is blank,
+   move closer (within about 1,000 ls), or go into orbital cruise, and look
+   again.
 4. **Target the one you want, glide down and land by it.** When the game
    names the number, EDSMT picks the same signal for you.
 5. **Deploy the Rhino** — out of glide and under 30 m. The guide waits for
@@ -86,8 +90,16 @@ copied. While streamer mode is hiding the names, nothing is copied.
    what it is mining, with its name beside it. Drive too far from one and the
    overlay says so. The first rig down starts your earnings session.
 10. **The same number with AltGr picks that rig up** — AltGr+4 is rig 1 up.
+    The status line then lists the rigs still down nearest first, with how far
+    it is to drive round them all.
+    Under the rigs line is **Rigs left to place**: EDSMT's own count, because
+    the game does not report it. Type how many you have and press **Set**;
+    rigs marked down and up are counted from there, and the line asks you to
+    set it again when it may be out, such as after you synthesise rigs.
     The last one up ends the session. **AltGr+0** is every rig up at once,
-    and **AltGr+3** updates the deposit you are standing on.
+    and **AltGr+3** updates the deposit you are standing on. If the next
+    commodity will not collect, look for a part tonne of the last one still in
+    the refinery, and dump it.
 11. **A second Rhino has its own keys** — the same ones with Shift added:
     **Shift+Alt+4** to **Shift+Alt+9** put its rigs down and **Shift+AltGr+4**
     to **Shift+AltGr+9** pick them up. Alt+4 to Alt+9 are always the first
@@ -111,7 +123,10 @@ copied. While streamer mode is hiding the names, nothing is copied.
 | Alt+0 | Overlay on / off |
 
 The overlay only comes up while you are driving a Rhino - not in the ship,
-on foot or in the Nomad. Settings > Overlay can show it everywhere.
+on foot or in the Nomad. Settings > Overlay can show it everywhere. The boxes
+step aside while the galaxy map, the system map, a side panel or a station menu
+is open, and come back when you close it; **Hide the boxes while a map or a
+panel is open in the game**, on the same page, turns that off.
 
 **AltGr** is what UK and European keyboards call the right-hand Alt key.
 Windows sees it as Ctrl+Alt, so on a keyboard without one — a US layout —
@@ -150,8 +165,9 @@ again** (or **Help → Show me round**) runs the tour.
 **The welcome window** opens on the first start of each new version: what
 EDSMT is, **CHECK THE SETTINGS** with an **Open Settings** button, the
 headlines of what is new in this version with the full patch notes a click
-away, **Join the Discord**, radioraxxla.com and **Sign in to the site** (a
-member page for any commander, in the squadron or not), a picture of how it
+away and **Earlier versions**, which shows any version's notes inside EDSMT,
+**Join the Discord**, radioraxxla.com and **Sign in to the site** (your
+Radio Raxxla account, with a member page for any commander, in the squadron or not), a picture of how it
 works, **How to customise the map** (what the marks are and where the
 switches are, with a **Map key and switches** button), the community map, a
 **Donate with PayPal** button for Radio Raxxla, an **HCS Voice Packs** button
@@ -159,7 +175,7 @@ switches are, with a **Map key and switches** button), the community map, a
 you; it is also the last entry under **Help**) with three of its products
 under it, the Commander Pass and the Stream Deck and mobile connectors (the
 same kind of link),
-and the user guide, bug reports, the changelog and the tour. Tick *Don't show this again* and it stays shut until
+and the user guide, **Report a problem**, the changelog and the tour. Tick *Don't show this again* and it stays shut until
 the next version. **Help** on the top bar, and **Welcome again** in Settings
 → About, open it whenever you want.
 
@@ -229,7 +245,10 @@ with the date and time — `Mined 10/09/2026 01:05`. Press it again next month
 and it adds another line, so the site keeps its history. It is not a delete:
 the deposit stays on the map, labelled **DEPLETED** with the day it was first
 marked (`Periclase dunite  5.53 km  3R  DEPLETED 21 Nov`), until somebody says
-it is back.
+it is back. **The deposit under me is worked out** (Settings → Keys, unbound to
+begin with; a joystick button or a Stream Deck button can do it too) does the
+same, always to the deposit you are on and never to one picked elsewhere. On
+another commander's find it reports it to the community map.
 
 **The commodity box filters as you type** and is sorted roughly by worth.
 Typing `bastna` finds Bastnäsite without the umlaut. The ordering is what the
@@ -239,21 +258,42 @@ prices override it where they are available.
 
 **Best patch** finds the tightest group with the most rigs and the most
 different commodities in it, and points the map at it — the surface
-equivalent of overlapping hotspots.
+equivalent of overlapping hotspots. It also names any commodity marked twice
+or more close together in that signal.
 
 **Location depleted** (the whole signal) tells everyone the location is
 stripped, so nobody drives out to it. It is not a delete: the location drops
 out of search results and climbs back as it regenerates. Your own deposits
-in it stay on your map as they are.
+in it stay on your map as they are. **Report this signal as worked out**
+(Settings → Keys, unbound to begin with; a joystick button too) does the same
+in one press.
 
 **Got one wrong?** Every deposit in the selected signal is listed in the
 left panel with an **edit** button beside it, and you can still double-click
 it on the map. Signal number, commodity,
 rigs, density and notes are all editable, and Delete is in the same window
-behind a second press.
+behind a second press. Right-click a deposit in that list to set how its ground
+drives, without opening the editor.
+
+**In My sites**, double-click a deposit's **Rigs**, **Amount** or **Density**
+in the table under the list and change it where it is. Enter or clicking away
+saves; Escape does not. A right-click on the row has **edit Commodity here**
+and the other three. A double-click on any other column still guides you there,
+or opens the editor where it cannot. It saves as the editor does: a new Amount
+adds a dated line to the notes, and the correction goes to the community map if
+you share.
+
+**Signal from a bearing.** When you can read the bearing and distance to a
+mining location but are not at it, press **Signal from a bearing...** under the
+Signal box and give both: the bearing from 0 to 360, the distance with **km**
+or **m**. The signal is logged at that spot, and the survey centre set on it,
+exactly as if you had pressed LOG SIGNAL there. Read the two on the ground or
+close to it: from high up the distance includes your height. A signal already
+logged keeps its centre.
 
 **Signals can be corrected too.** Every row in the mining locations list has
 an **edit** button: change the number, change what it offers, or remove it.
+**Tick seen** there lets you tick every material you have seen at once.
 Renumbering a signal takes its deposits with it, so none are left under a
 number that no longer exists. Deleting a signal does *not* delete its
 deposits: they stay on the map, and the window tells you how many before you
@@ -311,6 +351,14 @@ sells best; **Sessions** — every session, with the all-time totals under
 the table; and **System prices** — the last known prices in a system you
 name. The page you leave it on is the one it opens on next time.
 
+**Mining run.** **This session** asks what you are **Mining for**, **Profit**
+or **Merits** (also **Settings → Basics → Mining run: mining for**). **Sell at**
+then lists markets for what is aboard, the suggested one first: by credits for
+Profit, and for Merits only those where the sale should count for your Power,
+which needs a pledge in your journal. **Est. value** and **Est. merits** then
+use the market chosen. It knows only the markets whose prices EDSMT has, and
+says so when it has none.
+
 **Prices for what the Rhino digs.** A station or a port buys what is in your
 hold at the price it lists even when its board says **Demand 0** - most of
 what the Rhino digs is in demand nowhere - so those prices are in every
@@ -324,6 +372,13 @@ what a tonne is paid there, in credits and merits, and EDSMT says what the
 rest of the hold comes to. It does the same after any sale that leaves more
 of that commodity aboard.
 
+**Mining missions.** While a mining mission is running, **This session** lists
+each material your missions want: asked for, delivered, aboard and **Still to
+mine**, which is what was asked for less what is delivered and what is aboard.
+Beside it are the time left on the one that ends first and where to hand it
+in. It fills in from your journal; missions taken on an earlier evening are
+found in the last 45 days of journals.
+
 **The big tables** — Sessions, Find, My sites and Where to land — hold every
 row at once, however many there are, and scroll straight through them. Click
 a row to pick it: its buttons (copy, card, delete, the marks) are on the line
@@ -335,8 +390,13 @@ such as **Why** shows its whole sentence when the mouse rests on it.
 
 **Rhinos in the totals.** Under the all-time line, with more than one Rhino in
 your sessions, Earnings gives each Rhino's tonnes. With the wing link on it
-adds a **Wing** line: your own Rhinos' total, said to be yours, because the
-wing link does not carry tonnes or credits, so wingmates' are not added in.
+adds a **Wing** line: your own Rhinos' total, said to be yours; wingmates' are not in
+that one.
+**Wing together** under it is the whole wing's tonnes and sales since the link
+came up, yours and each wingmate's. It reads "no data yet" until the link passes
+tonnes on. Yours are shared from the start: your session's tonnes and credits go
+to the commanders on your wing link and nobody else. **Share my session's tonnes
+and credits with my wing** in Settings switches that off.
 
 **Export CSV.** Sessions and Find each have an **Export CSV** button beside
 Copy all. It saves what is on screen, in the order it is sorted, as a CSV file
@@ -376,6 +436,11 @@ per hour leaves paused time out. A rig down, a tonne refined or the Rhino
 going out starts it again by itself. **Multi-session** keeps one session
 going across trips — fill the ship, fly to a station, sell, come back, go
 again — until you untick it.
+
+**Where to land to scan a whole location** (Help menu) lays out stops for the
+ship round the middle of a location, says how much of the ground they put within
+the Rhino's scanner's reach, and marks them on the map round your survey centre.
+It is about ground covered, not a promise of finds.
 
 **More than one SRV on the ship.** A crewmate taking the ship's other Rhino
 out is not your trip, and it coming back aboard does not end your session:
@@ -427,6 +492,32 @@ is. The distance box takes light years or 1, 2, 4 or 8 jumps, at your ship's
 jump range (or the one in Settings → Basics). When a station has been read
 twice, its line says which way the price and demand moved, and over how long.
 
+**Personal records.** Under the table on the Sessions page: your best session by
+credits, the most tonnes in one, and your best credits an hour, each with where
+and when. A session of under ten minutes counts for none of them.
+
+---
+
+## Accessibility
+
+**Settings → Accessibility** holds everything that makes EDSMT easier to see,
+hear or follow.
+
+**Text size in EDSMT** has five steps: Small (the size it ships at), Medium
+(15% larger), Large (30%), Extra large (60%) and Double. Buttons, tables,
+menus, notes and every window follow it as soon as you Save. What no longer
+fits scrolls: by the bar, by the wheel, and by itself to whatever the Tab key
+moves to. A size your screen has too little room for says so in the list; you
+can still pick it, and Save stays in view to go back with. On a 4K screen at
+100% in Windows all five fit.
+
+Under it are the size of the words in each box over the game, with **ALL
+BOXES** to set the seven at once; the dark backdrop; High contrast and
+Colour-safe, one press each; what colours the dots on the map; the size and
+colour of your own marker; spoken directions, the proximity sonar and the
+rig warning's sound; what each key did, said over the game; and the notes on
+each control.
+
 ## Themes
 
 Settings has a **Theme** tab, second from the left, with a picker for the app
@@ -460,7 +551,8 @@ tomorrow.
 
 ## The map
 
-A top-down plan view with **you in the middle**, north up. Deposits are pins
+A top-down plan view with **you in the middle**, north up unless you ask it to
+turn with you. Deposits are pins
 with their range in metres and their commodity. Anything beyond the edge gets
 an arrowhead pointing its way, with the distance. Scroll to zoom. Click a pin
 and it tells you how far, which way, and whether to go left or right from
@@ -482,6 +574,19 @@ much room is left to its edge - or how far outside it you are. **Clear the
 planning circle (not a rig)** is on the same menu only while there is one;
 it takes the green circle away and nothing else.
 
+**A rig EDSMT missed, or put in the wrong place.** Right-click the map where
+the rig is and choose **Rig down here**. It takes the next free number and the
+commodity of the deposit under the click, else the Commodity box or what the
+scanner last named, and otherwise behaves as a rig key's rig does. To move a
+rig, first right-click it and pick it up. A point 5 km or more from you is
+not recorded. This records the rig in EDSMT only; nothing is sent to the game.
+
+**Refined with nothing marked there.** A tonne refined in the Rhino where no
+deposit is marked brings up a question and a button to mark it. **Mark the
+refine spot without asking**, in Settings > Rigs and off as standard, marks it
+for you by the same rules. Rigs, Amount and Density must be filled in; if they
+are not, EDSMT says which is missing and leaves the button.
+
 **What every mark is.** The **?** in the map's top right corner opens the
 map's key; so do **Map key** on the right-click menu and **Help → Map key -
 how to customise the map**, and the welcome has the same page. In short:
@@ -495,7 +600,7 @@ how to customise the map**, and the welcome has the same page. In short:
   your mineral scanner if you don't hold it down all the time. The ringed
   one, **WP n**, is next; grey ones are done.
 - **LANDED** is waypoint 1: where you touched down. Your ship may have left
-  since. EDSMT says so once, in words and by voice.
+  since. EDSMT says so once, on the status line and over the game.
 - The **solid amber ring** is your survey border and the amber cross its
   centre; the **dashed cyan circles** are the ones to drive; the **faint
   dotted rings** are range rings round you; a red **GAP** is ground inside
@@ -517,6 +622,18 @@ n: remove it** takes it off the survey (the rest are numbered on from 1),
 and **skip it** leaves out the one you are driving to. LANDED can be removed
 the same way. On or near a rig: **Rig n: pick it up** and **Rig n: change
 commodity**. **Recentre** and the planning circle follow.
+
+**Your own markers.** Right-click the map: **Marker here** puts a numbered
+marker on that spot. **Marker at a position I paste...** takes a latitude and
+longitude somebody gave you, or a whole EDSMT share line, and works before you
+land. The map shows how far each marker is and which way, and says **ON SITE**
+once you are within 30 m of it. Right-clicking one names it or removes it.
+
+**A map that turns with you.** Right-click the map > **Turn the map with me**,
+or the switch in Settings > Overlay > Map and scope. The way you face is then
+at the top, and the N moves round the edge to show where north is. It does not
+turn while the map is held still on the signal: picking one on the map's menu
+switches the other off.
 
 **Lines between deposits.** Switched on (it starts off) and zoomed in - a
 view of 1.5 km or less, or closer than the map opened at - a thin dashed
@@ -547,6 +664,14 @@ gives (tomorrow). Changing a find of your own to another commodity, or moving it
 beyond one spot, takes its old copy off the map the same way and counts as one
 of the 20; editing rigs, amount or density takes nothing off.
 
+**Where to set the ship down.** Right-click the map → **Where to set the ship
+down for this site** marks **SHIP DROP** points that keep the deposits on the
+map inside the Rhino's 2 km scanner range, with a ring round each. A site wider
+than that gets more than one point, and the status line says how many deposits
+they cover. Deposits marked Depleted are left out. You need to be on a surface,
+at a site whose deposits have a position. **Clear the ship drop points**, on
+the same menu, takes them off.
+
 ---
 
 ## Surveying an area
@@ -573,6 +698,13 @@ saved as you go, so you can come back tomorrow and carry on where you
 stopped. **CLEAR** starts the area again, and **MOVE CENTRE HERE** moves the
 centre without logging the signal again.
 
+**Count ground as swept** (Settings → Overlay) says which ground counts.
+**Wherever I drive** is the standard. **Only while Primary fire is down** and
+**Only while Secondary fire is down** count a place only when that button, as
+bound for the SRV in the game's Controls, was down since the place before: pick
+the one your mineral scanner is on. EDSMT only looks at the button. These two
+choices work on Windows only; elsewhere every place counts.
+
 ---
 
 ## Rigs down
@@ -592,12 +724,20 @@ the compass tape, in the colour of the deposit it is on, with that deposit's
 commodity beside it. The STATUS box shows how many are down and how far the
 farthest one is.
 
-**How full each rig is.** Each tonne refined of a rig's commodity, after it
-went down, is counted against that rig, out of the 12 a rig holds: the rigs
-note shows each one's count (8/12), and **RIG 3 FULL** flashes at 12. It is
-counted from the journal, so it is exact while each rig is on its own
+**What each rig has given.** The game counts a tonne as you gather it, not as
+the rig fills. Each tonne refined of a rig's commodity, after it went down, is
+put against that rig: a full one gives 11, now and then 12. The rigs note
+shows each one's count (8/11), and **RIG 3 EMPTIED** flashes at 11. A rig left
+working starts a new count with its next load. It is counted from the journal, so it is exact while each rig is on its own
 commodity; with more than one rig on a commodity each tonne goes to the
-nearest, and the counts show as estimates (~8/12).
+nearest, and the counts show as estimates (~8/11). The game's own green rig
+display is not a sign the rig is full: it goes green at about 65 per cent.
+
+**A deposit giving less.** What you gathered from each rig is kept when it
+comes up. When the last three rounds of rigs on a deposit each gave less than
+the one before, the status line says it may be close to worked out. Only loads
+that had long enough to fill are compared. It is a hint, as the game does not say what
+is left. Settings → Rigs turns it off.
 
 Drive further than your limit from any rig (Settings → Rigs, 3,500 m unless
 you change it — the game warns at 4 km and destroys a rig at 5 km) and every
@@ -613,6 +753,19 @@ middle of the screen and the warning sounds again — whatever the first
 warning is set to, because 200 m later the rig is gone. Past 5 km in the
 Rhino it is gone: EDSMT drops it, says so, and clears every warning for it.
 **AltGr+0** clears the lot by hand at any time.
+
+**A destroyed rig.** The game does not report a rig being destroyed, so EDSMT
+goes on watching it. While a rig is past the warning distance, **Rig 3 gone**
+(with that rig's number) stands beside the status line: one press takes it off
+the map and stops its warnings. It is not counted as picked up. Over the game,
+the rig's own pick-up key does it, whether the rig still works or not.
+
+**Time to recharge.** Once a rig has been down for about six minutes, EDSMT
+shows and says, once for that rig, that it **probably needs recharging**. It is
+an estimate from the time since the rig went down, so it can be wrong.
+**Settings → Audio → Say when a rig probably needs recharging** switches it
+off, and **Minutes before a rig needs recharging** takes 3 to 15: about 8 suits
+a rig that went down low on charge.
 
 **A rig is marked where it lands**, 7 m behind the cockpit, not where you
 are sitting. Settings → Rigs has the figure if yours lands elsewhere; 0
@@ -630,6 +783,17 @@ height: it is along the ground as if the ground were level. On a slope the
 game's own range to a rig is longer, so from four fifths of the spacing up to
 the spacing the boxes say **CLOSE TO RIG** with the level distance, in amber,
 and to check the game's range; **TOO CLOSE** is kept for nearer than that.
+
+**Ship's pips.** The first time the Rhino goes out after EDSMT starts, a line
+on screen suggests four pips to SYS on the ship before you drive off: its
+shields are strongest that way while it waits. It is shown once, never spoken,
+and EDSMT presses nothing.
+
+**Where you have come under fire.** If the journal says you or your ship were
+fired on while your SRV was out, EDSMT notes the body. The next time you are
+there the status line says once: *You have come under fire on this body
+before*, with the date, and *Keep watch*. It learns this only while it is
+running, keeps it on your PC, and cannot say who fired.
 
 **Rigs survive a restart.** They are written down as they change, so
 closing EDSMT, or a crash, does not lose them. When a Rhino docks in the
@@ -662,6 +826,22 @@ a joystick or HOTAS button can be bound to it too) points you at the next pin
 instead, as does **!rr skip** typed in chat. The pin stays on the plan; skip
 past the last one and it starts round again.
 
+### A rig plan from a picture
+
+**Help → Rig planner from a picture** (also **Plan rigs from a picture...** on
+the map's right-click menu, and a button on **Settings → Rigs**) lays rigs out
+on a picture taken looking straight down on a deposit, with the Rhino in it.
+Open it with **Newest picture** or **Open...**, click the purple with **Find
+deposit** (or use **Paint in**, **Paint out** or **Draw edge**), click the
+Rhino's nose and tail with **Rhino ends** for the scale, and drag a circle with
+**Keep-out** over ground to avoid; **Keep-out shape** takes corners you click
+and **Keep-out by hand** a line you draw. **Move corners** drags a corner of
+the deposit's edge. It numbers the rigs in driving order, **Up to the edge** or
+**Careful**; **Move rigs** puts one where you want it. The commodity, amount
+and density you type are kept with the plan and shown on what you save. **Guide
+me to these rigs** makes the first six pins, once the Rhino's place is known.
+**Save picture**, **Save table**, **Page to print** and **Save plan** keep it.
+
 ### Chat commands
 
 With **Run commands I type in the game's chat** on (Settings → Keys), a
@@ -690,7 +870,9 @@ controller with no spare button: everything a key does there can be typed.
 With a rig down, every rig gets a ring of your rig spacing on the map and
 the scope: red while you are too close to any of them, green once you are
 clear of them all. **NEXT RIG: 39 m, bearing 168** points to the nearest spot
-the next rig can legally go. Rigs can be counted by key, by a joystick or
+the next rig can legally go. The rings are drawn to scale, so on a map or scope
+showing a few kilometres they are smaller than the rig's own square: it then
+says **ZOOM IN TO SEE THE RIG RINGS**. Rigs can be counted by key, by a joystick or
 HOTAS button (Settings → Keys), by a chat command, or - if you switch it on
 in Settings → Rigs - by holding your fire button in the Rhino. **Hold for**
 sets how long counts, from 1 to 5 seconds (2 unless you change it): set it to
@@ -713,8 +895,8 @@ Switch on **Settings → Wing link**, and everyone types the same
 six-character code (**Make a new code** makes one up to read out). Each of
 you sees the others' Rhinos and rigs on the scope in a colour of their own,
 and dropping a rig closer than the rig spacing to a wingmate's says so. Your
-commander name goes with it. Nothing is stored:
-you drop out two minutes after your last update.
+commander name goes with it. Nothing is kept for long:
+you drop out, and are removed, two minutes after your last update.
 
 **In a wing in the game, no code is needed.** With **Link with my in-game
 wing by itself** on (it starts on), EDSMT reads who is in your wing from the
@@ -728,6 +910,12 @@ scope each wingmate's Rhino, rigs, swept ground and finds are in a colour of
 their own; a find a wingmate marks is said as it comes in, with how far and
 which way; and with a survey border set, **Swept** and the gaps count the
 ground the wing has swept with yours.
+
+**It stays after the link ends.** The ground your wingmates swept on a body
+with you on the link, and the survey areas they set there, are kept on your PC
+with no names and drawn in violet the next time you are on that body. It
+counts in **Swept**. **The wing's swept ground from before**, in the map key,
+hides it.
 
 **Pins split between the wing.** On a deposit with a rig plan, the pins are
 divided between the wingmates working it, in turn by name — so with Bee and
@@ -763,6 +951,15 @@ one line — how many deposits and rigs, the best commodities, how many are
 worked out — and how far it is from you: metres on the body you are on, light
 years to another system when both stars are known. A body you have surveyed
 lists its **surveyed areas** too, each with a **picture** button.
+**Open all**, over the list, opens every system and body at once, so every
+location shows; **Fold all** goes back to a row a system. **More → Systems
+list beside the sites** shows or hides this list.
+
+On a body where you have sites, or in orbit of it, My sites **opens on that
+body**: its first site is picked in the list on the right, with its deposits
+below, and the body is open and in view in the places list. What you fold stays
+folded, and with no sites of yours there nothing changes. The switch is
+**Settings → Basics → Open My sites on the body I am on**, on from the start.
 
 Pick a location and **its deposits** are listed below: the map's own top patch
 first, then the next, then the rest with the most rigs first, and the worked-out
@@ -786,6 +983,19 @@ is worked out. Its buttons:
 The location's **map picture** is drawn beside the card, with its top patches
 circled; **map picture** on any site saves one and opens it.
 
+Over the deposits, **Given so far** is what the site has given of each mineral,
+all its deposits together. **terrain...** on a deposit's row, or a right-click,
+sets how its ground drives.
+
+**Ground** leaves out the deposits you marked worse than you want: **Hide not
+drivable**, **Hide rough** or **Easy only**. It is in the map and scope filter
+and in Find (Sites, Still there, Deposits and Due a check), and it is one
+setting: change it in either and both follow. In Find a shared find is judged
+by the Terrain of your own deposit at that spot, or by the one its finder
+marked when you have none; a site goes only when every
+deposit known there is on ground you are leaving out. One with no Terrain
+marked stays, and the line over the table says how many of those are showing.
+
 **Your own marks**: every logged location has an up and a down mark. Up sorts
 it to the top of the list in green, down to the bottom in red; press the lit
 one again to take it off. They are yours only, kept on this PC and never sent.
@@ -793,7 +1003,15 @@ one again to take it off. They are yours only, kept on this PC and never sent.
 The **Commodity** filter is followed by the whole window — the list, the places,
 the counts and the deposits. In the materials picker, **Worth mining only**
 ticks the materials selling for 100,000 Cr/t or more at the prices known now.
+Each material shows that price, and the box above the list finds one by name.
 **Import...** sits beside **Refresh**.
+
+**More → Add a location...** puts a mining location in your records without
+being there: its system, body, signal number and materials. It says *no
+position yet* until you are standing in it with its number in the Signal box
+and press **LOG SIGNAL**, which fills the position in. If you have the position, type it
+too. With the signal number given, its materials go to the community map as seen,
+with your CMDR name; without one they stay on your PC.
 
 The list on the right is every site, one row each:
 
@@ -827,8 +1045,11 @@ with by-products beside them (not added in). Press **DEPOSIT DEPLETED** when it 
 empty and that figure is filed as what it **holds**; work it again after it
 has grown back and the details say about how much is **left**. A worked-out
 deposit says how long ago it was worked out. How fast deposits grow back is
-being measured from commanders who go back and check; until enough have,
-EDSMT does not guess.
+not known: it has not been measured. Until commanders who go back and check
+have reported enough, or three of your own have come back, the card says the
+wait before a recheck is an estimate. Once three of yours have, the card gives
+their days: how long before you found them full again, narrowed to a range
+where you also found one still empty, or a note that they vary.
 
 ### Sharing one find
 
@@ -838,6 +1059,9 @@ line anyone can read:
 ```
 EDSMT find | HR 7280 | HR 7280 A 3 | signal 5 | Haematite | rigs 4 | amount High | density ? | 10.00100, 20.00100
 ```
+
+A deposit with a terrain set says it at the end of the line. An older EDSMT
+reads the line without it.
 
 Paste it in Discord. Anyone running EDSMT copies it, pastes it into the box in
 **Settings → Your finds** and presses **Import** (or Enter) — chat around it is
@@ -878,6 +1102,12 @@ The value is an estimate and says so. Click a heading to sort by it;
 it to the bodies that carry the commodities you tick — one or several — what
 their ground is known or expected to carry, and what has been found on them.
 
+**Your own marks.** The star on a body's row stars it, and **note** keeps a line
+of your own under Yours. Both stay on your PC: they are not shared, and Copy
+leaves them out. **Starred only** and **Only where I have mined** narrow the
+list, and with Body filters set to look further they cover every body your
+journals remember.
+
 ---
 
 ## The overlay
@@ -912,7 +1142,9 @@ route. Each has its own switch in Settings → In-game overlay.
 **Ship full**, how long until your ship's hold is full by its own cargo
 capacity, counting what the Rhino is carrying to it (it needs the ship's hold
 seen once, as the game states it before the Rhino goes out or after it comes
-aboard, and is kept in step from the transfers the journal records; logging
+aboard, and is kept in step from the transfers the journal records; when the
+Rhino carries more than the ship has free it says how much is over, such as
+`FULL, 20 t will not fit`; logging
 in again while in the Rhino does not lose it, and EDSMT never asks you to
 board, which takes the rigs left out); and **Rhino load**, how long
 your last load took from its first tonne to 72 t, with the average of every
@@ -923,7 +1155,7 @@ load you unload before it is full is not timed, and a new session starts the
 loads again. One switch for all three: Settings → In-game overlay,
 "STATUS line: Rhino and ship full in".
 
-**Text size, box by box.** Settings → In-game overlay has a text size for
+**Text size, box by box.** Settings → Accessibility has a text size for
 each box, 80% to 200%, on its own — bigger words without a bigger scope.
 
 The compass and the scope update continuously, so they turn with the
@@ -987,6 +1219,16 @@ resize it and fits any screen. Words are placed where the shape puts them and
 drawn smaller where it narrows, but never turned, so they stay readable at
 speed. A box with no shape set is drawn exactly as before.
 
+### In a headset
+
+**Settings → Overlay → Show the boxes in my headset** puts the same boxes,
+notices and warnings in front of your seat in VR. It works with any headset
+while the game is running through SteamVR, which EDSMT never starts. It is off
+until you switch it on. **Place in front of me** hangs them where you are
+looking, and **Check now** says whether they are in the headset and, if not,
+why. **The boxes are** *Fixed in the cockpit* or *Following my head*; distance,
+width, height, tilt, opacity, sharpness and updates a second are yours to set.
+
 ### Themes and borders
 
 The themes on the Theme tab (see **Themes** above). They change the whole
@@ -1004,7 +1246,7 @@ body's sites round you, you drawn as a ship, and the range widened to suit
 the height. It goes again as you climb away or land. In orbital cruise
 nothing is drawn.
 
-**Dark backdrop behind the boxes** puts a see-through dark panel behind the
+**Dark backdrop behind the boxes** (Settings → Accessibility) puts a see-through dark panel behind the
 overlay, for white and icy ground where the boxes are hard to read: Off,
 Light, Medium, Strong or Solid. **Darker by itself on icy and rocky-ice
 bodies** (on to start with) takes it to at least Medium on those bodies, from
@@ -1018,18 +1260,20 @@ limitation. Set Elite to **borderless** or windowed and it appears.
 
 ## Voice
 
-Everything here is on **Settings → Audio**: the voice, the speaking rate,
-what is said, the spoken directions, the sonar, the comm effects and the rig
-warning's sound, with **Test voice** and **What did it say?** beside them.
+The voice, the speaking rate, what is said and the comm effects are on
+**Settings → Audio**, with **Test voice** and **What did it say?** beside
+them. The spoken directions, the sonar and the rig warning's sound are on
+**Settings → Accessibility**.
 It is off until you switch it on, and works on Windows only - it uses
 Windows' own speech and tones. On the first start, and once after updating
-to a version that has it, EDSMT asks **"Do you want EDSMT to speak?"** -
+to a version that has it, EDSMT on Windows asks **"Do you want EDSMT to speak?"** -
 Yes, No or Choose a voice - before any voice is heard, and does not ask
 again.
 
 **Voice Mode** says what EDSMT just did: signal logged, border set, deposit
 recorded, rig three down, all rigs recovered, update ready, backup complete,
 the session starting, pausing and ending, a rig plan ready, on the pin,
+the next pin,
 half the survey area swept and all of it (once each for an area), a
 high-gravity world, the wing link up, a wingmate joining or leaving, a chat
 command not understood, and the rest. The words are the **Basic voice line pack**, in one of five
@@ -1039,6 +1283,9 @@ nothing else: plain words, no recordings. It works on any PC, and it sounds
 flat and robotic beside the recorded voices; it is there for anyone who
 wants it. **Speaking rate** sets how quickly they are read, and **Test
 voice** says the test line in the voice and rate in the boxes, saved or not.
+
+**Speech volume** turns the voices down on their own, the recordings and the
+Windows voice alike. The rig warning and the sonar stay as they are.
 
 Celestia, the Ship computer, the Flight controller and Radio Raxxla on-air
 come recorded: every Basic line in each, free with EDSMT - including the
@@ -1072,18 +1319,17 @@ different in a small, medium or large ship, in the Rhino and on foot: EDSMT
 picks the right one from where the game says you are and the ship you are
 in, with nothing to set.
 
-**Supporter voices.** Every voice speaks every line of the Basic pack for
-everyone. Supporters, and Radio Raxxla staff, also get the rest of Celestia:
-her Short and Chatty answers, her later takes, her reactions and asides, the
-voice-pack reminders, and distances and directions in her own voice. Pair this
+**Supporter voices.** Every voice speaks the Basic pack for everyone, in its Short answers. Supporters, testers and Radio Raxxla staff also get the rest of every recorded voice: its Normal and Chatty answers, its later takes, its reactions and asides, the voice-pack reminders, the hologram, and distances and directions in the voice's own recordings where it has them. Pair this
 computer (Settings → Sharing → Radio Raxxla account) and EDSMT fetches them by
 itself, at start and every few hours; Settings says whether supporter voices
 are on. They come in one download (about 45 MB the first time), so the whole
 voice arrives together, usually inside a minute; nothing else EDSMT does waits
-for it, and the status bar says when they are here. Without them, Short and Chatty answer as Normal does, and she says no
-distances.
+for it, and the status bar says when they are here. Without them every voice answers Short, there is no hologram, and a recorded voice says no distances.
+While supporter voices are on, the status line greets you once a session with
+**Welcome back, Commander** and your name; in streamer mode the name is left
+out.
 
-**Answer length** (Celestia, with supporter voices): **Short** is a few words -
+**Answer length** (with supporter voices): **Short** is a few words -
 "Deposit logged." - **Normal** is her usual lines, and **Chatty** adds to
 them: a different take of a line now and then, a word about what the
 journal shows (the Rhino going out and coming home, a touchdown, a big sale,
@@ -1123,7 +1369,7 @@ and beside it `signal_logged_2.wav`, `signal_logged_3.wav` and so on are all
 takes of the same line, in any voice. EDSMT plays one of them, never the one
 it played last time for that line and not the last two when there are enough
 to choose from. A line with one recording is played as it always was.
-Celestia has a hundred and fifty-two such takes of the lines she says most,
+Celestia has a hundred and fifty such takes of the lines she says most,
 each said another way, and up to five Chatty wordings of a reminder or a
 reaction; **What did it say?** shows the words of the take you heard. Her lore
 asides are not repeated back to back, and a take is never one of the last two
@@ -1138,7 +1384,7 @@ hundred and forty metres", `dist_km_2p4` "two point four kilometres",
 points (`north`, `north_north_east`, `north_east` and so on round to
 `north_north_west`), so a number is never pieced together word by word.
 Metres are said to the nearest ten, kilometres to a tenth, and from ten
-kilometres to the whole kilometre. Celestia has all of them. If a recording
+kilometres to the whole kilometre. Celestia's supporter pack has all of them. If a recording
 the line needs is missing, or the distance is a hundred kilometres or more,
 the line is not said: never part of it, and never in another voice. Settings → Audio says
 how many lines and blocks the voice picked has recordings for.
@@ -1171,7 +1417,7 @@ voice picked, the deposit the scope points at is said as a distance and a
 compass point, and a pin, a waypoint or a rig as a distance and a clock
 position (`clock_0` "dead ahead", `clock_3` "three o'clock", `clock_6`
 "behind you", up to `clock_11` "eleven o'clock"), each joined from that voice's
-recordings. Celestia has every part. A recorded voice without every part
+recordings. Celestia's supporter pack has every part. A recorded voice without every part
 says nothing, and never in another voice's place.
 
 **Proximity sonar** is tones, no words. In the Rhino, a short tone repeats
@@ -1234,6 +1480,34 @@ overlay" - press the keys on the Keys page, so make it again after changing
 one. A job with no key is left out, and EDSMT says which. In VoiceAttack,
 **Import Profile** and pick the file. What is and is not confirmed about the
 file is in [VOICEATTACK.md](VOICEATTACK.md).
+
+### Spoken orders
+
+**Settings → Keys → Listen for spoken orders**, then Save. Say **Rhino** and
+then the job: "Rhino, mark signal", "Rhino, set border", "Rhino, mark deposit",
+"Rhino, rig one down" to "rig six down", "Rhino, rig one up" to "rig six up",
+"Rhino, all rigs up", "Rhino, update deposit", "Rhino, next waypoint", "Rhino,
+stop guiding", "Rhino, scope zoom", "Rhino, overlay" and "Rhino, lock overlay".
+**Copy the list of orders** gives them all in the language EDSMT listens in.
+
+Windows does the listening, with its own recogniser, on your default microphone.
+It works with no connection, and no sound is kept or sent. It has to match
+EDSMT's language and comes in English, German, French and Spanish; with EDSMT in
+Russian the orders are in English. A headset is best: a voice from the speakers
+can be heard too. Reporting a signal as worked out has no spoken order, because
+other commanders see it.
+
+### Stream Deck buttons
+
+**Settings → Keys → Answer Stream Deck buttons on this PC**, Save, then **Copy the button addresses**. Each line is a job and its address. On the Stream Deck add a **Website** action, paste one address and tick **GET request in background**: pressing the button does that job in EDSMT.
+
+**Make a Stream Deck profile**, in the same place, does it for you: pick the size of your Stream Deck, press the button and open the file it makes. Your own cockpit keys go on it too, unless you switch that off first.
+
+No key is pressed and nothing is sent to the game. The addresses work on this PC only, and only while the switch is on. Keep them to yourself.
+
+### Note a material you saw
+
+**Settings → Keys → Note the scanned commodity as seen here** takes a key or a joystick button; `!rr seen` in chat does the same. It adds what your scanner reads to the signal's list of what it offers, with no deposit saved. My sites lists it under the location and its commodity filter finds it. What you note goes to the community map with your CMDR name, as a find does, and what other commanders have noted shows in the location list, in the line under it and under Known sites in Where to land.
 
 ---
 
@@ -1361,13 +1635,27 @@ ground: copper, haematite, lithium, palladium, uranium and the rest.
 **The list is suggestions, not a restriction.** Any commodity the game names is
 accepted and remembered.
 
+### Many systems
+
+**Find → Many systems** lists what commanders have shared on every body within
+reach of a system, nearest first. **From system** is where it measures from
+(blank is where you are) and **Within** how far. Filter by commodity, **Body
+type**, **Carrying** (any or all of those ticked), **Min finds**, **One row
+per** body or system, **Power** and **State**, then press **Search**. Set
+**Look** to **Along a route** to list what lies near the route plotted in the
+galaxy map, or near a straight line to a system typed in **Route to**, in the
+order you come to it. A row can be copied as text, opened in Inara, or turned
+into a list of its **deposits**. It holds only what commanders have shared.
+
 ---
 
 ## Sharing
 
 Every deposit you mark goes on the community map, and everyone else's turns
 up under **Find** and on your map. There is no switch for this: the map is
-only useful if everybody's finds are on it.
+only useful if everybody's finds are on it. Shared finds are used to show
+every commander where deposits are, on the map and under **Find**, and to
+work out community figures such as how long a deposit takes to grow back.
 
 What goes up is the system, body, commodity, position and how rich it was,
 and the prices at markets you open, with your CMDR name. Your notes,
@@ -1379,6 +1667,10 @@ Each copy of EDSMT asks the community map once for a key of its own and
 sends it with everything it asks the map for. It is kept in a file of its
 own in the data folder (`install.key`), never shown and never in your
 settings, so a settings file you pass on never carries it.
+
+The short, plain list of what is shared, what you can switch off, what is off
+until you switch it on and what is never sent is in [PRIVACY.md](PRIVACY.md).
+It also says how to get a copy of what is held about you, or have it deleted.
 
 ### The leaderboard
 
@@ -1392,7 +1684,10 @@ beyond 2,000, +20 beyond 10,000, +30 beyond 25,000). **Powerplay overall**:
 your Power, rank and total merits as the game reports them, read from the
 journal. **Merits from mining**: what the game paid for selling what you
 mined. Each view has its own Powers table. Everyone who shares is on it
-until they press **Leave**; **Join** puts them back. The board shows twenty
+until they press **Leave**; **Join** puts them back. Your Power, rank and
+merits are sent only with **Settings → Sharing → Show my Powerplay rank and
+merits on the leaderboard** switched on; it is off until you switch it on.
+The board shows twenty
 commanders a page; **Previous** and **Next** turn the pages.
 
 **Share my week** makes a card of your week on the surface — finds, sites,
@@ -1412,6 +1707,17 @@ location and scheduled jumps, its buy and sell orders, your Powerplay rank
 and merits, and the tonnage you deliver to colonisation builds. Nothing
 else is read — not credits, carrier finance, what a carrier cost, your FID
 or anybody's chat. The text under the switch says exactly this.
+
+### EDSM
+
+**Settings → Sharing → Send my flight log to EDSM** is off until you turn
+it on, and does nothing without your own API key (on EDSM, under Settings →
+My API Key). On, your jumps, docks and scans go to your EDSM flight log
+about every half minute while you play. Credits, cargo, your finds and chat do
+not go. Neither does anything while you are in another commander's crew, in
+the legacy game or in a beta, and an old journal is never sent. If EDSM says
+the name and key do not match, EDSMT says so once and stops until you change
+the setting.
 
 ### EDDN
 
@@ -1442,7 +1748,9 @@ where they are, the site in the middle and the rest of the body faint, with
 one line under it saying what the map knows — finds, rigs, commodities and
 who found it first. It is saved in the pictures folder and opened. If EDSMT
 has not fetched that body's finds yet it asks the community map and draws
-the card when they arrive.
+the card when they arrive. It is set in the session card's look (1.204): the
+map on the left in its own colours, and beside it the deposits, the best and
+top patches and each find with its position.
 
 ### Mining for a Powerplay goal
 
@@ -1472,7 +1780,8 @@ deposits take to come back; every depleted deposit then says what those
 reports measured. Shared rig layouts also say how close two rigs have gone.
 
 Find is one search at a time: the switch at the top chooses **Sites**,
-**Still there**, **Deposits**, **Sell prices** or **Mining bodies**, only that
+**Still there**, **Deposits**, **Sell prices**, **Mining bodies** or **Many
+systems** (below), only that
 search's filters are on screen, and **Search** (or Enter in any box) runs it.
 **Due a check**, the last on the switch, reads your own records and lists the
 deposits nobody has confirmed for a while, nearest first, with other
@@ -1499,32 +1808,27 @@ week.
 
 ### Keeping the map right
 
-The map is only as good as the last person to check it. When you come back
-to a body and drive the SRV onto a deposit you have marked, EDSMT asks once,
-on the overlay, and aloud with Windows voice picked: Still there? UPDATE or
-DEPOSIT DEPLETED. It is a question for coming back, not for working a site:
-it is not asked for a deposit with a rig on it or one you have mined from,
-and not again for any deposit until the game says you have left the body. A
-trip to the ship to unload, however far it is parked, is not leaving. UPDATE puts the Amount,
-Density or rigs you can see now onto it. DEPOSIT DEPLETED marks it worked
-out and sends the tonnes it gave, so everyone can see what a deposit like it
-holds.
+The map is only as good as the last person to check it. Drive the SRV onto a
+deposit you have marked and EDSMT stamps it as seen today on your own
+record. Nothing is asked: no question over the game, none in the voice and
+no window. UPDATE puts the Amount, Density or rigs you can see now onto it.
+DEPOSIT DEPLETED marks it worked out and sends the tonnes it gave, so
+everyone can see what a deposit like it holds. A rig put down on a deposit,
+or a tonne mined from it, says it is still there.
 
-Other commanders' finds too. Drive onto another commander's find with none
-of yours under you and EDSMT asks the same, saying whose it is. UPDATE says
-it is still there and DEPOSIT DEPLETED that it is worked out; either goes on
-the community map for everyone. It is not asked about a find somebody
-reported today, nor one already worked out.
+Other commanders' finds too. On another commander's find with none of yours
+under you, UPDATE says it is still there and DEPOSIT DEPLETED that it is
+worked out; either goes on the community map for everyone. Nothing is asked
+there either.
 
-Drive off without answering and EDSMT says so in one line and keeps the
-deposit on a short list (your own deposits only). At the next start a small
-window offers Still there, Deposit depleted or Skip for each one, and Show
-opens the deposit in My sites so you can tell which one it is. It never
-holds the start up, and it is not there when the list is empty. Close it
-without answering and those deposits stay on the list, under Help > Visited,
-not updated, and are not put up at a start again; a deposit leaves the list
-by itself after 14 days. A rig put down on a deposit, or a tonne mined from
-it, answers for it.
+If you would like to be asked, Settings has a switch: Ask 'Still there?'
+when I drive onto an old deposit. With it on, EDSMT asks once a visit, on
+the overlay and aloud with Windows voice picked: never for a deposit with a
+rig on it or one you have mined from, and not again until the game says you
+have left the body. A trip to the ship to unload, however far it is parked,
+is not leaving. A question left alone goes on a short list under Help >
+Visited, not updated. No window is put up at a start, and a deposit leaves
+the list by itself after 14 days.
 
 Each row says which deposit it is, because two deposits of one commodity in
 one location have the same name: its rigs, Amount and Density, where it lies
@@ -1573,6 +1877,15 @@ markets in other commanders' games, and says which is which.
 A station in a system nobody has placed reads "-" rather than sorting to the
 top as the closest thing in the galaxy.
 
+**Security** says what the galaxy map says about the station's system: High,
+Medium or Low, the same with **Criminal**, Un-policed or Lawless. It shows once
+one of the systems listed is known, from your own visits or the community map.
+In a Criminal system the enforcers may stop a ship with a valuable hold, less
+so when you stand well with the faction in charge. Mined cargo is legal
+everywhere it can be sold. Where to sell and Where to land say it too, and if
+you arrive somewhere you are **wanted** with mined cargo aboard, the status
+line tells you, because a station there may turn you away.
+
 Every commodity market you open adds its surface-mining prices to the
 community's.
 
@@ -1582,16 +1895,28 @@ Every find already appears in **#edsmt-finds** on the Radio Raxxla Discord,
 posted by the community map — nothing to set up. **Join the Discord** in
 Settings opens the invite.
 
+In that Discord, **/edsmt where** answers with what commanders have shared on
+a body or in a system, to you alone, and **/edsmt bug** says how to report a
+problem. **Good** and **Bad** under a find are the same marks the app makes:
+type **/edsmt link** for a code and enter it in Settings → Sharing → Discord,
+and they count under your commander name. **/edsmt unlink** forgets the link.
+Members with the Streamer role can post a go-live card with **/edsmt live**.
+
 **Settings → Sharing → Discord** adds channels of your own, up to five. **Add
 a webhook**, give it a name, and paste a channel's webhook — the channel's
 **Edit Channel → Integrations → Webhooks → Copy Webhook URL**. Each webhook
 has its own switches: **Finds** posts every find you mark (commodity, rigs,
-system, body, signal, amount, density, position); **Sessions** posts a
+system, body, signal, amount, density, position) with a picture card of it
+in the session card's look (1.204; no position on the picture); **Sessions** posts a
 summary of every Rhino session when it ends — tonnes of each commodity,
 time, t/hr, credits, Cr/hr and where you sold — and updates that same
 message when the cargo is sold; **Session card** sends the session card with
 it (see Streaming, below) and the summary shows it, and **Session map** sends
-the map picture as well. A summary without the card shows the map. **Test**
+the map picture as well. A summary without the card shows the map. **Worked
+out** posts one message when a find of yours is marked worked out, and
+**Daily summary** posts one message for each day you mined - sessions, time,
+the tonnes of each commodity and what was sold - once that day (UTC) is over,
+the next time EDSMT is running; both are off until you switch them on. **Test**
 posts one message to that webhook, saved or not; **Remove**
 takes it off the list. If one channel refuses a post, the status line names
 it and the others still get theirs. A webhook you had before 1.10040 is
@@ -1613,7 +1938,7 @@ the body and system are left off it.
 
 ### Streamer mode
 
-**Settings → Sharing → Streamer mode**, for when you are live. While it is
+**Settings → Streamer → Streamer mode**, for when you are live. While it is
 on, a **STREAMER** badge sits in the top bar, and the names of the system
 and body you are in — on the overlay, the map's title, the status line and
 the readouts at the top — read "a system 290 Ly from Sol" and "a body" until
@@ -1626,7 +1951,7 @@ mode is on. Find, Earnings and the other tools are not hidden, and nor are
 station names. Turn streamer mode off and the names are back, and anything
 held is sent.
 
-**Your live status for the Radio Raxxla Twitch bot.** Settings → Sharing → **Show my live status to
+**Your live status for the Radio Raxxla Twitch bot.** Settings → Streamer → **Show my live status to
 the Radio Raxxla Twitch bot**, off unless you switch it on. While it is on, about every half minute
 EDSMT tells the community map your system and body (never a position, and not while streamer mode is
 hiding them), your ship, your ranks and how the session is going, and the bot can answer `!system`,
@@ -1635,13 +1960,13 @@ once; nothing of it is sent while it is off.
 
 ### Streaming
 
-**Settings → Overlay → Streaming** puts your Rhino session on a stream
+**Settings → Streamer → Streaming** puts your Rhino session on a stream
 without a screen capture of EDSMT.
 
 - **Serve an OBS browser source on this PC** (off to start with) serves
   three small pages on this PC only — 127.0.0.1, at the **Port** below it (8765
-  unless another program needs that one). Nothing on your network or the
-  internet can reach them, and they load nothing from anywhere else.
+  unless another program needs that one). Nothing on your network can reach
+  them unless you switch that on, nothing on the internet can at all, and they load nothing from anywhere else.
 - **Copy overlay address** puts `http://127.0.0.1:8765/overlay` on the
   clipboard. In OBS, add a **Browser Source**, paste it as the URL and give
   it the size of your canvas (1920 × 1080). It shows, top left on a clear
@@ -1665,6 +1990,50 @@ without a screen capture of EDSMT.
   live at once. A line above the cards says CURRENT SESSION, CURRENT SESSION -
   PAUSED or LAST SESSION; thirty minutes after a session has ended, and before
   there has been one, the cards show dashes.
+- **All in one** (1.204): four more pages that each show the whole session
+  on a single Browser Source. Pick the shape that suits your scene.
+  **Copy strip address** copies `http://127.0.0.1:8765/strip`, one line across
+  the top (give it 1920 by 100). **Copy panel address** copies
+  `http://127.0.0.1:8765/panel`, one panel for a side with the tonnes by
+  commodity and your last find (530 by 720). **Copy bar address** copies
+  `http://127.0.0.1:8765/bar`, a bar along the bottom with bigger figures
+  (1920 by 1080). **Copy scope address** copies
+  `http://127.0.0.1:8765/scope`, the overlay itself as a source: its scope,
+  with the deposits round you by distance and direction and your heading up,
+  the survey border, the planning circle, the guided survey's waypoints (the
+  next one marked), your rigs that are down and your free markers, and the
+  session's figures under it (530 by 920). The border, waypoints and distance
+  rings you have switched off for the map stay off here, as does what your
+  marker filter hides. Anything past the outer ring is cut off, and while
+  streamer mode is hiding names a marker shows its number, not its name.
+  **Preview** beside each opens the page in your browser, as
+  OBS will show it. The t/hr, Est. value and Rhino load figures on them are
+  the cards' own.
+- **Session goal** (1.204): give **Session goal in tonnes** and the strip,
+  panel, bar and scope pages and the second screen show a bar of how much of
+  it the session has mined. **Session goal in merits** gives a second bar for
+  the Powerplay merits the session has earned. Leave either at 0 for no bar.
+- **Second screen** (1.204, off to start with): switch **Second screen: let
+  a phone or tablet at home open it** on, Save, and **Copy second-screen
+  address** gives the address to type on a phone or tablet on the same
+  network (it looks like `http://192.168.1.20:8765/screen`). The page shows the
+  session as it stands - tonnes, Cr/hr, merits, rigs, the nearest deposit, your
+  last find - and the latest map picture. It is for reading only: nothing on
+  it can be pressed or changes anything. Another device is given that page, its
+  data and the map picture and nothing else, and only from your home network.
+  Switched off, everything is served to this PC alone as before. While
+  streamer mode hides names the map picture is not shown. A supporter's phone
+  or tablet also shows the voice's hologram while it speaks; **Copy
+  hologram-only address** gives the same address with `?hologram=full` on the
+  end, for the hologram alone on a phone stood up beside your screen. On that
+  page, pinch to zoom and drag to move the face; tap for the next background
+  (Projector and stars, Projector, Stars, Grid or Plain black, in your theme's
+  colours) and tap twice to put the face back in its place. Plain is the kindest to
+  a screen left on for hours. The phone remembers how you left it, and nothing is sent to the PC. The
+  sound stays on this PC. Set the phone not to lock its screen while it stands
+  there; a page like this cannot keep it awake.
+- **OBS on a second PC** (1.204, off to start with): **Let OBS on my
+  streaming PC open these pages**. See "Streaming from a second PC" below.
 - `http://127.0.0.1:8765/card.png` is the latest session card (below), for
   an Image or Browser Source.
 - `http://127.0.0.1:8765/state.json` is what the pages show, as data, for
@@ -1683,6 +2052,48 @@ boxes clear of a webcam and chat, and takes their text to at least 130% so
 nothing on a 1080p capture is smaller than 10 pt. A size you have set bigger
 is kept.
 
+**Streaming from a second PC.** Run EDSMT on the PC you play on: it reads the
+game's files there, and your keys and joystick work there. OBS on the
+streaming PC then opens EDSMT's pages over your home network.
+
+1. On the gaming PC, Settings → Streamer → Streaming: switch on **Serve an OBS
+   browser source on this PC** and **Let OBS on my streaming PC open these
+   pages**, then Save. If Windows asks whether to let EDSMT through its
+   firewall, press Allow.
+2. Press **Copy set-up page address**. It looks like
+   `http://192.168.1.20:8765/obs`. Open it in a browser on the streaming PC.
+3. That page lists the overlay, strip, panel, bar, scope, cards, viewer card,
+   hologram and Twitch alerts. Drag an orange name into the OBS window and say
+   yes: it becomes a Browser Source of the right size. Or press **Copy** and
+   add the Browser Source yourself.
+4. The line under the switch says **Connected** once the streaming PC is
+   showing a page.
+
+While the switch is on, every Copy button for an OBS page gives the address
+for the streaming PC. It works in OBS on the gaming PC too.
+
+- **The page does not load on the streaming PC.** Allow EDSMT through the
+  gaming PC's firewall (Windows: *Allow an app through Windows Firewall*, for
+  the kind of network you are on), and check both PCs are on the same network.
+  Where the gaming PC has more than one network, such as a VPN or a cable
+  straight between the two PCs, **This PC's address** picks which one to use.
+- **It worked yesterday and not today.** Your router may have given the gaming
+  PC a new number. Copy the address again, or reserve the number in the router
+  so that it stays the same.
+- **OBS was open before EDSMT.** Press **Refresh** on the source, or tick
+  **Refresh browser when scene becomes active** in it.
+- **Sound.** The pages are silent. EDSMT's voice, sonar and alerts play on the
+  gaming PC, so they reach the stream with the game's sound, by your capture
+  card or whatever carries it.
+- **EDSMT's boxes over the game** are part of the gaming PC's screen. A capture
+  card or a display capture shows them; a capture of the game's window alone
+  does not, and the pages are for that.
+- **Stream Deck buttons** work on the gaming PC only.
+- Anyone on your home network can open the pages while the switch is on, the
+  names on Twitch alerts included. Nobody on the internet can. Streamer mode
+  hides names on them as it does on screen, and nothing on them says where on
+  a body you are.
+
 **The hologram on stream.** With the OBS page on, **Copy hologram address**
 gives a page of its own, `/hologram`: the hologram of the voice that is
 speaking - its face where its pack has films, the sign picked in Settings →
@@ -1690,6 +2101,72 @@ Hologram otherwise - on a clear background, with no box and nothing else.
 Add it as a Browser Source, make the source the size you want it, and put
 it where you like in the scene. It keeps time with the voice as the overlay's
 box does, and shows nothing while no voice speaks.
+
+**Twitch.** Settings → Streamer → **Twitch** links EDSMT to your channel.
+Switch on what you want, Save, then press **Sign in to Twitch**: Twitch's own
+page opens and you approve EDSMT there. Everything is off to start with, and
+Twitch is asked only for what your switches need, so sign in again after
+switching on something new. **Sign out** ends it on Twitch's side too.
+
+- **Stream markers** put a named point on your video so you can find the
+  moment again: on a find, on a personal record, when a rig is lost and when a
+  session ends, each with its own switch. At most one every 30 seconds.
+- **Clips** of a find, or of a personal record, 30 seconds each.
+- **Answer chat commands**: !edsmt, !system, !ship, !rank and !session.
+- **Post when I go live and mining, and my records**: one line when a session
+  starts, and one when it passes your most tonnes, best session or best
+  credits an hour. A record needs an earlier session of ten minutes or more to
+  beat.
+- **Predictions** and **polls** ask viewers one question: will the session
+  reach your goal within the hour? With no goal set, it asks about what your
+  rate so far would bring. They have two minutes to answer. Start one with the
+  buttons there, or give it a key, a joystick button or a Stream Deck button.
+  Settle a prediction with **Yes, it did** or **No, it didn't**, or
+  **Cancel** it; the key settles it once the session has given the answer.
+  Nothing starts or settles by itself, so settle one before you stop. Twitch
+  needs an affiliate or partner channel for both.
+- **Set stream title now** sets your title from the session by the pattern
+  beside it, and your category to Elite Dangerous, whichever of the two is
+  switched on.
+
+Markers and clips say what was found or done and never where. Nothing is sent
+for a record, a lost rig or a session's end unless you are live.
+
+**Twitch alerts on stream.** **Copy alerts address** gives
+`http://127.0.0.1:8765/alerts`, a page of its own to add as a Browser Source.
+With the OBS page on, each kind you switch on under **Twitch alerts page** -
+follows, subs, gifted subs, resubs, cheers and raids, all off to start with -
+shows as a small card when it happens, and the rest of the time the page is
+blank. A card holds fixed words and the viewer's name, cut to letters, digits
+and spaces and 25 characters; a viewer's message is never shown. Cards take
+turns, and if several pile up the oldest waiting is dropped. Twitch tells
+EDSMT about them only while you are signed in: press **Sign in** under
+**Twitch** on the same tab, and again if you switch on a kind it did not ask
+for the first time. **Say alerts
+aloud** has EDSMT speak each card's words with Voice Mode on. A name cannot be
+recorded, so only the **Windows voice** says them: with a recorded voice
+picked, the cards show and nothing is said.
+
+**Crew credit.** **Crew credit: my stream's week on the weekly page** is off
+until you switch it on. With it on, and while you are live with a session
+running, EDSMT counts the sessions you stream in a week and how many people
+joined the crew while you did - new followers, subscriptions and raids - and
+sends those counts with your channel's name to the community map for the
+weekly page. Only numbers are kept: never a viewer's name, nothing anybody
+typed, and never where you were. Switch it off and the counts are forgotten on
+this PC and taken down from the map. It needs the same Twitch sign-in as the
+alerts.
+
+**Channel point rewards.** For a Twitch affiliate or partner, whose viewers
+have channel points to spend. **Channel point rewards from my session** is
+off until you switch it on; under it are three rewards, each with its own
+switch and a cost you can change: **Celestia says hello**, **Sonar ping** and
+**Rhino horn**. Signed in to Twitch, EDSMT makes the ones you pick on your
+channel, plays each when a viewer redeems it and marks it done. Each can be
+redeemed once a minute. The ping and the horn are played on Windows. What a
+viewer types is never read, nothing goes to the game, and EDSMT only ever
+touches the rewards it made. Switch one off, or sign out, and it is taken off
+your channel.
 
 **The session card.** **Session card** on Earnings → This session, or
 **card** on any row of Sessions, makes one picture of that session in the
@@ -1705,8 +2182,9 @@ again with the sale when the summary is updated.
 
 ### Your Radio Raxxla account
 
-**Settings → Sharing → Radio Raxxla account** pairs EDSMT with your member
-page. Sign in at radioraxxla.com with Discord — any commander can, in the
+**Settings → Sharing → Radio Raxxla account** pairs EDSMT with your Radio
+Raxxla account. Sign in to your Radio Raxxla account at radioraxxla.com with
+Discord, Frontier, Twitch, YouTube or Inara — any commander can, in the
 squadron or not — open **Tools**, press **Make a pairing code**, and type the
 code (eight letters and digits, like PWP4-ZQMA) into the box and press
 **Pair**. A code works once, for ten minutes. Only the code, this
@@ -1715,6 +2193,56 @@ your commander name as the journal gives it are sent — so the member page
 can show your EDSMT figures without you typing the name. **Member page**
 opens it; **Forget pairing** drops the pairing on this computer, and the
 member page revokes it there.
+
+---
+
+## Beta features
+
+A feature marked **Beta** in the app, here and in the patch notes has passed
+its checks but has not yet been tried in play. Each works as the guide says
+it does, as far as we can tell without the game. If one does not, tell us
+with **Help → Report a problem**.
+
+- **Spoken orders** — Settings → Keys → Spoken orders. Off until you switch it on.
+- **Stream Deck buttons and the ready-made profile** — Settings → Keys → Stream Deck buttons. Off until you switch it on.
+- **The key for a worked-out deposit** — Settings → Keys, The deposit under me is worked out. Has no key until you give it one.
+- **The key that reports a location as worked out** — Settings → Keys, Report this signal as worked out. Has no key until you give it one.
+- **The key that notes a commodity as seen here** — Settings → Keys, Note the scanned commodity as seen here. Has no key until you give it one.
+- **Your flight log to EDSM** — Settings → Sharing → EDSM. Off until you switch it on.
+- **Twitch for streamers: markers, clips, chat, predictions, polls, the title, alerts, crew credit and channel point rewards** — Settings → Streamer → Twitch. Each switch is off until you turn it on.
+- **The pages for OBS, the session goal bar, a second PC and a second screen** — Settings → Streamer → Streaming. Off until you switch it on.
+- **EDSMT in the Radio Raxxla Discord** — /edsmt and the Powerplay post in the Radio Raxxla Discord; the box for the link code is in Settings → Sharing, there while the community map answers in Discord. Nothing happens in the app until you type a code.
+- **A Discord webhook's Worked out post** — Settings → Sharing, the Worked out switch on each webhook. Off until you switch it on.
+- **A Discord webhook's Daily summary** — Settings → Sharing, the Daily summary switch on each webhook. Off until you switch it on.
+- **Badges** — Settings → Sharing, Send my badges to my member page. Off until you switch it on.
+- **The boxes in your headset** — Settings → Overlay → In a headset. Off until you switch it on.
+- **Notes in a VR headset** — Settings → Basics, Send what is flashed to a VR headset overlay on this PC. Off until you switch it on.
+- **Find's Many systems search, around a system or along a route** — Find → Many systems. There from the start; it runs when you press Search.
+- **Mining run** — Earnings → This session. There from the start; it asks what you are mining for.
+- **Mining missions** — Earnings → This session. On from the start, shown when you hold a mining mission.
+- **The reminder that a rig needs recharging** — Settings → Audio, Say when a rig probably needs recharging. On from the start.
+- **The line for a deposit that gives less each time** — Settings → Audio, Say when your rigs on a deposit give less each time. On from the start.
+- **The count of rigs left to place** — the box under the rigs line on the main window. Shows nothing until you type a number and press Set.
+- **The Rig gone button, and the word when the rig rings are too small to see** — beside the status line while a rig is past the warning distance, and on the map and the scope. There from the start.
+- **Regrowth times from your own records** — the wait shown before a recheck. On from the start, with no switch.
+- **The word when you return to where you were shot at** — the status line. On from the start, with no switch.
+- **The reminder about the ship's pips** — the status line, the first time the Rhino goes out. On from the start, with no switch.
+- **Counting only the ground your scanner swept** — Settings → Overlay, Count ground as swept. Set to Wherever I drive until you change it.
+- **A signal's centre from a bearing** — the Signal from a bearing... button under the signal box on the main window. There from the start.
+- **Rig planner from a picture** — Help → Rig planner from a picture, with its pins, keep-out shapes, corners and notes. There from the start.
+- **Where to set the ship down** — right-click the map. There from the start.
+- **Where to land to scan a whole location** — the Help menu. There from the start.
+- **The map that turns with you** — right-click the map, or Settings → Overlay. Off until you switch it on.
+- **Hold the map still on the signal** — right-click the map, or Settings → Overlay. Off until you switch it on.
+- **The thin centre line over the game** — Settings → Overlay. Off until you switch it on.
+- **The reference card over the game** — Settings → Overlay, Box: REFERENCE. Off until you switch it on.
+- **The overlay stepping aside for maps and panels** — Settings → Overlay, Hide the boxes while a map or a panel is open in the game. On from the start.
+- **Mark the refine spot without asking** — Settings → Rigs. Off until you switch it on.
+- **The Radio Raxxla player** — Help → Radio Raxxla - play or stop. Silent until you press it.
+- **Music states, for support** — Settings → About, Note the game's music states. Off until you switch it on.
+- **What the wing link adds: tonnes together, survey centre and border, swept ground** — Settings → Rigs → Wing link. The link by code is off until you switch it on; linking with your in-game wing by itself is on from the start.
+- **Text sizes above Small** — Settings → Accessibility → Text size in EDSMT. Small until you change it.
+- **German, French, Spanish and Russian** — Settings → Theme → Language. EDSMT follows the computer's language from the start; no native speaker has read these four yet.
 
 ---
 
@@ -1732,11 +2260,19 @@ Everything EDSMT records is in one folder, and nothing else touches it:
     settings.json.bak          the last good copy, kept automatically
     settings-history\          dated copies of your settings, the last thirty
     rigs.json                  the rigs you have down, so a restart keeps them
+    rig-loads.json             what each rig gave when it came up, the last 600 loads
+    under-fire.json            the bodies where you have come under fire
     bodies.db                  every body your journals have described
-    coverage\                  the survey areas you have swept, per body
+    coverage\                  the survey areas you have swept, per body, and the
+                               ground your wing swept there with you
+    mining_missions.json       the mining missions you have running
     updates\                   a downloaded update, until it is installed
     journal-mining-events.log  diagnostic capture; attach it to a bug report if asked
     crash.log                  only if something goes wrong
+
+The columns of `deposits.csv`, `locations.csv` and `sessions.csv`, and how
+they change from version to version, are written up in docs/LOCAL-DATA.md for
+anyone who wants to read them with a tool of their own.
 
 **Settings are written safely.** The last good copy is kept as
 `settings.json.bak`. A settings file that cannot be read is set aside and the
@@ -1766,10 +2302,12 @@ saved and how much room they take.
 
 **Settings to a file and back.** Settings → Your data →
 **Save settings to a file** writes your settings to a file you pick, with no
-keys or tokens in it, for another PC or to keep. **Load settings from a file**
+keys, tokens, addresses or folders in it, so it is safe to give to somebody
+else as well as to keep or take to another PC. Where you last were is left out
+too. **Load settings from a file**
 reads one back:
 settings EDSMT does not know are ignored, a value of the wrong kind is
-ignored, and your own keys and tokens are left as they are. The settings you
+ignored, and your own keys, addresses and folders are left as they are. The settings you
 had are kept beside the new ones.
 
 **Running it off a USB stick?** Put an empty file called `portable.txt` next
@@ -1793,18 +2331,51 @@ back by running the older Setup from the downloads page.
 EDSMT runs on Linux from the same code, for Elite Dangerous played through
 Proton (Steam), Lutris, Heroic or Bottles. Two ways to get it:
 
-- **The one-file build.** Each release carries `EDSMT-linux-x86_64.tar.gz`
-  on the GitHub Releases page. Unpack it, make the file executable if your
-  archive tool has not, and run `./EDSMT`. It needs nothing installed.
-- **From source.** Clone the repository and run `bash RUN.sh`. It wants
-  Python 3.10 or newer with tkinter (`python3-tk` on Debian and Ubuntu,
-  `python3-tkinter` on Fedora, `tk` on Arch), makes a `.venv`, installs what
-  `requirements.txt` lists and starts EDSMT. Run it from a terminal the
-  first time so you can read anything it says.
+- **The one-file build** (64-bit PCs). Each release carries
+  `EDSMT-linux-x86_64.tar.gz`; the steps are just below.
+- **From source.** It wants Python 3.10 or newer with tkinter, which
+  distributions package apart: `python3-venv` and `python3-tk` on Debian,
+  Ubuntu and Mint, `python3-tkinter` on Fedora, `tk` on Arch. Then:
+
+      git clone https://github.com/RadioRaxxla/EDSMT
+      cd EDSMT
+      bash RUN.sh
+
+  The first run makes a `.venv` in that folder and installs what
+  `requirements.txt` lists. Run it from a terminal the first time so you can
+  read anything it says.
 
 **Your finds live** in `$XDG_DATA_HOME/RadioRaxxla/EDSMT`, which is
 `~/.local/share/RadioRaxxla/EDSMT` on nearly every desktop, with the same
 files as on Windows. `portable.txt` works the same way.
+
+**Installing the Linux download.** Download `EDSMT-linux-x86_64.tar.gz` from
+<https://github.com/RadioRaxxla/EDSMT/releases>, open a terminal in the
+folder it was saved to, and run:
+
+    tar -xzf EDSMT-linux-x86_64.tar.gz
+    cd EDSMT-linux-x86_64
+    ./EDSMT
+
+It needs no install and no root. Next time, only the last two are needed.
+
+- *It says "Permission denied"*: run `chmod +x EDSMT` once. If it still says
+  so, the folder is on a drive that does not let programs run; move it to
+  your home folder.
+- *It names `GLIBC_2.35`*: the system is older than Ubuntu 22.04. The file is
+  made on that, so it wants Ubuntu 22.04, Mint 21, Debian 12 or anything
+  newer, Arch and current Fedora among them. Run it from source instead.
+- *It names `libxcb.so.1`*: the one library it leaves to the system, which
+  every desktop normally has. Install `libxcb1` on Debian, Ubuntu and Mint,
+  or `libxcb` on Arch and Fedora. Everything else, Python and Tk included,
+  is inside the file.
+- *It ends with `couldn't connect to display`*: EDSMT is an X11 program. A
+  Wayland desktop runs it through XWayland, which has to be there.
+
+It does not update itself: download the next one the same way and unpack it
+over the old one. Delete the folder to remove it; your finds stay in the
+data folder named above, unless you put a `portable.txt` in it: then they are
+in its `data` folder, so copy that out first.
 
 **The game folder is found for you.** Elite's Saved Games folder sits inside
 the game's Wine prefix, and every launcher keeps that somewhere different.
@@ -1831,9 +2402,14 @@ switch it touches:
   the game in front, as on Windows, and Settings → Keys says whether each
   took. On a Wayland session they are off, and Settings says so: use
   joystick buttons or chat commands there, or log in to an X11 session.
+
 - *Joystick and HOTAS buttons* come from the kernel's own joystick
   interface, `/dev/input/js*` — nothing to install, no root. Plug the stick
   in before you bind a button to it.
+- *The voice and the tones*: there is no sound from Voice Mode, the spoken
+  directions, the sonar or the radio on Linux; they use Windows' own speech
+  and player. The rig warning is the desktop's own bell, where that is
+  switched on, and the text on the screen as everywhere.
 - *The long press of the fire button* is not read on Linux; the rig keys,
   joystick buttons and chat commands do the same job.
 - *Updates*: EDSMT still tells you when a new version is out, and the
@@ -1863,7 +2439,17 @@ works wherever that folder is reachable:
 **Include the version shown in the title bar** in any report.
 
 If the app does something unexpected it writes `crash.log` next to your finds
-in `%LOCALAPPDATA%\RadioRaxxla\EDSMT`. Attach it.
+in `%LOCALAPPDATA%\RadioRaxxla\EDSMT`. Attach it. If it closed without a word,
+start it again first: that start writes how far the last one got to the same file.
+
+**Make a support bundle** (Settings, About) writes one zip to `EDSMT support`
+in your Documents folder and opens that folder. Making it sends nothing. It
+reaches the Radio Raxxla team one of two ways: attach the zip to your report
+on the Discord, or press **Send it to the Radio Raxxla team** beside it, which
+makes the same zip and sends it directly (the Help menu has the same press).
+While **Help fix EDSMT** is on, each start says so once. **Report a problem** and **Suggest
+an idea** (there and in Help; the welcome window has the first) make the
+bundle, copy a report to fill in and open the Discord.
 
 **Trace mode** (Settings → About, under the support bundle) is for when
 support asks for it. While it is on and a Rhino session is open, EDSMT writes
@@ -1907,6 +2493,7 @@ on, and the status line says how far it has got.
 | Find says the service is unreachable | It will say why. Usually the service is down or the network is blocking it |
 | System and body do not fill in | The app needs the game's journal folder. Settings → Journal folder |
 | **NO ACCESS** in red at the top | Windows is refusing to let EDSMT read the journal folder — usually a hidden or protected Saved Games folder, or security software. Allow EDSMT, or point Settings → Journal folder at a copy it can read |
+| EDSMT runs on one PC and the game on another | Share the game's Saved Games folder (`Frontier Developments\Elite Dangerous`) from the game PC, then paste its network path, for example `\\GAMEPC\Saved Games\Frontier Developments\Elite Dangerous`, into Settings → Journal folder. Quote marks and spaces round the path are ignored. EDSMT only reads the journal, so the share can be read-only. If the share is off or the PC is asleep, EDSMT says so once, keeps your setting and keeps looking; it carries on reading by itself when the share is back. Keep both PCs' clocks right, as the journal names carry the time |
 | "EDSMT is already running" | Only one copy runs at a time, so two cannot fight over your finds. Look on the taskbar |
 | An update did not download | It says why on the status line. A download that does not match its checksum is thrown away and tried again later; Settings → **Check for updates** tries now |
 | SmartScreen blocks the installer | Expected — the build is not code signed. **More info → Run anyway.** See SECURITY.md |

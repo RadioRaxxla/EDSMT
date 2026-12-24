@@ -1,14 +1,17 @@
 """Which deposits the map and the scope draw (1.10035).
 
-Four settings, remembered between runs:
+Five settings, remembered between runs:
 
     map_filter_commodities   a list of commodity names; empty shows them all
     map_filter_amount        Any / Not depleted / Medium or more / High only
     map_filter_density       Any / Medium or more / High only
     map_labels               names beside the deposits on the map and scope
+    map_filter_ground        Any / Hide not drivable / Hide rough / Easy only
+                             (1.204), by the Terrain you marked on a deposit;
+                             Find has the same choice (findground.py)
 
-A deposit whose amount or density has not been read cannot be judged against
-either, so it stays: a filter is for narrowing what is known, not for hiding
+A deposit whose amount or density has not been read, or whose ground has not
+been marked, cannot be judged against that filter, so it stays: a filter is for narrowing what is known, not for hiding
 what is not.
 
 No window code: rows in, rows out.
@@ -18,16 +21,21 @@ import survey as SV
 
 AMOUNT_CHOICES = ("Any", "Not depleted", "Medium or more", "High only")
 DENSITY_CHOICES = ("Any", "Medium or more", "High only")
+GROUND_CHOICES = ("Any", "Hide not drivable", "Hide rough", "Easy only")
 
 KEYS = ("map_filter_commodities", "map_filter_amount", "map_filter_density",
-        "map_labels")
+        "map_labels", "map_filter_ground")
 
 DEFAULTS = {"map_filter_commodities": [], "map_filter_amount": "Any",
-            "map_filter_density": "Any", "map_labels": True}
+            "map_filter_density": "Any", "map_labels": True,
+            "map_filter_ground": "Any"}
 
 # Where each choice draws its line, on SV's own scales.
 _AMOUNT_MIN = {"not depleted": 1, "medium or more": 2, "high only": 3}
 _DENSITY_MIN = {"medium or more": 2, "high only": 3}
+# The worst ground each choice still draws, as a place in SV.TERRAIN_TIERS
+# (Easy, Slow, Rough, Not drivable).
+_GROUND_MAX = {"hide not drivable": 2, "hide rough": 1, "easy only": 0}
 
 
 def _choice(value, choices):
@@ -58,15 +66,39 @@ def from_settings(settings):
     return {"commodities": commodity_list(settings.get("map_filter_commodities")),
             "amount": _choice(settings.get("map_filter_amount"), AMOUNT_CHOICES),
             "density": _choice(settings.get("map_filter_density"), DENSITY_CHOICES),
-            "labels": bool(settings.get("map_labels", True))}
+            "labels": bool(settings.get("map_labels", True)),
+            "ground": _choice(settings.get("map_filter_ground"), GROUND_CHOICES)}
 
 
-def to_settings(commodities, amount, density, labels):
-    """The four settings values for a choice made in the filter window."""
+def to_settings(commodities, amount, density, labels, ground="Any"):
+    """The five settings values for a choice made in the filter window."""
     return {"map_filter_commodities": commodity_list(commodities),
             "map_filter_amount": _choice(amount, AMOUNT_CHOICES),
             "map_filter_density": _choice(density, DENSITY_CHOICES),
-            "map_labels": bool(labels)}
+            "map_labels": bool(labels),
+            "map_filter_ground": _choice(ground, GROUND_CHOICES)}
+
+
+def ground_choice(settings):
+    """The Ground choice in force: one setting for the map, the scope and
+    Find."""
+    return from_settings(settings)["ground"]
+
+
+def ground_name(terrain):
+    """A Terrain as SV.TERRAIN_TIERS words it, or "" for one not marked."""
+    place = ground_rank(terrain)
+    return SV.TERRAIN_TIERS[place] if place >= 0 else ""
+
+
+def ground_rank(terrain):
+    """Where a deposit's Terrain sits, 0 for Easy up to 3 for Not drivable;
+    -1 when it has not been marked."""
+    text = str(terrain or "").strip().lower()
+    for place, name in enumerate(SV.TERRAIN_TIERS):
+        if name.lower() == text:
+            return place
+    return -1
 
 
 def narrows(flt):
@@ -74,7 +106,8 @@ def narrows(flt):
     flt = flt if isinstance(flt, dict) else {}
     return bool(flt.get("commodities")) or \
         _choice(flt.get("amount"), AMOUNT_CHOICES) != "Any" or \
-        _choice(flt.get("density"), DENSITY_CHOICES) != "Any"
+        _choice(flt.get("density"), DENSITY_CHOICES) != "Any" or \
+        _choice(flt.get("ground"), GROUND_CHOICES) != "Any"
 
 
 def keeps(row, flt):
@@ -97,6 +130,9 @@ def keeps(row, flt):
         rank = SV.density_rank(density)
         if rank >= 0 and rank < need:
             return False
+    worst = _GROUND_MAX.get(_choice(flt.get("ground"), GROUND_CHOICES).lower())
+    if worst is not None and ground_rank(deposit.get("terrain")) > worst:
+        return False
     return True
 
 
@@ -126,5 +162,7 @@ def describe(flt):
         bits.append("amount: " + _choice(flt.get("amount"), AMOUNT_CHOICES).lower())
     if _choice(flt.get("density"), DENSITY_CHOICES) != "Any":
         bits.append("density: " + _choice(flt.get("density"), DENSITY_CHOICES).lower())
+    if _choice(flt.get("ground"), GROUND_CHOICES) != "Any":
+        bits.append("ground: " + _choice(flt.get("ground"), GROUND_CHOICES).lower())
     return "Showing " + ("; ".join(bits) if bits else "every deposit") + \
         ("" if flt.get("labels", True) else " (names off)") + "."

@@ -18,13 +18,16 @@ ISSUES_URL = REPO_URL + "/issues"
 CHANGELOG_URL = REPO_URL + "/blob/HEAD/CHANGELOG.md"
 # Not a link: Quick start is the tour of the main window.
 TOUR = "tour"
+# Nor is this: the support bundle made, a report copied, the Discord opened.
+REPORT = "report"
 
 # (label, where it goes, the note when the mouse rests on it)
 USEFUL_LINKS = (
     ("User guide", GUIDE_URL,
      "Every key, window and setting, in the order you meet them on a run."),
-    ("Report a bug", ISSUES_URL,
-     "Opens the issues page. Say which version, and what the status line said."),
+    ("Report a problem", REPORT,
+     "Makes a support bundle, copies a report to fill in and opens the "
+     "Discord: paste it in #bug-reports and attach the zip."),
     ("Changelog", CHANGELOG_URL, "What changed in each version."),
     ("Quick start", TOUR, "Closes this and shows you round the main window."),
 )
@@ -34,6 +37,9 @@ USEFUL_LINKS = (
 DISCORD_URL = "https://discord.gg/vPrqkHY2HX"
 SITE_URL = "https://radioraxxla.com/EDSMT/"
 PORTAL_URL = "https://radioraxxla.com/portal.html"
+# 1.204: the member page takes a sign-in from any of these, and the others
+# are linked there afterwards. One list, so every line says the same.
+SIGN_IN_WAYS = "Discord, Frontier, Twitch, YouTube or Inara"
 
 # 1.202: how to set everything up, in order - the first thing the welcome
 # window says. (title, the button, where it goes, the words.) The addresses
@@ -47,8 +53,9 @@ FIRST_STEPS = (
      "The Radio Raxxla Discord: help, finds as they are made, and the patch "
      "notes the moment a version is out."),
     ("Open your member page", "Member page", FIRST_STEPS_URL,
-     "Sign in with Discord on radioraxxla.com, then link Twitch and YouTube "
-     "there. It is for every commander, in the squadron or not."),
+     "Sign in to your Radio Raxxla account on radioraxxla.com with "
+     + SIGN_IN_WAYS + ", then link the others there. It is for every "
+     "commander, in the squadron or not."),
     ("Pair EDSMT with it", "Open Settings", OPEN_SETTINGS,
      "On the member page, Tools, Pair an app makes a code. Enter it here "
      "under Settings, Sharing, Radio Raxxla account."),
@@ -64,8 +71,8 @@ COMMUNITY_LINKS = (
      "The EDSMT page: downloads, the leaderboard, the weekly report and "
      "the live map."),
     ("Sign in to the site", PORTAL_URL,
-     "Sign in with Discord for a member page of your own - any commander, "
-     "in the squadron or not."),
+     "Sign in to your Radio Raxxla account with " + SIGN_IN_WAYS + " for a "
+     "member page of your own - any commander, in the squadron or not."),
 )
 
 # A way to support EDSMT that costs a commander nothing extra: the author's
@@ -111,6 +118,27 @@ SETTINGS_CALL = (
     "and your Discord channels. New versions add new ones - each has a note "
     "when the mouse rests on it.")
 SETTINGS_BUTTON = "Open Settings"
+
+# 1.204: how to make it yours. (title, the Settings tab it opens on, the
+# words.) Each button takes the commander straight to that tab; the tab
+# names are checked against Settings by the tests.
+CUSTOMISE_TITLE = "Make it yours"
+CUSTOMISE = (
+    ("Easier to read", "Accessibility",
+     "Make the text larger, and set the colours, markers and sounds that suit you."),
+    ("Colours and look", "Theme",
+     "Pick a theme, or match the colours of your in-game HUD."),
+    ("The overlay over the game", "Overlay",
+     "Choose what shows over the game, where each box sits and how clear it is."),
+    ("Keys and buttons", "Keys",
+     "Set the hotkeys, the joystick or HOTAS buttons and the chat commands."),
+    ("The voice", "Audio",
+     "Switch Voice Mode on, pick a voice and a speaking rate, and test it."),
+    ("Your rigs", "Rigs",
+     "Set how many rigs you run and how they are put down."),
+    ("Your records", "Your data",
+     "Back up, import and export your finds and sessions."),
+)
 # The most headlines What's new lists; the rest are a click away.
 WHATS_NEW_MOST = 8
 

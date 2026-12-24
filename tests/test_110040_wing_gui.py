@@ -23,6 +23,10 @@ TMP = tempfile.mkdtemp(prefix="edsmt-winggui-")
 os.environ["LOCALAPPDATA"] = os.path.join(TMP, "appdata")
 os.environ["HOME"] = TMP
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -135,9 +139,7 @@ app.community = Link()
 
 
 def pump(times=3):
-    for _ in range(times):
-        app.update_idletasks()
-        app.update()
+    settled(app, times)
 
 
 def settle_until(test, seconds=6.0):
@@ -256,6 +258,7 @@ def _join():
     BEE = {"name": "Bee", "system": SYSTEM, "body": BODY, "lat": spot(200.0, 0.0)[0],
            "lon": spot(200.0, 0.0)[1], "heading": 90.0, "in_srv": True, "age_s": 0.5,
            "rigs": [{"n": 1, "lat": spot(240.0, 40.0)[0], "lon": spot(240.0, 40.0)[1]}],
+           "area": {"lat": spot(0.0, 500.0)[0], "lon": spot(0.0, 500.0)[1], "m": 1800.0},
            "scan_m": 2000.0, "sweep": [list(spot(0.0, 300.0 * k)) for k in range(6)],
            "finds": [{"c": "Painite", "lat": spot(-150.0, 0.0)[0], "lon": spot(-150.0, 0.0)[1],
                       "d": False}]}
@@ -275,6 +278,9 @@ def _map():
     check("Bee's rig", items(canvas, "wingrig"))
     check("the ground Bee has swept", items(canvas, "wingswept") and items(canvas, "wingtrail"))
     check("the find Bee marked", items(canvas, "wingfind"))
+    check("Bee's survey: a ring for the border and a cross at its centre",
+          sorted(canvas.type(i) for i in items(canvas, "wingborder")) == ["line", "line", "oval"],
+          [canvas.type(i) for i in items(canvas, "wingborder")])
     check("every one of them in Bee's colour", colours_of(canvas, "wing") == {colour},
           (colours_of(canvas, "wing"), colour))
 
@@ -293,6 +299,8 @@ def _scope():
         return
     check("Bee's Rhino, rig, sweep line and find on the scope",
           items(canvas, "wingmark") and items(canvas, "wingtrail") and items(canvas, "wingfind"))
+    check("and Bee's survey border and centre", len(items(canvas, "wingborder")) == 3,
+          items(canvas, "wingborder"))
     check("all in Bee's colour", colours_of(canvas, "wingmark") == {colour},
           (colours_of(canvas, "wingmark"), colour))
     marks = app.plan_marks()
@@ -314,6 +322,7 @@ def _leave():
     app.redraw()
     pump(2)
     check("and nothing of Bee's is left on the map", not items(app.plan, "wing"))
+    check("but the ground Bee swept here is kept", items(app.plan, "wingkept"))
     check("nor any pin of Bee's", all(p.get("mine", True) for p in (app.plan_marks() or {}).get("pins") or []))
 
 

@@ -22,6 +22,8 @@ import time
 import survey as SV
 import rigplan as RP
 import waypoints as WP
+import freemarks as FM
+import glide as GL
 
 # The four waypoint actions. Unbound until the commander picks a key in
 # Settings > Keys: nothing here takes a key another action may already use.
@@ -50,14 +52,34 @@ def distance_text(metres):
     return "%.0f m" % value
 
 
-def say_where(label, east, north, extra=""):
+def slant_range_m(ground_m, height_m, radius_m=0.0):
+    """The straight line from something `height_m` up to a point on the
+    ground `ground_m` away over the surface of a body of `radius_m`. With no
+    radius the ground is taken as flat. None when a figure is missing."""
+    try:
+        ground, height = float(ground_m), float(height_m)
+        radius = float(radius_m or 0.0)
+    except (TypeError, ValueError):
+        return None
+    if radius <= 0:
+        return math.hypot(ground, height)
+    angle = ground / radius
+    top = radius + height
+    squared = top * top + radius * radius - 2.0 * top * radius * math.cos(angle)
+    return math.sqrt(max(0.0, squared))
+
+
+def say_where(label, east, north, extra="", slant_m=None):
     """"WP 3/12: 1.50 km, bearing 087" from a place east and north of the
     commander, and the numbers it was made from."""
     away = math.hypot(east, north)
     bearing = math.degrees(math.atan2(east, north)) % 360.0
+    if slant_m is not None:
+        extra += ", slant %s" % distance_text(slant_m)
     return {"text": "%s: %s, bearing %03d%s" % (label, distance_text(away),
                                                  int(round(bearing)) % 360, extra),
-            "range_m": away, "bearing": bearing, "east": east, "north": north}
+            "range_m": away, "bearing": bearing, "east": east, "north": north,
+            "slant_m": slant_m}
 
 
 def _get(obj, name, default=None):
@@ -298,6 +320,8 @@ class GuidanceMixin:
             return True
         if self._switch_on("orbit_guide") and _get(state, "in_ship", False) \
                 and not _get(state, "on_foot", False) and not _get(state, "landed", False):
+            if self._glide_target(system, body) is not None:
+                return True
             return self._orbit_target(system, body, lambda lat, lon: (0.0, 0.0)) is not None
         return False
 
@@ -338,7 +362,11 @@ class GuidanceMixin:
                     out["rhino"] = parked
             if self._switch_on("orbit_guide") and _get(state, "in_ship", False) \
                     and not _get(state, "on_foot", False):
-                orbit = self._orbit_line(rel, state, system, body)
+                # Coming down to a place takes the line while you glide or
+                # move; hovering, the plain distance line stands.
+                glide, moving = self._glide_line(rel, state, system, body)
+                orbit = glide if moving else \
+                    self._orbit_line(rel, state, system, body) or glide
                 if orbit:
                     out["orbit"] = orbit
         return out or None
@@ -420,16 +448,66 @@ class GuidanceMixin:
         east, north = rel(*place)
         return "TO SIGNAL %s" % signal if signal else "TO SIGNAL", east, north
 
+    def _glide_target(self, system, body):
+        """The deposit being guided to, else the newest marker on this body:
+        (label, lat, lon), or None. 1.204."""
+        store = _own(self, "store", None)
+        picked = _own(self, "_guide_to", None)
+        if store is not None and picked:
+            for row in store.at(system, body):
+                if str(row.get("id")) == str(picked):
+                    try:
+                        return (str(row.get("commodity") or "DEPOSIT").upper()[:12],
+                                float(row["lat"]), float(row["lon"]))
+                    except (KeyError, TypeError, ValueError):
+                        break
+        marks = FM.here((_own(self, "settings", None) or {}).get("free_marks"), system, body)
+        if not marks:
+            return None
+        mark = max(marks, key=lambda m: m["n"])
+        return FM.tag(mark)[:12], mark["lat"], mark["lon"]
+
+    def _glide_line(self, rel, state, system, body):
+        """Gliding, or low over the body, with a place to come down to: the
+        angle to it. (the line or None, whether you are gliding or moving).
+        1.204."""
+        low = _get(state, "gliding", False) or _get(state, "altitude", None) is not None
+        if not low or _get(state, "landed", False):
+            return None, False
+        target = self._glide_target(system, body)
+        if target is None:
+            return None, False
+        label, lat, lon = target
+        radius = _get(state, "radius_m", None)
+        track = _own(self, "_glide_track", None)
+        if track is None:
+            track = self._glide_track = GL.Track()
+        now = time.monotonic()
+        height = _get(state, "altitude_any", None)
+        # A height measured from somewhere else is a new flight.
+        track.feed((system, body, _get(state, "altitude", None) is None), now,
+                   _get(state, "lat", None), _get(state, "lon", None), height, radius)
+        got = GL.solve(track, now, lat, lon, radius)
+        if got is None:
+            return None, False
+        view = say_where(label, *rel(lat, lon))
+        view["label"] = label
+        view["text"] = GL.words(label, got)
+        return view, bool(_get(state, "gliding", False)) or got["flown_deg"] is not None
+
     def _orbit_line(self, rel, state, system, body):
         found = self._orbit_target(system, body, rel)
         if not found:
             return None
         label, east, north = found
         extra = ""
+        slant = None
         height = _get(state, "altitude", None)
         if height is not None:
             extra = ", alt %s" % distance_text(height)
-        view = say_where(label, east, north, extra)
+            slant = slant_range_m(math.hypot(east, north), height,
+                                  _get(state, "radius_m", 0.0))
+        view = say_where(label, east, north, extra, slant_m=slant)
         view["label"] = label
         return view
 

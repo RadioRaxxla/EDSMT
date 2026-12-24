@@ -15,6 +15,18 @@ BAND_FULL_ROWS = 2
 BAND_MAX_ROWS = 3
 
 
+def rows_that_fit(heights, gap, room):
+    """How many of the rows of `heights`, `gap` apart, fit in `room`: from
+    the top, never none."""
+    used, fit = 0.0, 0
+    for height in heights:
+        used += height + (gap if fit else 0)
+        if fit and used > room:
+            break
+        fit += 1
+    return fit
+
+
 def columns(count, available, wanted, gap=0):
     """Columns for a grid of `count` equal cards that are each at least
     `wanted` wide, in `available`: as many as fit, then as few rows as that

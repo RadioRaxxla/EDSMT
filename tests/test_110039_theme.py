@@ -23,6 +23,10 @@ os.environ["LOCALAPPDATA"] = os.path.join(TMP, "appdata")
 os.environ["HOME"] = TMP
 os.environ["USERPROFILE"] = TMP
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -372,7 +376,7 @@ def _app():
     found = A.refresh_game_theme(localappdata=local, game_roots=[], settings_json="")
     check("a broken file never stops the app starting",
           found["source"] == "standard" and OV.PALETTES["game"] == GT.standard_palette())
-    check("the Theme tab is second", A.SETTINGS_TABS[1] == "Theme", A.SETTINGS_TABS)
+    check("the Theme tab is third, after Accessibility (1.204)", A.SETTINGS_TABS[2] == "Theme", A.SETTINGS_TABS)
     built = src.split("class SettingsWindow(")[1].split("\n    def show_binds")[0]
     basics = built.split('body = self.pages["Basics"]')[1].split('body = self.pages["')[0]
     check("the theme controls have left Basics",
@@ -409,12 +413,10 @@ if HAVE_DISPLAY:
     app.updates.check = lambda *args, **kwargs: None
 
     def pump(times=3):
-        for _ in range(times):
-            try:
-                app.update_idletasks()
-                app.update()
-            except Exception:
-                pass
+        try:
+            settled(app, times)
+        except Exception:   # the window may be going
+            pass
 
     def walk(widget):
         out = []
@@ -442,8 +444,8 @@ if HAVE_DISPLAY:
         win = A.SettingsWindow(app)
         pump(4)
         try:
-            check("tabs: Basics, Theme, then the rest",
-                  list(win.pages)[:2] == ["Basics", "Theme"], list(win.pages))
+            check("tabs: Basics, Accessibility (1.204), Theme, then the rest",
+                  list(win.pages)[:3] == ["Basics", "Accessibility", "Theme"], list(win.pages))
             page = win.pages["Theme"]
             words = texts(page)
             check("both pickers are on it", "app_theme" in win.choices and "overlay_theme" in win.choices

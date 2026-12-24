@@ -48,7 +48,8 @@ JOY_ACTIONS = (("location", "border", "deposit")
                + tuple("rigB%dup" % n for n in range(1, RIGS + 1))
                + ("allup", "rigs", "centre", "lock", "overlay", "zoom")
                + ("wp_next", "wp_back", "wp_skip", "wp_pause")
-               + ("pin_skip", "sites"))
+               + ("pin_skip", "sites", "stop_guiding", "worked_out", "seen")
+               + ("deposit_out", "twitch_prediction", "twitch_poll"))
 
 
 def joy_key(action):

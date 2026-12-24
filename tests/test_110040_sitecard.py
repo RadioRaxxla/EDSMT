@@ -27,6 +27,10 @@ os.environ["HOME"] = TMP
 
 import sitecard as SCD  # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -103,9 +107,7 @@ if HAVE_DISPLAY:
     app.community.body_deposits = lambda system, body: asked.append((system, body)) or True
 
     def pump(times=3):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     ok, why = MI.pillow_status()
     print("== the card from the app ==")

@@ -33,6 +33,10 @@ import rigplan as RP      # noqa: E402
 import waypoints as WP    # noqa: E402
 import journal as JN      # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -436,9 +440,7 @@ if HAVE_DISPLAY:
     app.updates.check = lambda *args, **kwargs: None
 
     def pump(times=4):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     pump()
 
@@ -904,6 +906,15 @@ def _orbit():
     at(*high, flags=SHIP_LOW, altitude=85000)
     app._guide_to = None
     look()
+
+    def orbit_line(start, *boxes):
+        """The line on each box: whole, with the straight-line distance after
+        it where there is room, and never half a number."""
+        found = [[t for t in all_text()[box] if t.startswith("TO ")] for box in boxes]
+        return all(len(texts) == 1 and (texts[0] == start or (
+            texts[0].startswith(start + ", slant ") and texts[0].endswith("km")))
+            for texts in found)
+
     away = metres_between(high, HOME)
     bearing = SV.bearing_deg(high[0], high[1], HOME[0], HOME[1])
     line = "TO SIGNAL 1: %s, bearing %03d, alt 85 km" % (GD_distance(away), int(round(bearing)) % 360)
@@ -918,7 +929,7 @@ def _orbit():
     app.settings["overlay_click_through"] = app.overlay.settings["overlay_click_through"] = was_locked
     app.settings["overlay_rhino_only"] = was_only
     check("in the ship, coming down: how far and which way to the signal, with the altitude",
-          line in all_text()["compass"] and line in all_text()["scope"], {k: [t for t in v if t.startswith("TO ")]
+          orbit_line(line, "compass", "scope"), {k: [t for t in v if t.startswith("TO ")]
                                                                        for k, v in all_text().items()})
     check("and on the map", on_all("TO "), all_text()["map"])
     app._guide_to = deposit["id"]
@@ -926,8 +937,7 @@ def _orbit():
     away = metres_between(high, (lat, lon))
     bearing = SV.bearing_deg(high[0], high[1], lat, lon)
     line = "TO PAINITE: %s, bearing %03d, alt 85 km" % (GD_distance(away), int(round(bearing)) % 360)
-    check("with a deposit selected it is to the deposit instead", line in all_text()["compass"]
-          and line in all_text()["scope"] and line in all_text()["map"],
+    check("with a deposit selected it is to the deposit instead", orbit_line(line, "compass", "scope", "map"),
           [t for t in all_text()["compass"] if t.startswith("TO ")])
     check("one line, not two", sum(1 for t in all_text()["compass"] if t.startswith("TO ")) == 1)
     app.settings["orbit_guide"] = False

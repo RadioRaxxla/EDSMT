@@ -87,6 +87,7 @@ class Community:
 def new_app():
     app = A.EDSMT.__new__(A.EDSMT)
     app.settings = dict(A.DEFAULT_SETTINGS)
+    app.settings["ask_still_there"] = True     # 1.204: the question is asked only when switched on
     app.heard, app.flashes, app.lines = [], [], []
     app.speak = lambda line_id, **kw: app.heard.append(line_id) or True
     app.say = lambda text, *a, **kw: app.lines.append(text)

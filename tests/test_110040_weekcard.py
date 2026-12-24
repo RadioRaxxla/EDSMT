@@ -26,6 +26,10 @@ os.environ["HOME"] = TMP
 
 import weekcard as WC  # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -110,9 +114,7 @@ if HAVE_DISPLAY:
     app.say = lambda text, colour=None: (said.append(str(text)), real_say(text, colour))[1]
 
     def pump(times=3):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     def settle_until(cond, seconds=4.0):
         end = time.time() + seconds

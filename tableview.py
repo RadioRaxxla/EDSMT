@@ -27,6 +27,8 @@ LINE_JOIN = " · "
 # whole set are added to those, so a long name further down is not cut off.
 WIDTH_SAMPLE = 300
 WIDTH_LONGEST = 12
+# The widest a cut-off column grows when the table has room to spare.
+SPARE_MOST = 900
 # Rows on a page, for the tables that turn pages (1.10042): the Powerplay
 # tool's two and the Leaderboard.
 PAGE_ROWS = 20
@@ -117,6 +119,39 @@ def one_line(text):
     return LINE_JOIN.join(part for part in lines if part)
 
 
+def picked_line(headers, texts, names, join="     "):
+    """The picked row's cells for the columns in `names`, each after its
+    heading, joined by `join`. "" when the table has none of them."""
+    headers, texts = list(headers), list(texts)
+    parts = ["%s: %s" % (name, one_line(texts[headers.index(name)]) or "-")
+             for name in names
+             if name in headers and headers.index(name) < len(texts)]
+    return join.join(parts)
+
+
+def cut_to(text, width, measure):
+    """`text`, or as much of it as `width` holds with "..." after it."""
+    if measure(text) <= width:
+        return text
+    while text and measure(text + "...") > width:
+        text = text[:-1]
+    return text.rstrip() + "..."
+
+
+def cut_parts(parts, width, measure, join="     "):
+    """`parts` on one line of `width`. Too long, each is cut to a share of
+    the room, a short one keeping the whole of itself, so none is lost."""
+    parts = list(parts)
+    if measure(join.join(parts)) <= width:
+        return join.join(parts)
+    room = width - measure(join) * (len(parts) - 1)
+    order = sorted(range(len(parts)), key=lambda i: measure(parts[i]))
+    for left, index in enumerate(order):
+        parts[index] = cut_to(parts[index], room // (len(parts) - left), measure)
+        room -= measure(parts[index])
+    return join.join(parts)
+
+
 def line_of(texts):
     """One row as Copy takes it: every cell's whole text, on one line."""
     return " | ".join(str(text).replace("\n", " ") for text in texts)
@@ -154,6 +189,26 @@ def column_width(heading, texts, measure, least=40, most=420, pad=18):
     for text in longest_texts(texts):
         widest = max(widest, measure(text))
     return max(int(least), min(int(most), int(widest) + int(pad)))
+
+
+def share_spare(widths, wanted, room):
+    """The columns' widths once the room a table has to spare is handed to
+    the columns that are cut off: each grows towards what its words want,
+    the leftmost first, and never past the room. With nothing to spare the
+    widths come back as they were."""
+    widths = [_whole(w) for w in (widths or [])]
+    try:
+        spare = int(room) - sum(widths)
+    except (TypeError, ValueError):
+        return widths
+    wanted = list(wanted or [])
+    out = []
+    for index, width in enumerate(widths):
+        want = _whole(wanted[index]) if index < len(wanted) else 0
+        more = max(0, min(want - width, spare)) if spare > 0 else 0
+        spare -= more
+        out.append(width + more)
+    return out
 
 
 def picked_after(picked, index, anchor, shift=False, ctrl=False):

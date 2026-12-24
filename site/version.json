@@ -1,15 +1,15 @@
 {
-  "version": "1.20300",
+  "version": "1.20400",
   "url": "https://radioraxxla.com/EDSMT/",
-  "headline": "The Ship computer as full as Celestia, and faults found in play, fixed",
+  "headline": "Bigger text, rig plans from a picture, boxes in a VR headset and four more languages",
   "installer": {
-    "url": "https://radioraxxla.com/EDSMT/EDSMT-Setup.exe?v=1.20300",
-    "sha256": "4c0ea76de5b9edb1bd3d9c48279849c54842e315b5ed4b62cfa14f5ca69f6f8b",
-    "bytes": 41641457
+    "url": "https://radioraxxla.com/EDSMT/EDSMT-Setup.exe?v=1.20400",
+    "sha256": "e9ffd20ccdf49456d9b326d57584a7ff8dcda03d6d3be1d715ea08e6eaaa7c3f",
+    "bytes": 50164137
   },
   "portable": {
-    "url": "https://radioraxxla.com/EDSMT/EDSMT.exe?v=1.20300",
-    "sha256": "3fab7728a94c6b0ed494616c39f353228a3c568e3c0f5c37a5b3b1f1f36fe61f",
-    "bytes": 50123060
+    "url": "https://radioraxxla.com/EDSMT/EDSMT.exe?v=1.20400",
+    "sha256": "9bd1f9c067da63b9fa3712fb6b847cf12255a9c1048957d2ac06d05b7be81d04",
+    "bytes": 60258679
   }
 }

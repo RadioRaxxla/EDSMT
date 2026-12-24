@@ -32,6 +32,10 @@ os.environ["HOME"] = TMP
 
 import webhooks as WH        # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -110,7 +114,7 @@ def _clean():
           rows[0]["name"] == "Discord 1" and rows[2]["name"] == "Discord 3", [r["name"] for r in rows])
     check("names are trimmed, switches are true or false",
           rows[1] == {"name": "The Announcer", "url": HOOK_B, "finds": True, "sessions": False, "map": True,
-                      "card": True}, rows[1])
+                      "card": True, "worked": False, "daily": False}, rows[1])
     check("anything that is not a list is no webhooks", WH.clean("x") == [] and WH.clean(None) == [])
     ok = lambda url: url.startswith("https://discord.com/api/webhooks/")
     three = [WH.entry("One", HOOK_A, finds=True), WH.entry("Two", HOOK_B, finds=False),
@@ -193,9 +197,7 @@ app.updates.check = lambda *args, **kwargs: None
 
 
 def pump(times=3):
-    for _ in range(times):
-        app.update_idletasks()
-        app.update()
+    settled(app, times)
 
 
 class Worker:
@@ -451,7 +453,7 @@ def _settings():
               [(r["name"].get(), r["url"].get()[-6:]) for r in rows])
         check("and its own switches: Finds, Sessions, Session map, Session card (1.10040, #151)",
               {k: v.get() for k, v in rows[0]["vars"].items()} == {"finds": True, "sessions": True, "map": False,
-                                                                  "card": False},
+                                                                  "card": False, "worked": False, "daily": False},
               {k: v.get() for k, v in rows[0]["vars"].items()})
         check("every address is dots", all(r["url"]._entry.cget("show") == A.MASK for r in rows),
               [r["url"]._entry.cget("show") for r in rows])
@@ -469,7 +471,7 @@ def _settings():
         check("a sixth is never made", len(win.hook_rows) == 5)
         check("a new row's switches are a summary with its map and its card",
               {k: v.get() for k, v in win.hook_rows[2]["vars"].items()}
-              == {"finds": False, "sessions": True, "map": True, "card": True})
+              == {"finds": False, "sessions": True, "map": True, "card": True, "worked": False, "daily": False})
         win.hook_rows[4]["remove"].invoke(); pump(2)
         check("Remove takes that row away", len(win.hook_rows) == 4)
         check("and Add a webhook is back", shown(win.hook_add))

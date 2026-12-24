@@ -71,24 +71,6 @@ class TonnesBook:
         return self.groups.get(key) if key else None
 
 
-def catchup(deposits):
-    """Every worked-out time on file, as (deposit, tonnes, day): what this
-    install worked out before the tonnes were shared. Cycles are
-    "2026-09-20=56;2026-10-02=48"; nothing counted, or unreadable, is left
-    out."""
-    out = []
-    for row in deposits or []:
-        for chunk in str(row.get("cycles") or "").split(";"):
-            day, _, count = chunk.rpartition("=")
-            day = day.strip()
-            if len(day) != 10 or day[4] != "-" or day[7] != "-":
-                continue
-            tonnes = _whole(count.strip())
-            if tonnes and tonnes > 0:
-                out.append((row, tonnes, day))
-    return out
-
-
 def report_fields(tonnes, day=""):
     """The fields a report adds for its tonnes: {} when there are none. The
     day goes only with a catch-up of an earlier working out."""

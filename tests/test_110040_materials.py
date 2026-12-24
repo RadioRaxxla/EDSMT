@@ -29,6 +29,10 @@ import edonline as EDO     # noqa: E402
 import materials as MT     # noqa: E402
 import survey as SV        # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -122,9 +126,7 @@ app.community.enabled = False
 
 
 def pump(times=3):
-    for _ in range(times):
-        app.update_idletasks()
-        app.update()
+    settled(app, times)
 
 
 def settle(seconds=1.0):
@@ -200,7 +202,7 @@ def _lists():
 def _settings():
     app.open_settings()
     settle(1.0)
-    window = [w for w in app.winfo_children() if isinstance(w, A.SettingsWindow)][-1]
+    window = [w for w in app.tool_area.winfo_children() if isinstance(w, A.SettingsWindow)][-1]
     window.materials_button.invoke()
     settle(0.8)
     opened = [p for p in pickers() if p.winfo_exists()]

@@ -129,6 +129,29 @@ def due_order(rows):
                                        -r["days"], str(r["deposit"].get("commodity") or "").lower()))
 
 
+def stripped_target(own, on_map, other):
+    """Which deposit one press of "this deposit is worked out" acts on (1.204).
+
+    `own` is (deposit, metres) for one of yours under you, or None. `on_map`
+    and `other` are asked only when needed, each giving the same pair or None:
+    one of yours the map holds and your records do not, then another
+    commander's find. Returns (kind, deposit): "own" to mark it worked out,
+    "theirs" to tell the map, "done" when it is already worked out, and
+    ("none", None) when nothing is under you.
+    """
+    found, kind = own, "own"
+    if found is None:
+        found = on_map()
+    if found is None:
+        found, kind = other(), "theirs"
+    if found is None:
+        return ("none", None)
+    deposit = found[0]
+    if SV.is_depleted(deposit.get("amount")):
+        return ("done", deposit)
+    return (kind, deposit)
+
+
 def recently_checked(deposit, now):
     """True when you answered for this deposit within RECENT_S."""
     at = RG.when_of((deposit or {}).get("checked_at"))
@@ -504,32 +527,27 @@ def visit_lines(deposit, centre_words="", away=None, metres_text=str):
 
 HOWTO_TITLE = "Keeping the map right"
 HOWTO_WORDS = (
-    "The map is only as good as the last person to check it. When you come "
-    "back to a body and drive the SRV onto a deposit you have marked, EDSMT "
-    "asks once, on the overlay, and aloud with Windows voice picked: Still "
-    "there? UPDATE or DEPOSIT DEPLETED. It is a question for coming back, not "
-    "for working a site: it is not asked for a deposit with a rig on it or one "
-    "you have mined from, and not again for any deposit until the game says "
+    "The map is only as good as the last person to check it. Drive the SRV onto "
+    "a deposit you have marked and EDSMT stamps it as seen today on your own "
+    "record. Nothing is asked: no question over the game, none in the voice and "
+    "no window. UPDATE puts the Amount, Density or rigs you can see now onto "
+    "it. DEPOSIT DEPLETED marks it worked out and sends the tonnes it gave, so "
+    "everyone can see what a deposit like it holds. A rig put down on a "
+    "deposit, or a tonne mined from it, says it is still there."
+    "\n\n"
+    "Other commanders' finds too. On another commander's find with none of "
+    "yours under you, UPDATE says it is still there and DEPOSIT DEPLETED that "
+    "it is worked out; either goes on the community map for everyone. Nothing "
+    "is asked there either."
+    "\n\n"
+    "If you would like to be asked, Settings has a switch: Ask 'Still there?' "
+    "when I drive onto an old deposit. With it on, EDSMT asks once a visit, on "
+    "the overlay and aloud with Windows voice picked: never for a deposit with "
+    "a rig on it or one you have mined from, and not again until the game says "
     "you have left the body. A trip to the ship to unload, however far it is "
-    "parked, is not leaving. UPDATE puts the Amount, "
-    "Density or rigs you can see now onto it. DEPOSIT DEPLETED marks it worked out "
-    "and sends the tonnes it gave, so everyone can see what a deposit like it "
-    "holds."
-    "\n\n"
-    "Other commanders' finds too. Drive onto another commander's find with "
-    "none of yours under you and EDSMT asks the same, saying whose it is. "
-    "UPDATE says it is still there and DEPOSIT DEPLETED that it is worked out; "
-    "either goes on the community map for everyone. It is not asked about a "
-    "find somebody reported today, nor one already worked out."
-    "\n\n"
-    "Drive off without answering and EDSMT says so in one line and keeps the "
-    "deposit on a short list (your own deposits only). At the next start a small window offers Still "
-    "there, Deposit depleted or Skip for each one, and Show opens the deposit in "
-    "My sites so you can tell which one it is. It never holds the start up, and "
-    "it is not there when the list is empty. Close it without answering and those "
-    "deposits stay on the list, under Help > Visited, not updated, and are not put "
-    "up at a start again; a deposit leaves the list by itself after 14 days. A rig "
-    "put down on a deposit, or a tonne mined from it, answers for it."
+    "parked, is not leaving. A question left alone goes on a short list under "
+    "Help > Visited, not updated. No window is put up at a start, and a deposit "
+    "leaves the list by itself after 14 days."
     "\n\n"
     "A worked-out mark stays until you take it off, or until the first tonne "
     "is refined there. Once enough commanders have reported how long deposits "

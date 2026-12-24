@@ -1239,6 +1239,9 @@ def _mouse_app():
     scheduled = []
     app.after = lambda ms, fn=None, *rest: scheduled.append((ms, fn)) or "id%d" % len(scheduled)
     app.settings.update(long_press_rig=False, long_press_button="primary", long_press_learned="")
+    # 1.204 (row 817): a long press is a rig only with the HUD in Analysis
+    # mode (Status.json Flags bit 27); in Combat mode it is the weapon.
+    app.watcher.flags = int(getattr(app.watcher, "flags", 0) or 0) | (1 << 27)
 
     def look():
         IM.mouse_tick(app)

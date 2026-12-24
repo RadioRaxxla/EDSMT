@@ -173,7 +173,7 @@ check("Test voice no longer reports success the moment the line is queued",
 check("it comes back for the result", "def voice_test_result" in source and "VO.test_report(" in source)
 
 print("== in use, a problem is said once ==")
-speak = source.split("    def speak(self, line_id, force=False, theme=None, rate=None):")[1].split("\n    def ")[0]
+speak = source.split("    def speak(self, line_id, force=False, theme=None, rate=None, volume=None):")[1].split("\n    def ")[0]
 check("the app asks the speaker whether anything went wrong", "voice_trouble(" in speak or "voice_trouble(" in source)
 check("and says it on the status bar", "def voice_trouble" in source)
 

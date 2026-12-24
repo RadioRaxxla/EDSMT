@@ -49,8 +49,15 @@ jobs:
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt "pyinstaller>=6.0,<7"
+          pip install --require-hashes -r requirements-lock.txt
+
+      # Nothing is built on a library with a known vulnerability.
+      # One is skipped: GHSA-rr9w-vmjp-9cg9 (Pillow, a crash in ImageMath, which
+      # EDSMT does not use) has no fixed release yet (22 December 2026). Take
+      # the skip out, and the lock up, as soon as there is one.
+      - name: Check the libraries for known vulnerabilities
+        run: |
+          pip-audit -r requirements-lock.txt --require-hashes --disable-pip --progress-spinner off --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
       # The runner's desktop is 1024x768, too small for the checks about
       # what fits in a 1400-pixel window. Ask for 1920x1080 first. Best
@@ -157,8 +164,12 @@ jobs:
   # The same program as one Linux file, from the same spec (1.10039). Its
   # own job, so a Linux problem shows as one and the Windows build above is
   # what it always was. The checks run here too, on a virtual display.
+  # Built on Ubuntu 22.04, not the newest image: a file made on a newer
+  # system only runs on a system at least as new (the C library it was
+  # linked against), so the older base lets it start on Ubuntu 22.04 and
+  # later, Debian 12 and later, Mint, Fedora and Arch alike.
   linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
 
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
@@ -178,14 +189,38 @@ jobs:
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt "pyinstaller>=6.0,<7"
+          pip install --require-hashes -r requirements-lock.txt
+
+      # Nothing is built on a library with a known vulnerability.
+      # One is skipped: GHSA-rr9w-vmjp-9cg9 (Pillow, a crash in ImageMath, which
+      # EDSMT does not use) has no fixed release yet (22 December 2026). Take
+      # the skip out, and the lock up, as soon as there is one.
+      - name: Check the libraries for known vulnerabilities
+        run: |
+          pip-audit -r requirements-lock.txt --require-hashes --disable-pip --progress-spinner off --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
       - name: Run the tests
         run: xvfb-run -a -s "-screen 0 1920x1080x24" python tests/run_all.py --quiet
 
       - name: Build the single file
         run: pyinstaller build/EDSMT-onefile.spec --noconfirm --distpath dist --workpath build/work
+
+      # Start the finished file once, on a virtual display and with its own
+      # empty data folder. A file that cannot load its libraries stops at
+      # once; one that starts is still running when the timer ends (exit 124).
+      # Its log is read too: a part left out of the file says so there.
+      - name: Start the single file once
+        run: |
+          export HOME="$RUNNER_TEMP/startcheck" XDG_DATA_HOME="$RUNNER_TEMP/startcheck/data"
+          mkdir -p "$HOME"
+          code=0
+          xvfb-run -a -s "-screen 0 1920x1080x24" timeout 20 dist/EDSMT || code=$?
+          echo "exit code $code"
+          test "$code" -eq 124
+          data="$XDG_DATA_HOME/RadioRaxxla/EDSMT"
+          cat "$data/app.log"
+          test ! -e "$data/crash.log"
+          if grep -E "No module named|Traceback" "$data/app.log"; then exit 1; fi
 
       # One folder in one archive: the program, the README, the licence and
       # the licences of what it is built with.

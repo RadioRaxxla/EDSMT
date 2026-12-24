@@ -17,11 +17,12 @@ Plain data and small functions; no window. The map and the scope both read
 LAYERS = (
     ("map_show_border", "border", "Survey border and its centre", True),
     ("map_show_drive", "drive", "Circles to drive", True),
-    ("map_show_rings", "rings", "Range rings", True),
+    ("map_show_rings", "rings", "Distance rings round you (not the rig rings)", True),
     ("map_show_waypoints", "waypoints", "Guided-survey points (waypoints)", True),
     ("map_show_gaps", "gaps", "Unswept gaps (GAP)", True),
     ("map_show_pointer", "pointer", "Pointer to the waypoint, ship or Rhino", True),
     ("map_show_links", "links", "Lines between deposits, zoomed in", False),
+    ("map_show_wingkept", "wingkept", "The wing's swept ground from before", True),
 )
 SETTINGS = {key: default for key, _name, _label, default in LAYERS}
 NAMES = tuple(name for _key, name, _label, _default in LAYERS)
@@ -34,7 +35,8 @@ TIPS = {
     "map_show_drive": "The dashed cyan circles: the rings to drive so the scanner "
                       "covers the whole survey area.",
     "map_show_rings": "The faint dotted rings round you, each labelled with its "
-                      "distance.",
+                      "distance. The 78 m rings round each rig are Spacing rings, "
+                      "under Rigs.",
     "map_show_waypoints": "The guided survey's small circles - where to press your "
                           "mineral scanner if you don't hold it down all the time. "
                           "Off hides them; the guided survey still runs.",
@@ -45,6 +47,9 @@ TIPS = {
     "map_show_links": "Zoomed in on the map, or at 2x and 4x on the scope: a thin "
                       "line from each deposit to the one nearest it, with its "
                       "length.",
+    "map_show_wingkept": "Violet: ground your wingmates swept here with you on the link, "
+                         "kept on this PC and there the next time. Off hides it; it "
+                         "still counts in Swept.",
 }
 
 # Your own marker: how big it is drawn, as a factor of the standard size.
@@ -75,10 +80,14 @@ KEY = (
      "signal.", "border"),
     ("Circles to drive", "The dashed cyan circles are the rings to drive so the "
      "scanner covers the whole area.", "drive"),
-    ("Range rings", "The faint dotted rings round you, each with its distance.",
+    ("Range rings", "The faint dotted rings round you, each with its distance. "
+     "The 78 m rings round each rig are the Spacing rings (Settings > Rigs).",
      "rings"),
     ("Swept ground", "The shaded ground is what the scanner has covered as you "
      "drove (driven past, not proven scanned).", ""),
+    ("The line you have driven", "The thin teal line is where the Rhino has "
+     "been. It is orange since you last left the deposit you marked last, and "
+     "dimmer more than 5 km behind you. Its switch is in Settings.", ""),
     ("GAP", "A red GAP is a patch inside the border not swept yet, with its "
      "size in km2.", "gaps"),
     ("Deposits", "Round dots are yours, diamonds are other commanders'; a grey "

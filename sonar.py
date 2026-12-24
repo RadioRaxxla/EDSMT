@@ -125,6 +125,23 @@ class Sonar:
         self._wake.set()
         return True
 
+    def ping(self, metres=NEAR_M):
+        """One tone by itself, as the sonar sounds at this distance, on a
+        thread of its own so nothing waits for it. False when there is
+        nothing to play it with. Never raises."""
+        found = tone(metres)
+        if found is None or self.beep is None:
+            return False
+
+        def play():
+            try:
+                self.beep(found[0], found[1])
+                self.played += 1
+            except Exception:                  # noqa: BLE001 - a tone is never a fault
+                pass
+        threading.Thread(target=play, name="EDSMT sonar ping", daemon=True).start()
+        return True
+
     def close(self):
         """Stop the tones and the thread."""
         self.metres = None

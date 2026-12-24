@@ -206,6 +206,128 @@ def _disc_rows(radius_m, cell_m):
 
 
 # ---------------------------------------------------------------------------
+# Which discs are worth drawing
+# ---------------------------------------------------------------------------
+
+# How far the edge of the drawn ground may sit inside the true one, in metres.
+PAINT_SLACK_M = 10.0
+# Places far apart are the first choice to keep, then nearer ones (metres).
+PAINT_SPREAD_M = (1200.0, 800.0, 400.0)
+# How many new places are drawn as they come before the list is thinned again.
+PAINT_THIN_EVERY = 40
+# How many places of a long drive just opened are looked at in one go.
+PAINT_AT_ONCE = 150
+_TURN = 2.0 * math.pi
+
+
+def _hidden_by(places, index, others, scan_m, slack_m):
+    """The discs that between them hide the one at `index`, or None.
+
+    It is hidden when, in every direction from its middle, the line out to
+    its rim lies inside one other disc, to within `slack_m`. Both ends of
+    that line are in the other disc and a disc has no hollows, so the whole
+    line is. `others` are (choice, index) pairs: those with the lowest
+    choice are tried alone first, then with the next, and so on.
+    """
+    east, north = places[index]
+    give = slack_m * (2.0 * scan_m + slack_m)
+    spans = []
+    for choice, other in others:
+        if other == index:
+            continue
+        de, dn = places[other][0] - east, places[other][1] - north
+        square = de * de + dn * dn
+        if square > scan_m * scan_m:
+            continue
+        apart = math.sqrt(square)
+        if apart <= slack_m:
+            return {other}
+        half = math.acos(max(-1.0, min(1.0, (square - give) / (2.0 * scan_m * apart))))
+        start = (math.atan2(de, dn) - half) % _TURN
+        spans.append((choice, start, start + 2.0 * half, other))
+    for limit in sorted({span[0] for span in spans}):
+        ring = sorted(span[1:] for span in spans if span[0] <= limit)
+        # Once round from the first span's start, each time on to whichever
+        # span reaches furthest.
+        goal, reach, used = ring[0][0] + _TURN, ring[0][1], {ring[0][2]}
+        ring += [(start + _TURN, end + _TURN, other) for start, end, other in ring]
+        at = 0
+        while reach < goal:
+            best = None
+            while at < len(ring) and ring[at][0] <= reach:
+                if best is None or ring[at][1] > best[0]:
+                    best = ring[at][1:]
+                at += 1
+            if best is None or best[0] <= reach:
+                break
+            reach = best[0]
+            used.add(best[1])
+        if reach >= goal:
+            return used
+    return None
+
+
+class PaintList:
+    """A few of the places the SRV has been whose discs still draw all the
+    ground swept (1.204).
+
+    Every place is a disc of scanner range, a hundred metres from the one
+    before, so on a long drive nearly all of them lie under others. Drawing
+    2,400 to show what 250 show made the scope slow.
+
+    Two steps, each allowed half the slack. A new place whose disc is hidden
+    already is left out as it comes. Now and then the rest are thinned
+    together. In both, a disc that another was left out for is never left out
+    itself, so the slack cannot add up. Places are in metres and only ever
+    added; anything else needs a new list.
+    """
+
+    def __init__(self, scan_m, slack_m=PAINT_SLACK_M):
+        self.scan_m = float(scan_m)
+        self.slack = max(0.0, float(slack_m)) / 2.0
+        self.places = []
+        self._shown = []        # places not hidden when they came
+        self._thin = []         # those left when last thinned
+        self._thinned = 0       # how many of _shown that looked at
+
+    def add(self, east, north):
+        self.places.append((east, north))
+        new = len(self.places) - 1
+        if _hidden_by(self.places, new, [(0, k) for k in self._shown], self.scan_m, self.slack) is None:
+            self._shown.append(new)
+
+    @property
+    def kept(self):
+        """Indices of the places to draw, in the order they came."""
+        if len(self._shown) - self._thinned >= PAINT_THIN_EVERY:
+            self._thin = self._thinner()
+            self._thinned = len(self._shown)
+        return self._thin + self._shown[self._thinned:]
+
+    def _thinner(self):
+        """_shown with every disc the others hide taken out."""
+        places, rank, spread = self.places, {}, []
+        for level, gap in enumerate(PAINT_SPREAD_M):
+            for k in self._shown:
+                if k not in rank and all(
+                        (places[k][0] - places[o][0]) ** 2 + (places[k][1] - places[o][1]) ** 2 >= gap * gap
+                        for o in spread):
+                    rank[k] = level + 1
+                    spread.append(k)
+        last = len(PAINT_SPREAD_M) + 1
+        left, held = set(self._shown), set()
+        for k in sorted(self._shown, key=lambda k: -rank.get(k, last)):
+            if k in held:
+                continue
+            by = _hidden_by(places, k, [(0 if o in held else rank.get(o, last), o) for o in left],
+                            self.scan_m, self.slack)
+            if by is not None:
+                held |= by
+                left.discard(k)
+        return sorted(left)
+
+
+# ---------------------------------------------------------------------------
 # One survey area on one body
 # ---------------------------------------------------------------------------
 
@@ -650,6 +772,26 @@ class CoverageMap:
         return True
 
     # -- the trail ------------------------------------------------------------
+
+    def paint_points(self):
+        """The (lat, lon) places whose discs draw all the ground swept, far
+        fewer than `points`. Kept up to date as places are added, and worked
+        out again when any are taken away. A long drive just opened is worked
+        through over a few calls; what is not reached yet is all there."""
+        points = self.points
+        if not points or not self.radius_m:
+            return list(points)
+        key = (points[0], self.radius_m, self.scan_m)
+        memo = getattr(self, "_paint_memo", None)
+        if not (isinstance(memo, tuple) and memo[0] == key and memo[2] <= len(points)
+                and points[memo[2] - 1] == memo[3]):
+            memo = (key, PaintList(self.scan_m), 0, None)
+        paint, done = memo[1], memo[2]
+        upto = min(len(points), done + PAINT_AT_ONCE)
+        for point in points[done:upto]:
+            paint.add(*_local_of(points[0], point, self.radius_m))
+        self._paint_memo = (key, paint, upto, points[upto - 1])
+        return [points[i] for i in paint.kept] + points[upto:]
 
     def trail(self, tolerance_m=TRAIL_TOLERANCE_M, cap=TRAIL_CAP):
         """Where the SRV has driven, as (lat, lon) points to draw a line

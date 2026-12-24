@@ -90,9 +90,16 @@ Report vulnerabilities privately, as described in `SECURITY.md`.
     journal.py     Status.json and journal reading
     survey.py      locations, deposits and geometry
     planview.py    plan view maths
+    groundtexture.py  the ground texture under the map
+    rhinoanim.py   shapes for a small drawing
     overlay.py     in-game overlay boxes
     edonline.py    Inara, the community client and the update check
     rigplan.py     rig planner
+    riglayout.py   how many rigs fit a shape, and where
+    rigshot.py     the rig planner from a picture
+    rigshotimage.py  its pictures and print page
+    freemarks.py   free markers on the map
+    centreline.py  the centre line over the game
     coverage.py    survey coverage per body
     bodybook.py    bodies per system (Where to land)
     *.py           one small module for each other job (voice.py, finder.py,

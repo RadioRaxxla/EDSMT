@@ -6,5 +6,6 @@
 * text=auto
 *.bat text eol=crlf
 *.sh text eol=lf
+hooks/commit-msg text eol=lf
 *.ico binary
 *.png binary

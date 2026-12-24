@@ -191,7 +191,9 @@ full = cards_of(make_app(RUN, rhino_t=72), NOW)[0]
 check("a full Rhino is FULL, 72/72 t", full["Rhino full"] == "FULL  72/72 t", full["Rhino full"])
 check("and the ship has room for 1200 - 300 - 72 = 828 t: 13h 48m", full["Ship full"] == "in 13h 48m  300/1200 t",
       full["Ship full"])
-check("a ship whose hold is full is FULL", cards_of(make_app(RUN, ship=(1200, 1200)), NOW)[0]["Ship full"] == "FULL")
+check("a ship whose hold is full is FULL", cards_of(make_app(RUN, rhino_t=0, ship=(1200, 1200)), NOW)[0]["Ship full"] == "FULL")
+check("  ... and with 36 t still in the Rhino, that 36 t will not fit",
+      cards_of(make_app(RUN, ship=(1200, 1200)), NOW)[0]["Ship full"] == "FULL, 36 t will not fit")
 check("the Rhino's tonnes fill it: FULL with this load",
       cards_of(make_app(RUN, ship=(1164, 1200), rhino_t=36), NOW)[0]["Ship full"] == "FULL with this load")
 check("no ship hold known: a dash", cards_of(make_app(RUN, ship=None), NOW)[0]["Ship full"] == A.CARD_NONE)

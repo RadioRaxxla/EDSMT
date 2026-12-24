@@ -36,6 +36,10 @@ os.environ["HOME"] = TMP
 import cardflow as CF      # noqa: E402
 import filltimer as FT     # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -103,9 +107,7 @@ app._cards_at = 1e12            # the tick does not redraw the band under the ch
 
 
 def pump(times=6):
-    for _ in range(times):
-        app.update_idletasks()
-        app.update()
+    settled(app, times)
 
 
 def clock_at(text):
@@ -235,9 +237,10 @@ band = app.map_band
 
 
 def inside_and_apart(widths_physical, band=None):
-    """Every card inside the band, none cut off, none on another."""
+    """Every card shown is inside the band, not cut off, not on another. In a
+    short window the lower rows give their height to the map (1.204)."""
     band = app.map_band if band is None else band
-    boxes = [(n, band.cards[n][0]) for n in A.MAP_CARDS]
+    boxes = [(n, band.cards[n][0]) for n in A.MAP_CARDS if band.cards[n][0].winfo_manager()]
     bad = []
     wide = int(band.frame.winfo_width())
     for name, box in boxes:

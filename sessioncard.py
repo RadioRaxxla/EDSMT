@@ -28,6 +28,7 @@ import re
 import sys
 import time
 
+import cardlook as CL
 import mapimage as MI
 import survey as SV
 
@@ -41,16 +42,9 @@ BADGE_PX = 56
 TONNES_SHOWN = 5
 SITE = MI.SITE
 
-# The weekly card's colours.
-INK = (5, 9, 20)
-PANEL = (11, 19, 34)
-EDGE = (38, 54, 80)
-GRID = (10, 17, 31)
-AMBER = (240, 160, 48)
-GOLD = (255, 200, 96)
-TEXT = (228, 234, 244)
-MUTED = (146, 158, 178)
-FAINT = (80, 94, 118)
+# The weekly card's colours, from the one look (cardlook.py).
+INK, PANEL, EDGE, GRID = CL.INK, CL.PANEL, CL.EDGE, CL.GRID
+AMBER, GOLD, TEXT, MUTED, FAINT = CL.AMBER, CL.GOLD, CL.TEXT, CL.MUTED, CL.FAINT
 _FACES = {"bold": "Rajdhani-Bold.ttf", "semi": "Rajdhani-SemiBold.ttf",
           "medium": "Rajdhani-Medium.ttf", "mono": "ShareTechMono-Regular.ttf"}
 _STYLE = {}
@@ -271,30 +265,6 @@ def panel_boxes(has_map=True):
     return boxes
 
 
-def _glass():
-    """The dark cockpit glass every weekly picture is drawn on."""
-    from PIL import Image, ImageDraw, ImageFilter
-    img = Image.new("RGB", SIZE, INK)
-    draw = ImageDraw.Draw(img)
-    for x in range(0, SIZE[0], 48):
-        draw.line((x, 0, x, SIZE[1]), fill=GRID)
-    for y in range(0, SIZE[1], 48):
-        draw.line((0, y, SIZE[0], y), fill=GRID)
-    glow = Image.new("L", SIZE, 0)
-    ImageDraw.Draw(glow).ellipse((760, -360, 1600, 300), fill=70)
-    glow = glow.filter(ImageFilter.GaussianBlur(90))
-    img = Image.composite(Image.new("RGB", SIZE, (70, 44, 12)), img, glow)
-    ImageDraw.Draw(img).rectangle((0, 0, SIZE[0], 4), fill=AMBER)
-    return img
-
-
-def _brackets(draw, box, colour=AMBER, length=16, width=3):
-    x0, y0, x1, y1 = box
-    for (x, y, dx, dy) in ((x0, y0, 1, 1), (x1, y0, -1, 1), (x0, y1, 1, -1), (x1, y1, -1, -1)):
-        draw.line((x, y, x + dx * length, y), fill=colour, width=width)
-        draw.line((x, y, x, y + dy * length), fill=colour, width=width)
-
-
 def render_card(facts, map_image=None, colour=None, badge=None, version=""):
     """The card as a Pillow RGB image, and the texts on it, in the weekly
     card's style. `map_image` is a map picture to show as a thumbnail;
@@ -302,29 +272,10 @@ def render_card(facts, map_image=None, colour=None, badge=None, version=""):
     the version as shown. Raises ImportError without Pillow."""
     from PIL import Image, ImageDraw
 
-    img = _glass()
+    img = CL.glass(SIZE)
     draw = ImageDraw.Draw(img)
     written = []
-
-    def text(xy, value, kind, size, fill, room=None, anchor="la", least=None):
-        """Write a line; with `room`, smaller type first, then cut short."""
-        value = " ".join(str(value).split())
-        font = style_font(kind, size)
-        if room:
-            least = least or max(12, int(size * 0.6))
-            while font.getlength(value) > room and size > least:
-                size -= 2
-                font = style_font(kind, size)
-            if font.getlength(value) > room:
-                while len(value) > 2 and font.getlength(value + "\u2026") > room:
-                    value = value[:-1]
-                value = value.rstrip() + "\u2026"
-        written.append(value)
-        try:
-            draw.text(xy, value, font=font, fill=fill, anchor=anchor)
-        except ValueError:
-            draw.text(xy, value, font=font, fill=fill)
-        return font.getlength(value)
+    text = CL.writer(draw, written, style_font)
 
     def tint(name):
         if colour is not None:
@@ -340,8 +291,7 @@ def render_card(facts, map_image=None, colour=None, badge=None, version=""):
     text((LEFT, 64), _cmdr(facts.get("cmdr")) or "Rhino session", "bold", 58, TEXT, room=760, least=34)
     if facts.get("date"):
         text((RIGHT, 124), facts["date"], "semi", 28, MUTED, anchor="rs")
-    draw.line((LEFT, 140, LEFT + 140, 140), fill=AMBER, width=4)
-    draw.line((LEFT + 150, 140, RIGHT, 140), fill=EDGE, width=1)
+    CL.rule(draw, LEFT, RIGHT, 140)
     x = LEFT
     if facts.get("body"):
         x += text((LEFT, 150), facts["body"], "semi", 22, AMBER, room=700) + 14
@@ -350,8 +300,7 @@ def render_card(facts, map_image=None, colour=None, badge=None, version=""):
 
     boxes = panel_boxes(map_image is not None)
     for box in boxes:
-        draw.rounded_rectangle(box, radius=6, fill=PANEL, outline=EDGE, width=1)
-        _brackets(draw, box)
+        CL.panel(draw, box)
 
     # Four tiles of big figures.
     for (x0, y0, x1, _y1), (big, label) in zip(boxes[:4], _tiles(facts)):
@@ -400,10 +349,5 @@ def render_card(facts, map_image=None, colour=None, badge=None, version=""):
         y += 32
 
     # The foot: where to find it, the version, the badge.
-    text((LEFT, 702), SITE, "semi", 26, AMBER, anchor="ls")
-    text((SIZE[0] - 24 - BADGE_PX - 16, 702), ("EDSMT %s" % version) if version else "EDSMT",
-         "medium", 22, FAINT, anchor="rs")
-    if badge is not None:
-        mark = badge.convert("RGBA").resize((BADGE_PX, BADGE_PX), Image.LANCZOS)
-        img.paste(mark, (SIZE[0] - 24 - BADGE_PX, SIZE[1] - 16 - BADGE_PX), mark)
+    CL.foot(img, text, SITE, version, badge, BADGE_PX)
     return img, written

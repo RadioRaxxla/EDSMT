@@ -43,6 +43,8 @@ datas += [(os.path.join(ROOT, "ASSETS-LICENCE.txt"), ".")]
 datas += [(path, "fonts") for path in sorted(_glob_fonts.glob(os.path.join(ROOT, "fonts", "*.ttf")))]
 datas += [(os.path.join(ROOT, "fonts", name), "fonts")
           for name in ("OFL-Rajdhani.txt", "OFL-ShareTechMono.txt")]
+# 1.204: the words on screen in other languages (lang.py).
+datas += [(path, "lang") for path in sorted(_glob_fonts.glob(os.path.join(ROOT, "lang", "*.json")))]
 # The Basic voice line pack (1.10040): one .wav per line, found by
 # voice.recording() under voice/<theme>/ in the bundle - voice/ship_computer
 # for the Ship computer, voice/celestia/<ship|srv|foot> for Celestia - each
@@ -52,14 +54,18 @@ datas += [(path, os.path.dirname(os.path.relpath(path, ROOT)))
           for path in sorted(_glob.glob(os.path.join(ROOT, "voice", "**", "*.wav"), recursive=True))]
 
 hiddenimports = collect_submodules("customtkinter")
+hiddenimports += ["promptlog"]
 hiddenimports += ["survey", "planview", "journal", "edonline", "overlay",
                   "rigplan", "bodybook", "mapimage", "shiphold",
                   "sessionledger", "supportbundle",
                   "chattags", "inputdev", "inputmix"]
 # Guided survey and the pointers (1.10035): the window imports both.
 hiddenimports += ["waypoints", "guidance"]
+hiddenimports += ["cardlook", "sessionpage", "findcard"]   # 1.204: the one look, the report page, a find's card
+hiddenimports += ["streampc"]   # 1.204: OBS on a second PC
+hiddenimports += ["bearingcentre", "depositedit"]   # 1.204: a centre from a bearing, the deposit edit check
 # 1.10040: the welcome window, the logo, the chrome and the hub manifest.
-hiddenimports += ["voiceask", "voiceblocks", "nowstatus", "audiodev", "welcome", "logo", "hubmanifest", "tabstrip", "uichrome", "pairing", "sitecard", "shipview", "signing", "weekcard", "squadshare", "eddnsend", "signalcsv", "commfx", "voicecues", "installkey", "planring", "richpresence", "perks", "packs", "tickcache"]
+hiddenimports += ["voiceask", "voiceblocks", "nowstatus", "audiodev", "welcome", "logo", "hubmanifest", "tabstrip", "uichrome", "pairing", "sitecard", "shipview", "groundtexture", "rhinoanim", "signing", "weekcard", "squadshare", "eddnsend", "signalcsv", "commfx", "voicecues", "installkey", "planring", "richpresence", "perks", "packs", "tickcache", "sharerules", "textfit"]
 # Map pictures (1.10035) are drawn with Pillow. It is imported inside
 # functions, so name it: a build that left it out would still start, and
 # every picture button would then say the library is missing.
@@ -76,7 +82,7 @@ excludes = [
 ]
 
 # 1.10035: the Find filters and the Powerplay record.
-hiddenimports += ["finder", "powerplay", "sellplan", "board", "crowd", "presale", "gamebinds", "galaxy"]
+hiddenimports += ["finder", "powerplay", "sellplan", "board", "crowd", "presale", "gamebinds", "deckprofile", "galaxy"]
 
 # 1.10035: importing from other tools, depleted marks and regrowth, the bin
 # and favourites, and the map filters.
@@ -95,7 +101,7 @@ hiddenimports += ["streamout", "sessioncard"]
 # marks on shared sites, and the materials the lists offer.
 hiddenimports += ["bestmine", "sitemarks", "materials"]
 # 1.10040: the wing - your in-game wing, one shared survey, pins split.
-hiddenimports += ["wingmates"]
+hiddenimports += ["wingmates", "wingground", "siteadd", "miningmissions", "beta"]
 # 1.10040: Find's Powerplay search.
 hiddenimports += ["ppsearch"]
 # 1.10040: Voice Mode and spoken directions, the proximity sonar, and the
@@ -103,7 +109,7 @@ hiddenimports += ["ppsearch"]
 hiddenimports += ["voice", "sonar", "voiceattack"]
 # 1.10040: the big tables on the tree view, the journal read in chunks
 # off the window's thread, and the journal's own checks on a session.
-hiddenimports += ["tableview", "catchup", "journalrows"]
+hiddenimports += ["tableview", "catchup", "journalrows", "folderwait"]
 # 1.10041: finds held until the CMDR name is known, and the certificates
 # HTTPS is checked against.
 hiddenimports += ["sharehold", "certstore"]
@@ -113,13 +119,24 @@ hiddenimports += ["sitetree", "tkguard", "relaunch"]
 # 1.10042: the Powerplay tool's search on a thread of its own.
 hiddenimports += ["searchjob"]
 hiddenimports += ["startbackup", "folderstats", "statuslines", "filltimer", "basiccues", "rigfill", "settingsfile", "csvexport", "rhinototals"]
+# 1.204: the rig planner from a picture.
+hiddenimports += ["riglayout", "rigshot", "rigshotimage", "PIL.ImageTk"]
+hiddenimports += ["miningrun"]
+# 1.204: the modules added in this version.
+hiddenimports += ["dropspots", "mapcolour", "rigloads", "rigcharge", "sessionrecover", "sessionreport", "spokencount", "twitchlink", "voicemoments", "widefind", "wsclient", "streamalerts", "crewcredit", "twitchevents", "rhinohorn", "monthbook", "records", "bodymarks", "routefind", "voiceorders"]
+hiddenimports += ["amountfilter", "findground", "deckbuttons", "seennote", "daysummary", "patchnotes", "notesart", "rigcount"]
+hiddenimports += ["startbackup", "folderstats", "statuslines", "filltimer", "basiccues", "rigfill", "settingsfile", "csvexport", "rhinototals", "cmdrbooks", "wingtotals"]
+hiddenimports += ["riglayout", "rigshot", "rigshotimage", "PIL.ImageTk", "freemarks", "centreline"]
+hiddenimports += ["underfire"]
 # 1.10042: the map's key and the switch for each of its layers.
 hiddenimports += ["mapkey"]
+hiddenimports += ["traillook"]
+hiddenimports += ["shipstops"]
 # 1.10042: the data window - your own marks, and guiding to any deposit.
 hiddenimports += ["ownmarks", "farguide"]
 # 1.10042: tonnes left for everyone, and keeping the map right (checks).
 hiddenimports += ["tonnesleft", "recheck"]
-hiddenimports += ["ownfinds", "outage", "pricerules", "sitewalk"]
+hiddenimports += ["ownfinds", "outage", "pricerules", "sitewalk", "refcard"]
 # 1.202: taking your own find off the map, and tidying doubles.
 hiddenimports += ["mapremoval", "tidyfinds", "onespot", "highgravity", "testerbundle", "redirects"]
 # 1.202: the hologram, and what it needs of Pillow to play a film: the
@@ -128,11 +145,36 @@ hiddenimports += ["mapremoval", "tidyfinds", "onespot", "highgravity", "testerbu
 hiddenimports += ["hologram", "PIL.ImageTk", "PIL.ImageChops", "PIL.AvifImagePlugin"]
 # 1.202: the rig keys for two Rhinos, and the swept-ground module, by name.
 hiddenimports += ["rigkeys", "coverage", "cardflow"]
+# 1.204: rows of buttons wrap when a tab is narrow.
+hiddenimports += ["wraprow"]
 # 1.203: the three voices' recorded words (voice.py reads them).
 hiddenimports += ["voicewords"]
+hiddenimports += ["reportflow", "rawstock"]
+hiddenimports += ["radioplay", "crashreport", "systemlink", "headsetnote", "badges", "badgetally"]
+
+# 1.204: the boxes in a headset. The two modules by name, and the library
+# with the file it loads; a build without it still starts, and the headset
+# switch then says the library is missing.
+hiddenimports += ["vrscope", "canvaspicture"]
+try:
+    from PyInstaller.utils.hooks import collect_dynamic_libs
+    binaries_vr = collect_dynamic_libs("openvr")
+    datas += collect_data_files("openvr")
+    hiddenimports += ["openvr"]
+except Exception:      # the library is not on the build machine
+    binaries_vr = []
+hiddenimports += ["tonnestable"]
+# 1.204: the text sizes, imported by name at the top of the app.
+hiddenimports += ["textsize"]
+hiddenimports += ["mapleft"]
+hiddenimports += ["syssecurity", "edsmsend"]
+hiddenimports += ["scanfire"]
+hiddenimports += ["posstep"]
+hiddenimports += ["startmark"]
+hiddenimports += ["glide"]
 
 a = Analysis([os.path.join(ROOT, "edsmt.py")], pathex=[ROOT],
-             binaries=[], datas=datas,
+             binaries=binaries_vr, datas=datas,
              hiddenimports=hiddenimports, hookspath=[], runtime_hooks=[],
              excludes=excludes, noarchive=False,
              # 2 = no docstrings and no asserts in the shipped bytecode.

@@ -25,6 +25,7 @@ import time
 import chattags as CT
 import gamebinds as GB
 import inputdev as IND
+import scanfire as SF
 import survey as SV
 
 # A deposit marked longer ago than this is not "the last one": !rr undo will
@@ -52,6 +53,10 @@ class InputState:
         self.clock = time.monotonic        # replaceable, for the checks
         self.joy_after = None              # the pending timer, or None
         self.mouse_after = None
+        # 1.204: whether the scanner's fire button was down since the last
+        # place the survey took (scanfire.py), and its own timer.
+        self.scan = SF.FireGate()
+        self.scan_after = None
         self.seen = []                     # (when, message) already run
 
 
@@ -155,6 +160,18 @@ def nearest_same(app, system, body, commodity, lat, lon, radius_m, ranged=None):
     return best
 
 
+def coarse_words(game):
+    """Why a deposit is not marked here, when the game gives the position
+    only in coarse steps (out of the Rhino); "" when it can be marked."""
+    check = getattr(game, "position_coarse", None)
+    if not callable(check) or not check():
+        return ""
+    step = getattr(game, "position_step_m", lambda: None)()
+    about = ("about %s" % CT.distance_words(round(step, -1))) if step else "a coarse step"
+    return ("Not marked: out of the Rhino the game gives your position only "
+            "to %s here. Mark it from the Rhino, at the spot." % about)
+
+
 def mark(app, spec=None, bearing=None, metres=None, via=""):
     """Mark a deposit where the Rhino is, or `metres` away on `bearing`.
 
@@ -167,6 +184,10 @@ def mark(app, spec=None, bearing=None, metres=None, via=""):
     if not (game and game.has_position):
         return refuse(app, "No surface position from the game yet.", via)
     ranged = bearing is not None
+    if not ranged:
+        coarse = coarse_words(game)
+        if coarse:
+            return refuse(app, coarse, via)
     radius = game.radius_m
     if ranged and not radius:
         return refuse(app, "The game has not said how big this body is yet, so "
@@ -360,7 +381,8 @@ def run_command(app, cmd):
         undo_last(app, "chat")
         speak(app, "chat_ok")
     elif action in ("rig_down", "rig_up", "all_up", "centre",
-                    "signal", "border", "zoom", "plan", "skip_pin"):
+                    "signal", "border", "zoom", "plan", "skip_pin",
+                    "stop_guiding", "seen"):
         # 1.10042: signal, border, zoom, plan and skip_pin run what their
         # keys run.
         run = {"rig_down": lambda: app.drop_rigs(cmd.get("rig")),
@@ -371,7 +393,9 @@ def run_command(app, cmd):
                "border": lambda: app.set_survey_border(),
                "zoom": lambda: app.cycle_scope_zoom(),
                "plan": lambda: app.trace_key(),
-               "skip_pin": lambda: app.skip_pin()}[action]
+               "skip_pin": lambda: app.skip_pin(),
+               "stop_guiding": lambda: app.stop_guiding_key(),
+               "seen": lambda: app.note_seen()}[action]
         app._flashed = False
         run()
         if not app.__dict__.get("_flashed"):
@@ -531,6 +555,30 @@ def ensure_mouse(app):
         st.mouse_after = app.after(IND.POLL_MS, lambda: mouse_tick(app))
 
 
+# 1.204 (row 817): Status.json's Flags, as the game documents them: bit 26
+# is "In SRV" and bit 27 "HUD in Analysis mode". Fire held in Combat mode
+# is the weapon, not a rig.
+FLAG_IN_SRV = 1 << 26
+FLAG_HUD_ANALYSIS = 1 << 27
+
+
+def rig_mode(flags, gui_focus=0):
+    """Whether a long press of fire can be a rig going down. False when
+    Status.json says the commander is in the SRV with the HUD in Combat mode,
+    or is looking at a panel or a map (GuiFocus not 0: a press there is not
+    the rig control, 1.204); while Status.json has not been read (no SRV
+    bit), the press counts."""
+    try:
+        if int(gui_focus or 0) != 0:
+            return False
+    except (TypeError, ValueError):
+        pass
+    flags = int(flags or 0)
+    if not flags & FLAG_IN_SRV:
+        return True
+    return bool(flags & FLAG_HUD_ANALYSIS)
+
+
 def mouse_tick(app):
     """One look at the fire binding; asks to be called again while wanted."""
     st = state(app)
@@ -543,12 +591,89 @@ def mouse_tick(app):
         down = st.reader.any_down(rig_inputs(app))
         # Read every look, so a change in Settings needs no restart.
         st.hold.hold_s = hold_for(settings_of(app))
-        if st.hold.step(down, st.mouse.elite_in_front(), st.clock()):
+        if st.hold.step(down, st.mouse.elite_in_front(), st.clock()) \
+                and rig_mode(getattr(app.__dict__.get("watcher"), "flags", 0),
+                             getattr(app.__dict__.get("watcher"), "gui_focus", 0)):
             press(app, "rigs")
     except Exception as exc:
         app.trouble("Long press", exc)
         delay = RETRY_MS
     st.mouse_after = app.after(delay, lambda: mouse_tick(app))
+
+
+def scan_inputs(app, now=None):
+    """What the scanner's fire button is bound to: the fire binding picked
+    under Settings, read from the game's binds as the rig button is."""
+    which = SF.choice(settings_of(app))
+    if which == SF.ALWAYS:
+        return []
+    found = rig_binds(app, now) or {}
+    return list(found.get(which) or DEFAULT_FIRE[which]) if not found.get("why") \
+        else list(DEFAULT_FIRE[which])
+
+
+def scan_readable(app):
+    """Whether the button can be looked at on this PC."""
+    st = state(app)
+    return bool(st.reader.available() and st.mouse.available())
+
+
+def scan_look(app):
+    """One look at the scanner's fire button. It counts only with the game
+    in front and no panel or map open."""
+    st = state(app)
+    down = st.reader.any_down(scan_inputs(app))
+    if down:
+        focus = getattr(app.__dict__.get("watcher"), "gui_focus", 0)
+        try:
+            cockpit = int(focus or 0) == 0
+        except (TypeError, ValueError):
+            cockpit = True
+        down = bool(cockpit and st.mouse.elite_in_front())
+    st.scan.see(down)
+    return down
+
+
+def scan_counts(app):
+    """Whether the place the survey is about to take was swept. Always, on
+    the standard setting or where the button cannot be read; otherwise only
+    when the scanner's fire button was down since the place before."""
+    if SF.choice(settings_of(app)) == SF.ALWAYS or not scan_readable(app):
+        return True
+    scan_look(app)
+    return state(app).scan.take()
+
+
+def scan_wanted(app):
+    """In the Rhino, with a fire button picked for the scanner."""
+    if SF.choice(settings_of(app)) == SF.ALWAYS:
+        return False
+    game = app.__dict__.get("game")
+    return bool(game is not None
+                and getattr(game, "in_rhino", getattr(game, "in_srv", False)))
+
+
+def ensure_scan(app):
+    st = state(app)
+    if st.scan_after is None and scan_wanted(app) and scan_readable(app):
+        st.scan_after = app.after(IND.POLL_MS, lambda: scan_tick(app))
+
+
+def scan_tick(app):
+    """One look between two places, so a short press at a waypoint is not
+    missed; asks to be called again while wanted."""
+    st = state(app)
+    st.scan_after = None
+    if not scan_wanted(app):
+        st.scan.reset()
+        return
+    delay = IND.POLL_MS
+    try:
+        scan_look(app)
+    except Exception as exc:
+        app.trouble("Scanner button", exc)
+        delay = RETRY_MS
+    st.scan_after = app.after(delay, lambda: scan_tick(app))
 
 
 def follow_input(app):
@@ -558,5 +683,6 @@ def follow_input(app):
         take_chat(app)
         ensure_joystick(app)
         ensure_mouse(app)
+        ensure_scan(app)
     except Exception as exc:
         app.trouble("Input", exc)

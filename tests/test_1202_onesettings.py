@@ -27,6 +27,10 @@ os.environ["HOME"] = TMP
 
 import edsmt as A           # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -63,7 +67,7 @@ class Fake:
 real = A.SettingsWindow
 A.SettingsWindow = Fake
 try:
-    app = types.SimpleNamespace()
+    app = types.SimpleNamespace(ask_offers_again=lambda: False)
     one = A.EDSMT.open_settings(app)
     two = A.EDSMT.open_settings(app)
     check("asked for twice: one window", one is two and len(Fake.made) == 1, len(Fake.made))
@@ -107,12 +111,10 @@ if have_display:
     live.updates.check = lambda *args, **kwargs: None
 
     def pump(times=3):
-        for _ in range(times):
-            try:
-                live.update_idletasks()
-                live.update()
-            except Exception:    # noqa: BLE001 - the window may be going
-                pass
+        try:
+            settled(live, times)
+        except Exception:   # the window may be going
+            pass
 
     def until(cond, seconds=6.0):
         end = time.time() + seconds
@@ -127,7 +129,7 @@ if have_display:
         return False
 
     def windows():
-        return [w for w in live.winfo_children() if isinstance(w, A.SettingsWindow)]
+        return [w for w in live.tool_area.winfo_children() if isinstance(w, A.SettingsWindow)]
 
     try:
         pump(5)

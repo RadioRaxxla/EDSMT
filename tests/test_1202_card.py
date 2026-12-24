@@ -114,7 +114,8 @@ body = RN.entry(now)
 made = RN.brief(body, now) if body else ""
 check("this version's entry was read", bool(body), now)
 names = re.findall(r"^### (\w+)", body or "", flags=re.M)
-bolds = re.findall(r"^- \*\*(.+?)[.:,]?\*\*", re.sub(r"\n  +", " ", body or ""), flags=re.M)
+bolds = [words + mark for words, mark in re.findall(
+    r"^- \*\*(.+?)[.:,]?\*\*( \(Beta\))?", re.sub(r"\n  +", " ", body or ""), flags=re.M)]
 check("it has lists to show", bool(names) and bool(bolds), (names, bolds[:2]))
 for name in sorted(set(names)):
     check("its card has %s" % name, ("**%s**" % name) in made.splitlines(), made)

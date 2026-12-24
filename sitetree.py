@@ -62,7 +62,92 @@ def _named(row):
     return bool(str(row.get("system") or "").strip() and str(row.get("body") or "").strip())
 
 
+class _Peers(list):
+    """The commander's deposits, with each estimate made from them kept."""
+
+    def __init__(self, rows):
+        super().__init__(rows)
+        self._like = {}
+
+    def estimate(self, deposit):
+        """survey.estimate_tonnes for a deposit never worked out itself, so
+        leaving it out of its own estimate changes nothing."""
+        key = (str(deposit.get("rigs")), SV.fold(deposit.get("density")))
+        if key not in self._like:
+            self._like[key] = SV.estimate_tonnes(self, deposit.get("rigs"),
+                                                 deposit.get("density"))
+        return self._like[key]
+
+
+class Shelf:
+    """The records read once and put in order by place, for a list of many
+    systems and bodies (1.204).
+
+    Every function here that takes the records takes a Shelf of them as
+    well and answers the same. Asked of the records themselves, each body
+    reads all of them again: a book of 1,500 locations with everything open
+    took most of a minute. Made afresh for each list, never kept: it does
+    not see what is recorded after it was made."""
+
+    def __init__(self, store):
+        self.locations = list(getattr(store, "locations", None) or [])
+        self.deposits = _Peers(getattr(store, "deposits", None) or [])
+        self._at, self._logged, self._radius, self._picked = {}, {}, {}, {}
+        for row in self.deposits:
+            self._at.setdefault(self._where(row.get("system"), row.get("body")), []).append(row)
+        for row in self.locations:
+            key = self._where(row.get("system"), row.get("body"), row.get("location"))
+            self._logged.setdefault(key, row)
+            radius = _number(row.get("radius_m"), 0.0)
+            if radius > 0:
+                self._radius.setdefault((SV.fold(row.get("system")), SV.fold(row.get("body"))),
+                                        radius)
+
+    @staticmethod
+    def _where(*names):
+        return tuple(str(name or "").strip().lower() for name in names)
+
+    def at(self, system, body, location=None):
+        rows = self._at.get(self._where(system, body), [])
+        if location is None:
+            return list(rows)
+        wanted = self._where(location)
+        return [row for row in rows if self._where(row.get("location")) == wanted]
+
+    def location(self, system, body, number):
+        return self._logged.get(self._where(system, body, number))
+
+    def radius(self, system, body):
+        return self._radius.get((SV.fold(system), SV.fold(body)))
+
+    def places(self, picked=()):
+        """(every place, the places by system, the places by body)."""
+        key = frozenset(_folded(picked))
+        if key not in self._picked:
+            every, systems_, bodies_ = _read_places(self, picked), {}, {}
+            for at, site in every.items():
+                systems_.setdefault(at[0], []).append(site)
+                bodies_.setdefault(at[:2], []).append(site)
+            self._picked[key] = every, systems_, bodies_
+        return self._picked[key]
+
+
 def _places(store, picked=()):
+    """Every location with something recorded, as _read_places gives them."""
+    return store.places(picked)[0] if isinstance(store, Shelf) else _read_places(store, picked)
+
+
+def _places_in(store, picked, system, body=None):
+    """The places in one system, or on one body of it."""
+    want = (SV.fold(system),) if body is None else (SV.fold(system), SV.fold(body))
+    if isinstance(store, Shelf):
+        _every, systems_, bodies_ = store.places(picked)
+        return systems_.get(want[0], []) if body is None else bodies_.get(want, [])
+    return [site for key, site in _read_places(store, picked).items()
+            if key[:len(want)] == want]
+
+
+def _read_places(store, picked=()):
     """Every location with something recorded, as {(system, body, number):
     {...}}, keyed in folded text. A logged signal with nothing marked is one;
     so is a find whose signal was never logged."""
@@ -186,13 +271,32 @@ def mined_from(deposit):
     return own + sum(SV.cycle_tonnes(deposit))
 
 
+def given(store, system, body, location=None):
+    """{mineral: tonnes} a site has given: every deposit in it together, the
+    times each was worked out before and what came off as by-products."""
+    total = {}
+    for row in store.at(system, body, location):
+        tally = dict(SV.own_tonnes(row)[1])
+        name = str(row.get("commodity") or "").strip() or "unknown"
+        tally[name] = tally.get(name, 0) + mined_from(row)
+        for name, tonnes in tally.items():
+            if tonnes > 0:
+                name = SV.canonical(name) or name
+                total[name] = total.get(name, 0) + tonnes
+    return total
+
+
+def given_text(total):
+    """"Given so far: Gold 203t, Monazite 175t", the most first; "" for none."""
+    parts = ["%s %st" % (name, "{:,}".format(tonnes)) for name, tonnes in
+             sorted(total.items(), key=lambda pair: (-pair[1], pair[0].lower()))]
+    return "Given so far: " + ", ".join(parts) if parts else ""
+
+
 def bodies(store, system, picked=()):
     """One row a body of `system`, in the order the game numbers them."""
-    want = SV.fold(system)
     out = {}
-    for site in _places(store, picked).values():
-        if SV.fold(site["system"]) != want:
-            continue
+    for site in _places_in(store, picked, system):
         row = out.setdefault(SV.fold(site["body"]), {
             "system": site["system"], "body": site["body"],
             "short": SV.short_body(site["system"], site["body"]),
@@ -259,8 +363,7 @@ def ground_rows(groups):
 
 def locations(store, system, body, picked=()):
     """One row a mining location on `body`, by its number."""
-    want = (SV.fold(system), SV.fold(body))
-    rows = [dict(site) for key, site in _places(store, picked).items() if key[:2] == want]
+    rows = [dict(site) for site in _places_in(store, picked, system, body)]
     for row in rows:
         del row["found"]
     return sorted(rows, key=lambda row: _natural(row["location"]))
@@ -300,8 +403,12 @@ def holds(deposit, peers=None, crowd=None):
                            deposit.get("density")) if crowd is not None else None
     if seen:
         return seen[0], seen[1], seen[2], CROWD
-    guess = SV.estimate_tonnes(peers, deposit.get("rigs"), deposit.get("density"),
-                               exclude=deposit) if peers else None
+    guess = None
+    if isinstance(peers, _Peers):
+        guess = peers.estimate(deposit)
+    elif peers:
+        guess = SV.estimate_tonnes(peers, deposit.get("rigs"), deposit.get("density"),
+                                   exclude=deposit)
     if guess:
         return guess[0], guess[1], guess[2], YOURS
     return None
@@ -322,6 +429,8 @@ def left(deposit, peers=None, crowd=None):
 
 def body_radius(store, system, body):
     """The body's radius in metres from any location logged on it, or None."""
+    if isinstance(store, Shelf):
+        return store.radius(system, body)
     for row in getattr(store, "locations", None) or []:
         if SV.fold(row.get("system")) == SV.fold(system) and SV.fold(row.get("body")) == SV.fold(body):
             radius = _number(row.get("radius_m"), 0.0)
@@ -601,8 +710,15 @@ def picture_inputs(store, system, body, location=None, area=None):
                   "centre": rel(centre) if centre else None,
                   "border_m": area.border_m, "rings": area.rings() if centre else [],
                   "percent": cover.get("percent")}
+    if area is not None:
+        words = "the survey anchor"
+    elif signal and anchor is not None:
+        words = "the signal"
+    else:
+        words = "the first find"
     return {"rows": SV.rows_near(every, origin[0], origin[1], radius),
-            "signal": signal, "anchor": anchor, "survey": survey}
+            "signal": signal, "anchor": anchor, "survey": survey,
+            "origin": origin, "radius_m": radius, "measured_from": words}
 
 
 # -- a deposit's card -------------------------------------------------------

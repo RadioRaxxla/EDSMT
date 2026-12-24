@@ -1,9 +1,10 @@
 """Settings to and from a file (1.10042).
 
 Save writes the settings as plain JSON with every key and token left out
-(the same ones the support bundle removes). Load reads such a file back:
+(the same ones the support bundle removes), and since 1.204 the addresses and
+folders of this PC too. Load reads such a file back:
 anything the app does not know is ignored, a value of the wrong kind is
-ignored, and a key or token in the file is never taken. What is accepted is
+ignored, and a key, token, address or folder in the file is never taken. What is accepted is
 laid over the settings in use and goes through the app's own settings load,
 which brings an older file up to date. Pure functions, no window.
 """
@@ -14,11 +15,25 @@ import supportbundle as SB
 MARK = "edsmt_settings_file"
 VERSION = 1
 
+# What belongs to this PC or this commander and to nobody the file is given
+# to (1.204): addresses, folders, where you were, and what the member page
+# or the leaderboard keeps. Never written, and never taken from a file.
+PRIVATE_KEYS = frozenset((
+    "stream_address", "radio_stream_url", "journal_dir", "pictures_dir",
+    "portal_device", "perks", "perks_keys", "powerplay_shown",
+    "last_system", "last_body", "discord_daily_sent"))
+
+
+def is_private(key):
+    """Whether a setting stays on this PC: a key or token, or one of
+    PRIVATE_KEYS."""
+    return key in PRIVATE_KEYS or SB.is_secret_key(key)
+
 
 def export_text(settings):
-    """The settings as the file's text, with no secret in it."""
+    """The settings as the file's text, with nothing private in it."""
     kept = {key: value for key, value in dict(settings or {}).items()
-            if not SB.is_secret_key(key)}
+            if not is_private(key)}
     return json.dumps({MARK: VERSION, "settings": kept}, indent=2,
                       ensure_ascii=False, default=str)
 
@@ -48,7 +63,7 @@ def read_text(text, defaults):
         return {}, [], "that is not a settings file"
     accepted, ignored = {}, []
     for key, value in body.items():
-        if (key not in defaults or SB.is_secret_key(key)
+        if (key not in defaults or is_private(key)
                 or not _same_kind(value, defaults[key])):
             ignored.append(str(key))
         else:

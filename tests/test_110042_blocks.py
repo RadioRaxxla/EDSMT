@@ -89,7 +89,7 @@ got = VB.direction_blocks("nearest", 2400, 45)
 check("Nearest deposit, 2.4 kilometres north-east: the lead, the distance, the point",
       got == ["nearest", "dist_km_2p4", "north_east"], got)
 check("without a lead", VB.direction_blocks("", 340, 90) == ["dist_m_340", "east"])
-check("a part that cannot be said makes no line", VB.direction_blocks("nearest", 120000, 90) is None
+check("a part that cannot be said makes no line", VB.direction_blocks("nearest", "x", 90) is None
       and VB.direction_blocks("nearest", 340, None) is None)
 check("what the Windows voice says instead is the same words",
       VO.direction_text("Nearest deposit.", 2400, 45) == "Nearest deposit, 2.4 kilometres north-east",

@@ -400,7 +400,7 @@ def _survey_out():
     app.settings.update(wing_link=True, wing_code="ABC234")
 
     class _Map:
-        system, body, scan_m = "Ega", "Ega 1", 2000.0
+        system, body, scan_m, centre, border_m = "Ega", "Ega 1", 2000.0, None, 0.0
         points = [spot(0.0, 100.0 * k) for k in range(50)]
     app.cmap = _Map()
     app._survey_map = lambda: app.cmap

@@ -28,6 +28,7 @@ model is testable without a display.
 """
 
 import os
+import contextlib
 import csv
 import json
 import math
@@ -69,6 +70,9 @@ DEPOSIT_FIELDS = [
                        # tonnes each time it was worked out: what it held
     "rigs_fit",        # how many rigs fit on it (7 or more is possible); the
                        # Rhino still carries six at a time
+    # Added in 1.204. Old files read it as blank. See tonnestable.py.
+    "cycle_reads",     # "2026-09-20=56|High|Medium|4;..." - the Amount, Density
+                       # and rigs read for each of those workings out
     # Added in 1.10035. Old files read these as blank. See regrowth.py.
     "depleted_at",     # UTC: when it was FIRST marked depleted
     "rechecks",        # "2026-10-14T09:00:00Z;..." - each look that found it
@@ -76,6 +80,12 @@ DEPOSIT_FIELDS = [
     # Added in 1.10042. Old files read it as blank.
     "mined_at",        # UTC: the last tonne refined standing on it
     "checked_at",      # UTC: the last time you confirmed it was still there
+    # Added in 1.204. Old files read it as blank.
+    "updated",         # UTC: the last time anything on this row changed
+    "terrain",         # how it drives: Easy / Slow / Rough / Not drivable
+    # Added in 1.204. Old files read these as blank: matched by name, then.
+    "system_address",  # the game's own number for the system
+    "body_id",         # the game's own number for the body in that system
 ]
 
 LOCATION_FIELDS = [
@@ -120,6 +130,62 @@ def stamp_note(existing, text, when=None):
     line = "%s %s" % (text, time.strftime("%d/%m/%Y %H:%M", when))
     existing = str(existing or "").strip()
     return (existing + "\n" + line).strip() if existing else line
+
+
+_STAMPED = re.compile(r"\d{2}/\d{2}/\d{4} \d{2}:\d{2}$")
+
+
+def amount_history(was, changes, when=None):
+    """The notes with a dated line for a changed Amount, or None (1.204).
+
+    `was` is the deposit before an edit and `changes` the edit. When the
+    edit gives a different Amount, the notes it will be saved with gain
+    "Amount Minor (was Major) <date>", so a deposit carries its own history
+    of what was found there on each look. Nothing when the Amount is the
+    same, or when the edit already adds a dated line of its own (marking
+    it mined does)."""
+    was, changes = was or {}, changes or {}
+    if "amount" not in changes:
+        return None
+    old = str(was.get("amount") or "").strip()
+    new = str(changes.get("amount") or "").strip()
+    if old.lower() == new.lower():
+        return None
+    before = str(was.get("notes") or "").strip()
+    notes = str(changes.get("notes", before) or "").strip()
+    last = notes.splitlines()[-1].strip() if notes else ""
+    if last and _STAMPED.search(last) and last not in [
+            line.strip() for line in before.splitlines()]:
+        return None
+    return stamp_note(notes, "Amount %s (was %s)" % (new or "not set", old or "not set"),
+                      when)
+
+
+def own_note_text(notes, limit=40):
+    """The first line of the notes the commander wrote themselves, cut to
+    `limit` characters, or "". The same lines own_note counts."""
+    for line in str(notes or "").splitlines():
+        if own_note(line):
+            line = line.strip()
+            return line if len(line) <= limit else line[:max(0, limit - 3)] + "..."
+    return ""
+
+
+def own_note(notes):
+    """True when the notes hold a line the commander wrote themselves.
+
+    Lines the app stamps (they end in a date and a time) and the line an
+    import or a pasted find begins with do not count, so the mark on a
+    row means there is something of theirs to read.
+    """
+    for line in str(notes or "").splitlines():
+        line = line.strip()
+        if not line or _STAMPED.search(line):
+            continue
+        if line.lower().startswith(("imported from ", "pasted from a shared line")):
+            continue
+        return True
+    return False
 
 
 # -- when somebody was last there -------------------------------------------
@@ -334,14 +400,11 @@ def turn_hint(heading, bearing):
 # Every commodity a surface deposit is known to yield, with what it sells for
 # and which body classes it turns up on.
 #
-# This came off a commander's own tabulation of the 4.4.1.0 surface mining
-# tables - the stickied "Rhino Surface Hotspot list" on the Frontier forums -
-# refreshed to its 21 September 2026 prices, after the Community Goal whose
-# 1,038,104 Cr stood as the top price for three of these had ended. It
-# replaces a thirteen-entry list built from Inara's
-# "Mining (surface)" flag. That list was wrong twice over: it MISSED things
-# the game actually gives you - Water, Tantalum, Jadeite, Methanol Crystals -
-# and it had no idea which bodies anything appears on.
+# The table was put together from what the game gives on the surface,
+# with prices as they stood on 21 September 2026. It replaces an older
+# thirteen-entry list, which missed things the game actually gives you -
+# Water, Tantalum, Jadeite, Methanol Monohydrate Crystals - and did not
+# say which bodies anything appears on.
 #
 #   name: (avg_sell, max_sell, category, body classes)
 #
@@ -360,18 +423,18 @@ COMMODITIES = {
     "Tritium":            ( 53450,    61894, "Chemicals", (ICY,)),
     "Water":              (   497,     5094, "Chemicals", (RICE, ICY)),
     # -- metals -------------------------------------------------------------
-    "Iridium":            (215545,   699340, "Metals", (HMC, RICH, ROCKY)),
-    "Platinum":           ( 70304,   302844, "Metals", (HMC, RICH, ROCKY)),
+    "Iridium":            (215545,   699340, "Metals", (HMC, RICH)),
+    "Platinum":           ( 70304,   302844, "Metals", (HMC, RICH)),
     "Palladium":          ( 52074,    71438, "Metals", (HMC, RICH, ROCKY, RICE)),
     "Gold":               ( 47909,    67832, "Metals", (HMC, RICH, ROCKY)),
-    "Osmium":             ( 55831,   273000, "Metals", (HMC, RICH, ROCKY)),
+    "Osmium":             ( 55831,   273000, "Metals", (HMC, RICH)),
     "Silver":             ( 37641,    49426, "Metals", (HMC, RICH, ROCKY)),
     "Samarium":           ( 28703,    48618, "Metals", (HMC, RICH, ROCKY)),
-    "Tantalum":           ( 14365,    15582, "Metals", (HMC, RICH, ROCKY)),
+    "Tantalum":           ( 14365,    15582, "Metals", (HMC, RICH)),
     "Thorium":            ( 12289,    12917, "Metals", (HMC, RICH, ROCKY)),
-    "Uranium":            (  7601,     8587, "Metals", (HMC, RICH, ROCKY)),
-    "Titanium":           (  4805,     5865, "Metals", (HMC, RICH, ROCKY)),
-    "Lithium":            (  2104,     2889, "Metals", (HMC, RICH, ROCKY)),
+    "Uranium":            (  7601,     8587, "Metals", (HMC, RICH)),
+    "Titanium":           (  4805,     5865, "Metals", (HMC, RICH)),
+    "Lithium":            (  2104,     2889, "Metals", (HMC, RICH)),
     "Copper":             (   778,     1912, "Metals", (HMC, RICH, ROCKY, RICE)),
     # -- minerals -----------------------------------------------------------
     "Monazite":           (220171,  1249679, "Minerals", (ROCKY,)),
@@ -380,8 +443,8 @@ COMMODITIES = {
     "Periclase dunite":   (208671,   629453, "Minerals", (ROCKY,)),
     "Thortveitite":       (208192,   629453, "Minerals", (ROCKY,)),
     "Serendibite":        (186839,   799328, "Minerals", (ROCKY,)),
-    "Rhodplumsite":       (186378,   854307, "Minerals", (HMC, ROCKY)),
-    "Diamond":            (137652,   405175, "Minerals", (HMC, RICH, ROCKY)),
+    "Rhodplumsite":       (186378,   854307, "Minerals", (HMC, RICH)),
+    "Diamond":            (137652,   405175, "Minerals", (HMC, RICH, ROCKY, RICE)),
     "Low Temperature Diamonds": (131924,   417760, "Minerals", (ROCKY, RICE, ICY)),
     "Sapphire":           (130921,   393722, "Minerals", (HMC, RICH, ROCKY)),
     "Ruby":               (112766,   331575, "Minerals", (HMC, RICH, ROCKY)),
@@ -393,7 +456,7 @@ COMMODITIES = {
     "Olivine":            ( 32951,    88299, "Minerals", (ROCKY, RICE)),
     "Uraninite":          (  3005,     4731, "Minerals", (ROCKY,)),
     "Haematite":          (  2859,    10044, "Minerals", (HMC, RICH, ROCKY, RICE)),
-    "Methanol Crystals":  (  2522,     3794, "Minerals", (RICE, ICY)),
+    "Methanol Monohydrate Crystals": (  2522,     3794, "Minerals", (RICE, ICY)),
 }
 
 # The list is SUGGESTIONS, not a rulebook. Anything the game names is
@@ -436,6 +499,11 @@ _LOOKUP = {fold(name): name for name in KNOWN_COMMODITIES}
 # a second lookup somewhere else.
 _JOURNAL_SPELLINGS = {
     "lowtemperaturediamond": "Low Temperature Diamonds",
+    # 1.204: the game calls it Methanol Monohydrate Crystals. It was listed
+    # here under a shorter name, so what the journal wrote matched nothing:
+    # no price, no body rule. The short name still finds it, for finds
+    # already saved under it.
+    "methanolcrystals": "Methanol Monohydrate Crystals",
 }
 _LOOKUP.update({fold(k): v for k, v in _JOURNAL_SPELLINGS.items()})
 
@@ -521,6 +589,12 @@ _PUBLISHED = {fold(name): data[0] for name, data in COMMODITIES.items()}
 _CEILING = {fold(name): data[1] for name, data in COMMODITIES.items()}
 _BODIES = {fold(name): data[3] for name, data in COMMODITIES.items()}
 _CATEGORY = {fold(name): data[2] for name, data in COMMODITIES.items()}
+# A name the journal or an older save spells differently answers as the
+# commodity it is, in every table.
+for _spelt, _is in _JOURNAL_SPELLINGS.items():
+    for _table in (_PUBLISHED, _CEILING, _BODIES, _CATEGORY):
+        if fold(_is) in _table:
+            _table.setdefault(fold(_spelt), _table[fold(_is)])
 
 # Anything outside the table still needs an order. Ring and laser commodities
 # that are not known to surface get a coarse band so they sort sensibly if a
@@ -575,11 +649,58 @@ def on_body(name, planet_class):
     return any(fold(c) == wanted for c in classes)
 
 
-def for_body(names, planet_class):
-    """Split a commodity list into (possible here, everything else)."""
+# Minerals found mostly where there is a particular volcanism, as the journal
+# words it ("Minor Metallic Magma Volcanism"): {commodity: (the body class the
+# rule is for, or None for any, the words)}. Mostly, not only: each of them
+# also turns up now and then on ground without it, so nothing here says a
+# commodity cannot be on a body. Every other commodity has no rule, and
+# neither gravity, temperature nor the star matters.
+FAVOURS_VOLCANISM = {
+    "alexandrite": (None, ("metallic magma", "rocky magma")),
+    "monazite": (None, ("metallic magma", "rocky magma")),
+    "serendibite": (None, ("metallic magma", "rocky magma")),
+    "helium": (None, ("silicate vapour",)),
+    "diamond": (ROCKY, ("metallic magma", "rocky magma")),
+    "ruby": (ROCKY, ("metallic magma",)),
+    "sapphire": (ROCKY, ("metallic magma",)),
+    "quartzpyroxenite": (ROCKY, ("metallic magma",)),
+}
+
+# How much one of those counts for on a body of the right class without the
+# volcanism it favours, against 1 for a commodity at home there.
+OFF_GROUND_WEIGHT = 0.1
+
+
+def ground_weight(name, planet_class, volcanism=None):
+    """How likely this commodity is on a body, against others that could be:
+    1 at home, OFF_GROUND_WEIGHT without the volcanism it favours, 0 on a
+    body class it is not found on.
+
+    A body whose volcanism the game has not described (blank) counts in
+    full; the journal's own "None" is a described body with no volcanism.
+    """
+    if not on_body(name, planet_class):
+        return 0.0
+    rule = FAVOURS_VOLCANISM.get(fold(name))
+    seen = " ".join(str(volcanism or "").lower().split())
+    if not rule or not seen or not planet_class:
+        return 1.0
+    only, words = rule
+    if only and fold(only) != fold(planet_class):
+        return 1.0
+    return 1.0 if any(word in seen for word in words) else OFF_GROUND_WEIGHT
+
+
+def on_ground(name, planet_class, volcanism=None):
+    """Is this commodity at home here, body class and volcanism together?"""
+    return ground_weight(name, planet_class, volcanism) >= 1.0
+
+
+def for_body(names, planet_class, volcanism=None):
+    """Split a commodity list into (at home here, everything else)."""
     here, rest = [], []
     for name in names:
-        (here if on_body(name, planet_class) else rest).append(name)
+        (here if on_ground(name, planet_class, volcanism) else rest).append(name)
     return here, rest
 
 
@@ -637,6 +758,7 @@ def matches(names, typed):
 
 
 DENSITY_TIERS = ["Low", "Medium", "High"]
+TERRAIN_TIERS = ["Easy", "Slow", "Rough", "Not drivable"]
 AMOUNT_TIERS = ["Depleted", "Low", "Medium", "High"]
 
 # Ranking treats "gone" as worse than "a little", which needs an order.
@@ -738,14 +860,14 @@ def grounds_by_name(grounds):
     return out
 
 
-def ground_mix(ground, planet_class, grounds=None):
+def ground_mix(ground, planet_class, grounds=None, volcanism=None):
     """What a site on this ground tends to carry: (basis, [(name, share)]).
 
     From everyone's shared sites once there are LAND_MIN_SITES of them on
     this ground; otherwise from the tables - every commodity known to turn
-    up on this body class, weighted evenly, which is honest about knowing
-    nothing more than that. Basis is what the window prints, so which of
-    the two it was is never hidden.
+    up on this body class, weighted evenly but for the few that favour a
+    volcanism this body has not got, which count for little. Basis is what
+    the window prints, so which of the two it was is never hidden.
     """
     entry = grounds_by_name(grounds).get(str(ground or "").lower())
     if entry and int(entry.get("sites") or 0) >= LAND_MIN_SITES:
@@ -761,17 +883,17 @@ def ground_mix(ground, planet_class, grounds=None):
             return "%d shared sites" % int(entry["sites"]), mix
     if not planet_class:
         return "", []
-    possible = [name for name in KNOWN_COMMODITIES
-                if bodies_for(name) and on_body(name, planet_class)]
-    if not possible:
+    weights = [(name, ground_weight(name, planet_class, volcanism))
+               for name in KNOWN_COMMODITIES if bodies_for(name)]
+    total = sum(weight for _name, weight in weights)
+    if not total:
         return "", []
-    even = 1.0 / len(possible)
-    return "tables", [(name, even) for name in possible]
+    return "tables", [(name, weight / total) for name, weight in weights if weight]
 
 
 def rank_bodies(system, bodies, grounds=None, sites=None, prices=None,
                 deposits=None, locations=None, swept=None,
-                landable_only=True):
+                landable_only=True, seen=None):
     """Every body in a system worth landing on, best first.
 
     bodies     the journal's system_bodies() rows
@@ -780,6 +902,7 @@ def rank_bodies(system, bodies, grounds=None, sites=None, prices=None,
     prices     {fold(name): price} from markets seen
     deposits   your own deposit rows; locations: your own location rows
     swept      {body, lower-cased: best percent swept} from the survey maps
+    seen       {body, lower-cased: [material]} other commanders noted as seen
 
     A body nobody scanned but somebody shared a site on, or you mined, is
     still listed: somebody has stood on it.
@@ -800,8 +923,9 @@ def rank_bodies(system, bodies, grounds=None, sites=None, prices=None,
                 "landable": None, "distance_ls": None, "planet_class": "",
                 "volcanism": "", "ground": "", "gravity_g": None,
                 "temperature_k": None, "locations": None, "mapped": False,
+                "ringed": False,
                 "known": 0, "intact": 0, "worked": 0, "verified": 0,
-                "known_rigs": 0, "known_types": [], "known_value": 0.0,
+                "known_rigs": 0, "known_types": [], "known_value": 0.0, "seen_types": [],
                 "yours": 0, "your_deposits": 0, "your_worked": 0,
                 "swept": None, "basis": "", "bets": [], "per_site": 0.0,
                 "value": 0.0, "tier": 3, "note": "", "why": "",
@@ -819,6 +943,7 @@ def rank_bodies(system, bodies, grounds=None, sites=None, prices=None,
         row["gravity_g"] = _number(body.get("gravity_g"))
         row["temperature_k"] = _number(body.get("temperature_k"))
         row["mapped"] = bool(body.get("mapped"))
+        row["ringed"] = bool(body.get("ringed"))
         count = int(body.get("locations") or 0)
         # Zero from a body the DSS never mapped is "not looked", not "none".
         row["locations"] = count if (count or row["mapped"]) else None
@@ -842,6 +967,11 @@ def rank_bodies(system, bodies, grounds=None, sites=None, prices=None,
         row["known_types"] = sorted(set(row["known_types"]) | set(types),
                                     key=lambda n: -price_of(n, prices))
         row["known_value"] += sum(price_of(t, prices) for t in set(types))
+
+    for key, names in (seen or {}).items():
+        for row in rows.values():
+            if " ".join(row["body"].split()).lower() == key:
+                row["seen_types"] = sorted(names, key=lambda n: -price_of(n, prices))
 
     for place in locations or []:
         if isinstance(place, dict) and mine(place) and place.get("body"):
@@ -870,7 +1000,8 @@ def rank_bodies(system, bodies, grounds=None, sites=None, prices=None,
         if landable_only and not row["landable"]:
             continue
         row["ground"] = ground_of(row["planet_class"], row["volcanism"])
-        basis, mix = ground_mix(row["ground"], row["planet_class"], grounds)
+        basis, mix = ground_mix(row["ground"], row["planet_class"], grounds,
+                               row["volcanism"])
         row["basis"] = basis
         row["per_site"] = round(sum(share * price_of(name, prices)
                                     for name, share in mix), 0)
@@ -880,7 +1011,7 @@ def rank_bodies(system, bodies, grounds=None, sites=None, prices=None,
         # there - so a filter by commodity keeps every body worth landing on
         # for it.
         row["carries"] = sorted({fold(name) for name, share in mix if share > 0}
-                                | {fold(t) for t in row["known_types"]}
+                                | {fold(t) for t in row["known_types"] + row["seen_types"]}
                                 | {fold(t) for t in row.pop("your_types", set())})
         unshared = 0
         if row["locations"] is not None:
@@ -939,6 +1070,36 @@ def _land_verdict(row, unshared):
 # and the dated copies of the settings.
 BACKUP_KINDS = (".csv", ".json", ".log")
 BACKUP_FOLDERS = ("coverage", "settings-history")
+# Every commander's own book after the first (1.204), a folder each.
+COMMANDERS_FOLDER = "commanders"
+
+
+def book_folders(root):
+    """The folders of the other commanders' books under a data folder, and
+    the swept ground in each, as "commanders/name" with forward slashes."""
+    out = []
+    base = os.path.join(root, COMMANDERS_FOLDER)
+    if os.path.isdir(base):
+        for name in sorted(os.listdir(base)):
+            for sub in ("", "/coverage"):
+                if os.path.isdir(os.path.join(base, name) + sub):
+                    out.append(COMMANDERS_FOLDER + "/" + name + sub)
+    return out
+
+
+def expected_line(logged, expected):
+    """How many of a body's mining locations you have logged, against how
+    many the game counted there (1.204). "" when the game has not said."""
+    logged, expected = int(logged or 0), int(expected or 0)
+    if expected <= 0:
+        return ""
+    if logged > expected:
+        return "%d logged - the game counts %d mining location%s here" % (
+            logged, expected, "" if expected == 1 else "s")
+    left = expected - logged
+    return "%d of %d mining location%s logged%s" % (
+        logged, expected, "" if expected == 1 else "s",
+        " - %d still to find" % left if left else " - that is all of them")
 
 
 def backup_member_ok(name):
@@ -952,7 +1113,25 @@ def backup_member_ok(name):
         return False
     if len(parts) == 1:
         return True
+    if parts[0] == COMMANDERS_FOLDER:
+        return len(parts) == 3 or (len(parts) == 4 and parts[2] == "coverage")
     return len(parts) == 2 and parts[0] in BACKUP_FOLDERS
+
+
+def one_write(store):
+    """store.one_write(), or nothing for a record book without it."""
+    held = getattr(store, "one_write", None)
+    return held() if held is not None else contextlib.nullcontext()
+
+
+def in_one_write(work):
+    """For a function whose first argument is the records: everything it
+    adds is written once, when it is done."""
+    @functools.wraps(work)
+    def run(store, *args, **kwargs):
+        with one_write(store):
+            return work(store, *args, **kwargs)
+    return run
 
 
 class Survey:
@@ -964,12 +1143,16 @@ class Survey:
     a find.
     """
 
-    def __init__(self, folder):
+    def __init__(self, folder, root=None):
         self.folder = folder
+        # The data folder a backup covers: this one, unless this is another
+        # commander's book inside it (1.204).
+        self.root = root or folder
         self.deposits_path = os.path.join(folder, "deposits.csv")
         self.locations_path = os.path.join(folder, "locations.csv")
         self.deposits = []
         self.locations = []
+        self._waiting = None          # the files one_write() has still to write
         self.load()
 
     def load(self):
@@ -980,10 +1163,34 @@ class Survey:
                 remember(row["commodity"])
 
     def save_deposits(self):
+        if self._waiting is not None:
+            self._waiting.add("deposits")
+            return
         _write(self.deposits_path, DEPOSIT_FIELDS, self.deposits)
 
     def save_locations(self):
+        if self._waiting is not None:
+            self._waiting.add("locations")
+            return
         _write(self.locations_path, LOCATION_FIELDS, self.locations)
+
+    @contextlib.contextmanager
+    def one_write(self):
+        """Many changes, each file written once at the end - also when one of
+        them fails, so what was added before it is kept (1.204: an import
+        wrote the whole file again for every find)."""
+        if self._waiting is not None:
+            yield
+            return
+        self._waiting = set()
+        try:
+            yield
+        finally:
+            waiting, self._waiting = self._waiting, None
+            if "deposits" in waiting:
+                self.save_deposits()
+            if "locations" in waiting:
+                self.save_locations()
 
     # -- locations -------------------------------------------------------
 
@@ -1089,6 +1296,7 @@ class Survey:
         entry.update({k: v for k, v in row.items() if k in DEPOSIT_FIELDS})
         entry["id"] = entry["id"] or new_id()
         entry["recorded"] = entry["recorded"] or utc_now()
+        entry["updated"] = entry["updated"] or utc_now()
         if entry["commodity"]:
             entry["commodity"] = remember(entry["commodity"])
         self.deposits.append(entry)
@@ -1101,6 +1309,8 @@ class Survey:
                 for key, value in changes.items():
                     if key in DEPOSIT_FIELDS and key != "id":
                         row[key] = value
+                if "updated" not in changes:
+                    row["updated"] = utc_now()
                 self.save_deposits()
                 return row
         return None
@@ -1144,6 +1354,7 @@ class Survey:
         add_counts(tally, {canonical(commodity): int(tonnes)})
         row["mined"] = pack_counts(tally)
         row["mined_at"] = utc_now()
+        row["updated"] = row["mined_at"]
         return row
 
     def backup_to(self, folder):
@@ -1161,8 +1372,8 @@ class Survey:
         target = os.path.join(folder, name)
         wrote = 0
         with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as bundle:
-            for filename in sorted(os.listdir(self.folder)):
-                path = os.path.join(self.folder, filename)
+            for filename in sorted(os.listdir(self.root)):
+                path = os.path.join(self.root, filename)
                 if not os.path.isfile(path):
                     continue
                 if filename.endswith(BACKUP_KINDS):
@@ -1171,8 +1382,8 @@ class Survey:
             # The swept ground and survey area of every body, and the
             # dated copies of the settings, live one folder down. A backup
             # without them put back the finds and lost the survey.
-            for sub in BACKUP_FOLDERS:
-                base = os.path.join(self.folder, sub)
+            for sub in list(BACKUP_FOLDERS) + book_folders(self.root):
+                base = os.path.join(self.root, sub)
                 if not os.path.isdir(base):
                     continue
                 for filename in sorted(os.listdir(base)):
@@ -1201,10 +1412,10 @@ class Survey:
             if not names:
                 return 0
             for filename in names:
-                current = os.path.join(self.folder, *filename.split("/"))
+                current = os.path.join(self.root, *filename.split("/"))
                 if os.path.exists(current):
                     shutil.move(current, current + ".before-restore-" + stamp)
-                bundle.extract(filename, self.folder)
+                bundle.extract(filename, self.root)
                 restored += 1
         self.load()
         return restored
@@ -1276,12 +1487,19 @@ class Survey:
                 return True
         return False
 
-    def at(self, system, body, location=None):
+    def at(self, system, body, location=None, address=None, body_id=None):
         # The two names are put in their comparing form once, not once for
         # every find on every body (1.202: this ran eight times a tick).
         wanted_system, wanted_body = _key(system), _key(body)
-        out = [d for d in self.deposits
-               if _key(d["system"]) == wanted_system and _key(d["body"]) == wanted_body]
+        if game_id(address) is None and game_id(body_id) is None:
+            out = [d for d in self.deposits
+                   if _key(d["system"]) == wanted_system and _key(d["body"]) == wanted_body]
+        else:
+            # 1.204: with the game's numbers in hand, a deposit that has them
+            # too is matched by them; one recorded before is matched by name.
+            here = {"system": system, "body": body, "system_address": address,
+                    "body_id": body_id}
+            out = [d for d in self.deposits if same_body(d, here)]
         if location is not None:
             wanted_location = _key(location)
             out = [d for d in out if _key(d["location"]) == wanted_location]
@@ -1412,6 +1630,9 @@ SESSION_FIELDS = [
     "ship_hold",       # the ship's tonnes as the Rhino went out and after it
                        # came aboard, "0>1239" - journalrows.hold_check
     "lost",            # same shape as mined: cargo thrown out in the session
+    # Added in 1.204. Old rows read this as blank.
+    "trip_from",       # UTC: when the trip began - leaving the station, or the
+                       # login - so search and flight count in the trip rate
 ]
 
 # The letters a session's Rhinos are shown under, in the order each was
@@ -1700,6 +1921,16 @@ def session_hours(row):
     return max(0.0, hours - paused_seconds(row) / 3600.0)
 
 
+def trip_hours(row):
+    """The hours of the whole trip (1.204): from leaving the station, or the
+    login, to the last event - search and flight included, pauses left out.
+    A session that never knew when its trip began answers session_hours."""
+    if not str(row.get("trip_from") or "").strip():
+        return session_hours(row)
+    hours = hours_between(row.get("trip_from"), row.get("ended"))
+    return max(session_hours(row), hours - paused_seconds(row) / 3600.0)
+
+
 def credits_per_hour(row):
     """What the run was worth an hour.
 
@@ -1777,6 +2008,10 @@ class Earnings:
         # out does a refined tonne count: MiningRefined is also what the
         # ship writes mining asteroids, and that is not a Rhino session.
         self._in_rhino = False
+        # When the trip under way began (1.204): the last undocking, or the
+        # login when there was none in the last few hours. A session opened
+        # on it keeps it, for the whole-trip rate.
+        self._trip_from = ""
         # Which SRV that is, by the journal's ID, so a second Rhino off the
         # same ship coming aboard - a crewmate's - does not end this one.
         self._srv_id = None
@@ -1891,8 +2126,13 @@ class Earnings:
             self._docked = True
         elif name == "Undocked":
             self._docked = False
+            if note.get("when"):
+                self._trip_from = str(note.get("when"))
         elif name == "Location":
             self._docked = bool(note.get("docked"))
+            at = _epoch(note.get("when"))
+            if at and (not self._trip_from or at - _epoch(self._trip_from) > RUN_IDLE_S):
+                self._trip_from = str(note.get("when"))
             self._in_rhino = bool(note.get("in_srv")) and bool(note.get("landed"))
         elif name == "SRVLaunch":
             if note.get("player", True):
@@ -2022,6 +2262,10 @@ class Earnings:
                     "trips": "1" if self._in_rhino else "0",
                     "credits": "0", "cost": "0", "sales": "0", "cr_hr": "0",
                     "paused": "0", "started_by": str(by or "")})
+        # The trip it is part of (1.204), when that began not long before.
+        began, opened = _epoch(self._trip_from), _epoch(when)
+        if began and opened and 0 <= opened - began <= RUN_IDLE_S:
+            row["trip_from"] = self._trip_from
         # The ship's hold as the Rhino went out, for the check at the end.
         if self._in_rhino and self._launch_hold is not None:
             row["ship_hold"] = JR.hold_value(self._launch_hold, None)
@@ -2577,6 +2821,38 @@ def _same(a, b):
     return _key(a) == _key(b)
 
 
+def game_id(value):
+    """A system address or body id as a whole number, or None."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        text = str(value).strip()
+        return int(text) if text else None
+    except ValueError:
+        return None
+
+
+def id_text(value):
+    """A system address or body id as the records keep it: digits, or ""."""
+    number = game_id(value)
+    return "" if number is None else str(number)
+
+
+def same_body(a, b):
+    """Whether two records are on the same body (1.204). Both carrying the
+    game's system address and body id: those decide, whatever the names say.
+    Two different system addresses are two systems even under one name.
+    Otherwise the system and body names, as before."""
+    a, b = a or {}, b or {}
+    a_sys, b_sys = game_id(a.get("system_address")), game_id(b.get("system_address"))
+    a_body, b_body = game_id(a.get("body_id")), game_id(b.get("body_id"))
+    if None not in (a_sys, b_sys, a_body, b_body):
+        return (a_sys, a_body) == (b_sys, b_body)
+    if a_sys is not None and b_sys is not None and a_sys != b_sys:
+        return False
+    return _same(a.get("system"), b.get("system")) and _same(a.get("body"), b.get("body"))
+
+
 def _key(value):
     """What _same compares: the text, trimmed, in lower case."""
     return str(value or "").strip().lower()
@@ -2861,7 +3137,8 @@ def merit_note(event):
                 "commodity": canonical(event.get("Type") or event.get("Type_Localised") or "")
                              or str(event.get("Type") or event.get("Type_Localised") or ""),
                 "count": count,
-                "total": _whole(event.get("TotalSale")) or count * _whole(event.get("SellPrice")),
+                "total": (_whole(event.get("TotalSale")) if "TotalSale" in event
+                          else count * _whole(event.get("SellPrice"))),
                 "avg_paid": _whole(event.get("AvgPricePaid"))}
     if name == "PowerplayMerits":
         note = {"event": name, "when": str(event.get("timestamp") or ""),
@@ -2932,6 +3209,10 @@ class MeritRate:
             return False
         name = note.get("event")
         if name == "MarketSell":
+            if note.get("no_merits"):
+                # 1.204: a sale known to be paid nothing never stands in
+                # for the sale the next merits are for.
+                return False
             profit = _whole(note.get("total")) - _whole(note.get("avg_paid")) * _whole(note.get("count"))
             at = _epoch(note.get("when"))
             # Only mined cargo is paid merits: profitable loads of bought

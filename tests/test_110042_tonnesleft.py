@@ -11,6 +11,7 @@ there so far. Deposits worked out before this version are sent once.
 
     xvfb-run -a -s "-screen 0 1920x1200x24" python3.12 tests/test_110042_tonnesleft.py
 """
+from waitlib import wait_until, settled
 import faulthandler
 import json
 import os
@@ -118,16 +119,6 @@ def _left():
     check("a worked-out deposit has none", STR.left(live(amount="Depleted"), [], book) is None)
 
 
-@section("D4: tonnes of deposits already worked out are found for one catch-up send")
-def _catchup():
-    rows = TL.catchup([live(id="a", cycles="2026-09-20=56;2026-10-02=48"),
-                       live(id="b", cycles=""), live(id="c", cycles="2026-10-05=0;junk;2026-10-06=77")])
-    got = sorted((d["id"], t, day) for d, t, day in rows)
-    check("each worked-out cycle once, with its day, nothing for the rest",
-          got == [("a", 48, "2026-10-02"), ("a", 56, "2026-09-20"), ("c", 77, "2026-10-06")], got)
-    check("none to send is an empty list", TL.catchup([live()]) == [] and TL.catchup(None) == [])
-
-
 @section("the community client may be asked for tonnes")
 def _client():
     check("the tag is its own", CR.TONNES_TAG == "tonnes")
@@ -196,9 +187,7 @@ if HAVE_DISPLAY:
     app.updates.check = lambda *args, **kwargs: None
 
     def pump(times=4):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     pump()
 
@@ -232,7 +221,7 @@ def _shown():
     row = store.add_deposit(system="Ega", body="Ega 1", location="1", commodity="Platinum", rigs="4",
                             density="High", amount="High", lat="10.02", lon="20.0", mined="Platinum:20")
     app.on_pick(row)
-    pump()
+    wait_until(lambda: "est. holds" in app.detail.cget("text"), lambda: pump(1), 5.0, "the deposit card")
     card = app.detail.cget("text")
     lines = "\n".join(A.tonnes_lines(row, store.deposits, app.crowd_figures().tonnes))
     check("the lines say what it holds, what is left and how many reports", "est. holds 110-140t" in lines
@@ -242,7 +231,7 @@ def _shown():
     bare = store.add_deposit(system="Ega", body="Ega 1", location="1", commodity="Bauxite", rigs="2",
                              density="Low", amount="High", lat="10.03", lon="20.0")
     app.on_pick(bare)
-    pump()
+    wait_until(lambda: "not measured yet" in app.detail.cget("text"), lambda: pump(1), 5.0, "the bare deposit card")
     check("with nothing alike it says not measured yet", "not measured yet" in app.detail.cget("text"),
           app.detail.cget("text"))
     rows = STR.deposits(store, "Ega", "Ega 1", "1", crowd=app.crowd_figures().tonnes)
@@ -287,37 +276,6 @@ def _follow():
     finally:
         app.worker = real
         del app.say
-
-
-@on_screen("D4: the catch-up goes once, and never again")
-def _once():
-    fake = app.community = FakeCommunity()
-    app.watcher.cmdr = "CMDR Cee"
-    store = app.store
-    store.deposits[:] = []
-    store.add_deposit(system="Ega", body="Ega 1", location="1", commodity="Iridium", rigs="3",
-                      density="Medium", amount="", lat="11.0", lon="21.0",
-                      cycles="2026-09-20=56;2026-10-02=48")
-    app.settings["tonnes_catchup_done"] = False
-    sent = app.send_tonnes_catchup()
-    rows = [r for _c, chunk in fake.uploads for r in chunk]
-    check("both earlier cycles were sent, each with its day", sent == 2 and sorted(
-        (r["tonnes"], r["tonnes_on"]) for r in rows) == [(48, "2026-10-02"), (56, "2026-09-20")], rows)
-    check("the deposit is sent as it stands, not as worked out", all(r.get("amount") == "" for r in rows), rows)
-    check("a flag marks it done", app.settings.get("tonnes_catchup_done") is True)
-    fake.uploads.clear()
-    check("and it never goes again", app.send_tonnes_catchup() == 0 and not fake.uploads)
-    app.settings["tonnes_catchup_done"] = False
-    store.deposits[:] = []
-    check("with nothing to send, nothing is sent", app.send_tonnes_catchup() == 0 and not fake.uploads)
-    check("and it is marked done", app.settings.get("tonnes_catchup_done") is True)
-    app.settings["tonnes_catchup_done"] = False
-    app.community = FakeCommunity()
-    app.community.ready = False
-    store.add_deposit(system="Ega", body="Ega 1", location="1", commodity="Iridium", rigs="3",
-                      density="Medium", lat="11.5", lon="21.0", cycles="2026-09-20=56")
-    check("with sharing off nothing goes and it is not marked done",
-          app.send_tonnes_catchup() == 0 and not app.settings.get("tonnes_catchup_done"))
 
 
 print()

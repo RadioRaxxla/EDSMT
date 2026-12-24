@@ -153,7 +153,7 @@ class InRhino(State):
 class _Overlay:
     def __init__(self):
         self.up, self.downs = [], 0
-    def alarm(self, title, detail=""):
+    def alarm(self, title, detail="", clear=""):
         self.up.append((title, detail))
         return True
     def end_alarm(self):

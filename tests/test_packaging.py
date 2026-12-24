@@ -13,7 +13,7 @@ of them are caught by testing the app's logic:
   * files named in the README that do not exist
   * functions written, never wired to anything, and shipped anyway
 """
-import ast, fnmatch, io, os, re, sys
+import ast, collections, fnmatch, io, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -28,7 +28,7 @@ def read(*parts):
                    errors="replace").read()
 
 SHIPPED = ["edsmt.py", "survey.py", "planview.py", "journal.py", "overlay.py",
-           "edonline.py", "finder.py", "powerplay.py", "mapimage.py", "shiphold.py", "sessionledger.py", "supportbundle.py", "sellplan.py", "waypoints.py", "guidance.py", "chattags.py", "inputdev.py", "inputmix.py", "importers.py", "importdb.py", "regrowth.py", "sitebook.py", "markerfilter.py", "board.py", "crowd.py", "presale.py", "gamebinds.py", "galaxy.py", "zone.py", "warp.py", "gametheme.py", "x11keys.py", "welcome.py", "logo.py", "hubmanifest.py", "tabstrip.py", "uichrome.py", "webhooks.py", "streamer.py", "bestmine.py", "sitemarks.py", "materials.py", "ppsearch.py", "pairing.py", "wingmates.py", "streamout.py", "sessioncard.py", "sonar.py", "voice.py", "voiceattack.py", "tableview.py", "catchup.py", "journalrows.py", "sitecard.py", "shipview.py", "signing.py", "weekcard.py", "squadshare.py", "eddnsend.py", "signalcsv.py", "commfx.py", "voicecues.py", "installkey.py", "planring.py", "richpresence.py", "filltimer.py", "basiccues.py", "rigfill.py", "tickcache.py", "onespot.py", "highgravity.py", "redirects.py", "testerbundle.py", "hologram.py"]
+           "edonline.py", "finder.py", "powerplay.py", "mapimage.py", "shiphold.py", "sessionledger.py", "supportbundle.py", "sellplan.py", "waypoints.py", "guidance.py", "chattags.py", "inputdev.py", "inputmix.py", "importers.py", "importdb.py", "regrowth.py", "sitebook.py", "markerfilter.py", "board.py", "crowd.py", "presale.py", "gamebinds.py", "galaxy.py", "zone.py", "warp.py", "gametheme.py", "x11keys.py", "welcome.py", "logo.py", "hubmanifest.py", "tabstrip.py", "uichrome.py", "webhooks.py", "streamer.py", "bestmine.py", "sitemarks.py", "materials.py", "ppsearch.py", "pairing.py", "wingmates.py", "streamout.py", "sessioncard.py", "sonar.py", "voice.py", "voiceattack.py", "tableview.py", "catchup.py", "journalrows.py", "sitecard.py", "shipview.py", "signing.py", "weekcard.py", "squadshare.py", "eddnsend.py", "signalcsv.py", "commfx.py", "voicecues.py", "installkey.py", "planring.py", "richpresence.py", "filltimer.py", "basiccues.py", "rigfill.py", "tickcache.py", "onespot.py", "highgravity.py", "redirects.py", "testerbundle.py", "hologram.py", "voicemoments.py"]
 
 print("== the batch files run on Windows ==")
 for name in ("BUILD.bat", "RUN.bat"):
@@ -115,6 +115,7 @@ for dirpath, dirs, files in os.walk(REPO):
             everything += io.open(os.path.join(dirpath, name), encoding="utf-8",
                                   errors="replace").read()
 
+used = collections.Counter(re.findall(r"\w+", everything))
 unused_imports, orphans = [], []
 for name in SHIPPED:
     source = read(*name.split("/"))
@@ -132,7 +133,7 @@ for name in SHIPPED:
     if name in SHIPPED:
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef) and not node.name.startswith("_"):
-                if len(re.findall(r"\b%s\b" % re.escape(node.name), everything)) <= 1:
+                if used[node.name] <= 1:
                     orphans.append("%s:%d %s()" % (name, node.lineno, node.name))
 check("no unused imports", not unused_imports, unused_imports)
 check("nothing is written and then never wired up", not orphans, orphans)
@@ -388,8 +389,9 @@ print("== what ships is the program ==")
 check("the shipped bytecode carries no docstrings - both builds",
       all("optimize=2" in read("build", s) for s in ("EDSMT.spec", "EDSMT-onefile.spec")))
 check("and the PyInstaller that understands that is the one installed",
-      '"pyinstaller>=6.0,<7"' in read("BUILD.bat")
-      and '"pyinstaller>=6.0,<7"' in read(".github", "workflows", "build.yml"))
+      "\npyinstaller==6." in read("requirements-lock.txt")
+      and "-r requirements-lock.txt" in read("BUILD.bat")
+      and "-r requirements-lock.txt" in read(".github", "workflows", "build.yml"))
 _iss_files = [l for l in read("build", "installer.iss").splitlines()
               if l.startswith("Source:")]
 check("the installer puts only the program, README, LICENCE, the libraries' licences and the assets notice on a PC",

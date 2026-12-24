@@ -322,7 +322,7 @@ check("ordering uses the average, not the community-goal ceiling",
 check("water only comes off ice",
       S.on_body("Water", "Icy body") and not S.on_body("Water", "Rocky body"))
 check("iridium never does",
-      not S.on_body("Iridium", "Icy body") and S.on_body("Iridium", "Rocky body"))
+      not S.on_body("Iridium", "Icy body") and S.on_body("Iridium", "Metal rich body"))
 check("an unknown body hides nothing", S.on_body("Water", ""))
 check("an unknown commodity hides nothing", S.on_body("Unobtainium", "Icy body"))
 _here, _rest = S.for_body(["Iridium", "Water", "Helium-3"], "Icy body")

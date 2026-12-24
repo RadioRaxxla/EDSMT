@@ -17,6 +17,8 @@ the geometry that would drift away from this one within a week.
 
 import math
 
+import survey as SV
+
 # Rings land on numbers a person can hold in their head while driving,
 # rather than on a third of whatever the extent happens to be. The list runs
 # out to planet scale: it used to stop at 25 km, so a view zoomed out over a
@@ -96,6 +98,46 @@ def to_polar(east_m, north_m):
             math.degrees(math.atan2(east_m, north_m)) % 360.0)
 
 
+def cursor_readout(east_m, north_m, fix=None, radius_m=None, origin="", ranged=True):
+    """What the map says under the cursor: how far and which way from you,
+    and where that is on the body when your position is known.
+
+    `east_m`/`north_m` are metres from you (Viewport.to_metres). `fix` is
+    your (latitude, longitude) and `radius_m` the body's radius; without
+    both, only the distance and bearing are given. `origin` says what they
+    are measured from ("you", "the signal"), where east and north are
+    counted from there. "412 m  NE 047 deg from you  lat 12.3456  lon
+    -45.6789". `ranged` False leaves the distance out: the body's size is
+    not known, so only the bearing holds.
+    """
+    try:
+        east, north = float(east_m), float(north_m)
+    except (TypeError, ValueError):
+        return ""
+    metres, bearing = to_polar(east, north)
+    if metres < 1.0:
+        text = "here" if origin in ("", "you") else "on %s" % origin
+    elif metres >= 1000.0:
+        text = "%.2f km  %s %03d deg" % (metres / 1000.0, compass_point(bearing),
+                                         int(round(bearing)) % 360)
+    else:
+        text = "%d m  %s %03d deg" % (int(round(metres)), compass_point(bearing),
+                                      int(round(bearing)) % 360)
+    if not ranged and metres >= 1.0:
+        text = "%s %03d deg" % (compass_point(bearing), int(round(bearing)) % 360)
+    if origin and metres >= 1.0:
+        text = "%s from %s" % (text, origin)
+    try:
+        lat0, lon0 = float(fix[0]), float(fix[1])
+        radius = float(radius_m)
+    except (TypeError, ValueError, IndexError):
+        return text
+    if radius <= 0:
+        return text
+    lat, lon = SV.destination(lat0, lon0, bearing, metres, radius)
+    return "%s  lat %.4f  lon %.4f" % (text, lat, lon)
+
+
 def centroid(points):
     """The middle of a handful of offsets. (0, 0) for nothing at all."""
     points = list(points)
@@ -169,7 +211,7 @@ class Viewport:
     apart inside a week.
     """
 
-    def __init__(self, width, height, extent_m, margin=30, pan=(0.0, 0.0)):
+    def __init__(self, width, height, extent_m, margin=30, pan=(0.0, 0.0), turn=0.0):
         self.width = max(1, int(width))
         self.height = max(1, int(height))
         self.margin = margin
@@ -181,6 +223,12 @@ class Viewport:
         # nothing else, so drawing, clicking and the tests all stay in
         # agreement without any of them knowing panning exists.
         self.pan_x, self.pan_y = float(pan[0]), float(pan[1])
+        # 1.204: which bearing is up. 0 is north up; the way you are facing
+        # turns the map with you. Only the transform turns, so what is drawn
+        # and what is clicked stay in agreement here too.
+        self.turn = float(turn or 0.0) % 360.0
+        self._sin = math.sin(math.radians(self.turn))
+        self._cos = math.cos(math.radians(self.turn))
 
     @property
     def centre(self):
@@ -192,11 +240,22 @@ class Viewport:
 
     def to_canvas(self, east_m, north_m):
         cx, cy = self.centre
+        if self.turn:
+            east_m, north_m = (east_m * self._cos - north_m * self._sin,
+                               east_m * self._sin + north_m * self._cos)
         return cx + east_m * self.scale, cy - north_m * self.scale
+
+    def on_view(self, bearing_deg):
+        """A compass bearing as the angle it is drawn at, clockwise from up."""
+        return (float(bearing_deg or 0.0) - self.turn) % 360.0
 
     def to_metres(self, x, y):
         cx, cy = self.centre
-        return (x - cx) / self.scale, (cy - y) / self.scale
+        right, up = (x - cx) / self.scale, (cy - y) / self.scale
+        if self.turn:
+            return (right * self._cos + up * self._sin,
+                    up * self._cos - right * self._sin)
+        return right, up
 
     def radius_px(self, metres):
         return float(metres) * self.scale
@@ -224,7 +283,7 @@ class Viewport:
         a rectangle nobody drew.
         """
         cx, cy = self.centre
-        angle = math.atan2(east_m, north_m)
+        angle = math.atan2(east_m, north_m) - math.radians(self.turn)
         if reach is None:
             reach = min(cx, cy) - inset
         return cx + math.sin(angle) * reach, cy - math.cos(angle) * reach
@@ -460,6 +519,42 @@ def label_spot(candidates, taken, pad=2.0, bounds=None):
     return None
 
 
+def clear_words(words, width, height, pad=1.0):
+    """Which of the map's words go when there is no room for all of them.
+
+    `words` is [(key, box, stays)], the most important first. Each keeps its
+    place if nothing before it is there; if something is, it is left off, or
+    with `stays` moved up or down to the nearest clear line. Returns
+    (keys left off, {key: how far down it moves}). Large text on a small map
+    used to print one line through another.
+    """
+    kept, off, moved = [], [], {}
+    for key, box, stays in words:
+        if not any(boxes_touch(box, other, -pad) for other in kept):
+            kept.append(box)
+            continue
+        if not stays:
+            off.append(key)
+            continue
+        steps = sorted(range(int(-box[1]) + 1, int(height - box[3])), key=abs)
+        for step in steps:
+            there = (box[0], box[1] + step, box[2], box[3] + step)
+            if not any(boxes_touch(there, other, -pad) for other in kept):
+                moved[key], box = step, there
+                break
+        kept.append(box)
+    return off, moved
+
+
+def words_that_fit(parts, fits, keep="first"):
+    """As many of `parts` as `fits` allows, dropped from the far end; never
+    fewer than one."""
+    parts = list(parts)
+    while len(parts) > 1 and not fits(parts):
+        parts = parts[:-1] if keep == "first" else parts[1:]
+    return parts
+
+
 def marker_radius(rigs, base=5.0, per_rig=1.7, cap=17.0):
     """Bigger dot, more rigs. Unknown rig counts get the base size."""
     try:
@@ -640,6 +735,46 @@ def best_patch(items, radius_m=350.0):
 
 
 
+def doubles(rows, body_radius_m, radius_m=350.0):
+    """One commodity found more than once close together: [(commodity, how
+    many, metres between the furthest two)], most first. `rows` are finds with
+    commodity, lat and lon. The grouping is Best patch's own; two records of
+    one spot count once."""
+    try:
+        import edonline as EDO
+        import ownfinds as OF
+    except Exception:
+        return []
+    kinds = {}
+    for row in rows or []:
+        name = str(row.get("commodity") or "").strip()
+        if name:
+            kinds.setdefault(name.lower(), (name, []))[1].append(
+                {"lat": row.get("lat"), "lon": row.get("lon")})
+
+    def apart(a, b):
+        east, north = EDO.latlon_to_offset(b["lat"], b["lon"], a["lat"], a["lon"],
+                                           body_radius_m)
+        return math.hypot(east, north) * 1000.0
+
+    out = []
+    for name, found in kinds.values():
+        spots = []
+        for row in found:
+            try:
+                if not any(apart(row, other) <= OF.SAME_FIND_M for other in spots):
+                    apart(row, row)         # a row with no position raises
+                    spots.append(row)
+            except (TypeError, ValueError):
+                continue
+        for group in EDO.cluster_deposits(spots, radius_km=float(radius_m) / 1000.0,
+                                          body_radius_m=body_radius_m):
+            if len(group) > 1:
+                out.append((name, len(group), max(apart(spots[a], spots[b])
+                                                  for a in group for b in group)))
+    return sorted(out, key=lambda d: (-d[1], d[2], d[0]))
+
+
 # ---------------------------------------------------------------------------
 # What a patch is worth, and the order to drive it in
 # ---------------------------------------------------------------------------
@@ -809,6 +944,35 @@ def drive_route(items, prices=None, start=(0.0, 0.0)):
     return {"stops": order, "total_m": total,
             "credits": sum(stop["credits"] for stop in order)}
 
+def north_mark(viewport, inset=13.0):
+    """Where the N goes on a map that is turned: on the line running north
+    from its centre, `inset` pixels inside the edge it meets."""
+    cx, cy = viewport.centre
+    angle = math.radians(viewport.on_view(0.0))
+    dx, dy = math.sin(angle), -math.cos(angle)
+    reach = []
+    if abs(dx) > 1e-9:
+        reach.append(((viewport.width - inset if dx > 0 else inset) - cx) / dx)
+    if abs(dy) > 1e-9:
+        reach.append(((viewport.height - inset if dy > 0 else inset) - cy) / dy)
+    far = max(0.0, min(reach))
+    return (min(max(cx + dx * far, inset), viewport.width - inset),
+            min(max(cy + dy * far, inset), viewport.height - inset))
+
+
+def axis_lines(viewport):
+    """The north-south and east-west lines through the centre of a map that
+    is turned, long enough to cross it: ((x1, y1, x2, y2), (x1, y1, x2, y2))."""
+    cx, cy = viewport.centre
+    far = viewport.width + viewport.height + abs(viewport.pan_x) + abs(viewport.pan_y)
+    out = []
+    for bearing in (0.0, 90.0):
+        angle = math.radians(viewport.on_view(bearing))
+        dx, dy = math.sin(angle) * far, -math.cos(angle) * far
+        out.append((cx - dx, cy - dy, cx + dx, cy + dy))
+    return tuple(out)
+
+
 def arrow_points(x, y, heading_deg, size=12.0):
     """A chevron pointing where the commander is facing."""
     theta = math.radians(float(heading_deg))
@@ -817,6 +981,76 @@ def arrow_points(x, y, heading_deg, size=12.0):
         return (x + distance * math.sin(angle), y - distance * math.cos(angle))
     return [at(size, 0.0), at(size * 0.72, math.radians(140)),
             (x, y), at(size * 0.72, math.radians(-140))]
+
+
+def ship_points(x, y, heading_deg, size=12.0):
+    """The ship from above, pointing where it is heading: a broad dart with
+    a notched tail, so it is never taken for the Rhino's chevron."""
+    theta = math.radians(float(heading_deg))
+    def at(distance, offset):
+        angle = theta + offset
+        return (x + distance * math.sin(angle), y - distance * math.cos(angle))
+    return [at(size * 1.15, 0.0), at(size * 0.95, math.radians(125)),
+            at(size * 0.45, math.radians(160)), at(size * 0.2, math.radians(180)),
+            at(size * 0.45, math.radians(-160)), at(size * 0.95, math.radians(-125))]
+
+
+def craft_words(craft, altitude_m=None):
+    """What goes beside the marker when it is not the Rhino: "SHIP 1.2 km
+    up", "SHIP landed", "ON FOOT". "" in the Rhino."""
+    if craft == "ship":
+        try:
+            up = float(altitude_m)
+        except (TypeError, ValueError):
+            return "SHIP"
+        if up < 5.0:
+            return "SHIP landed"
+        return "SHIP %s up" % ("%.1f km" % (up / 1000.0) if up >= 1000.0
+                               else "%d m" % int(round(up, -1)))
+    if craft == "foot":
+        return "ON FOOT"
+    return ""
+
+
+def held_point(view, survey=None):
+    """Where a map held still is centred, as (east, north) metres from the
+    commander: the signal where it was logged, else the survey area's
+    centre, else the middle of the signal's finds. None when there is
+    nothing to hold it on - the map then stays on the commander."""
+    if isinstance(view, dict) and view.get("how") == "logged" and view.get("centre"):
+        return float(view["centre"][0]), float(view["centre"][1])
+    if isinstance(survey, dict) and survey.get("centre"):
+        return float(survey["centre"][0]), float(survey["centre"][1])
+    if isinstance(view, dict) and view.get("here") and view.get("centre") \
+            and view.get("how") != "you":
+        return float(view["centre"][0]), float(view["centre"][1])
+    return None
+
+
+def held_pan(scale, hold, pan=(0.0, 0.0)):
+    """The pan that puts `hold` in the middle of the window, on top of
+    whatever the map has been dragged by."""
+    return pan[0] - hold[0] * scale, pan[1] + hold[1] * scale
+
+
+def held_points(points, hold):
+    """`points` (and the commander) as measured from `hold`, for working
+    out how far a held map has to reach."""
+    return [(e - hold[0], n - hold[1]) for e, n in points] + [(-hold[0], -hold[1])]
+
+
+def pointer_points(x, y, bearing_deg, size=9.0):
+    """A plain narrow triangle pointing at something off the edge of the map.
+
+    Never the commander's chevron: the two were the same shape and could not
+    be told apart at a glance. This one has three corners and a flat back.
+    """
+    theta = math.radians(float(bearing_deg))
+    def at(distance, offset):
+        angle = theta + offset
+        return (x + distance * math.sin(angle), y - distance * math.cos(angle))
+    return [at(size, 0.0), at(size * 0.62, math.radians(110)),
+            at(size * 0.62, math.radians(-110))]
 
 
 # ---------------------------------------------------------------------------
@@ -830,7 +1064,7 @@ LINE_SKIP_M = 20.0
 
 # A golden group: a knot of deposits close enough together to work from one
 # parked ship. The radius is a setting; it is only ever held to this range.
-GOLDEN_RADIUS_M = 1250.0
+GOLDEN_RADIUS_M = 1750.0
 GOLDEN_RADIUS_MIN_M = 500.0
 GOLDEN_RADIUS_MAX_M = 2500.0
 # Rigs a group has to hold to count, and the lower bar used when no group on
@@ -1277,3 +1511,24 @@ def scale_bar(metres_per_px, most_px, least_px=12.0):
         if least_px <= px <= most:
             best = (step, px)
     return best
+
+
+def first_drive_line(rows):
+    """What the map says on a body where none of the finds are the
+    commander's own yet (1.204), or "".
+
+    `rows` are the map's rows, each with its deposit. Before the first drive
+    the map already shows what other commanders found there; this is the
+    line that says whose they are, so the dots are not taken for a mistake.
+    With one find of the commander's own on the body it says nothing."""
+    theirs = 0
+    for row in rows or ():
+        deposit = (row or {}).get("deposit") or {}
+        if not deposit.get("shared"):
+            return ""
+        theirs += 1
+    if not theirs:
+        return ""
+    return ("%d find%s here from other commanders, on the shared map. "
+            "None are yours yet - yours join them as you mark them."
+            % (theirs, "" if theirs == 1 else "s"))

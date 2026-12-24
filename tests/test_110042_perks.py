@@ -29,6 +29,10 @@ import perks as PK          # noqa: E402
 import signing as SG        # noqa: E402
 import supportbundle as SB  # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -182,12 +186,15 @@ check("nothing at all is nothing, and never raises", not PK.current({}, now=NOW)
 words = {PK.line(PK.current(s, now=NOW)) for s in (mine, {}, base, dict(mine, portal_token=""))}
 check("it says paired or not, supporter voices yes or no, and why not",
       "Supporter voices: yes" in PK.line(PK.current(mine, now=NOW)), PK.line(PK.current(mine, now=NOW)))
-check("not paired says to pair on the member page", "pair this pc on your member page"
+check("not paired says to pair with the account", "pair this pc with your radio raxxla account"
       in PK.line(PK.current({}, now=NOW)).lower().replace("Pair", "pair"), PK.line(PK.current({}, now=NOW)))
 check("paired but not a supporter says that", "not a supporter" in PK.line(
     PK.current(PK.apply(base, json.dumps(PK.refresh_job(TOKEN, ask_with({PK.PERKS_URL: answer(False)}),
                                                          [KEY])()and json.loads(PK.refresh_job(
         TOKEN, ask_with({PK.PERKS_URL: answer(False)}), [KEY])())), now=NOW), now=NOW)).lower(), words)
+tested = PK.line({"paired": True, "supporter": True, "tester": True, "checked": "2027-01-15T08:00:00Z"})
+check("a tester is told so, without a promise of tester builds in the app (they come by code from the page)",
+      "Tester: yes." in tested and "builds" not in tested.lower(), tested)
 check("the line says when it was last checked", "2027-01-15" in PK.line(PK.current(mine, now=NOW)))
 check("no line carries the token or the grant", all(TOKEN not in w and mine["perks_grant"] not in w
                                                     for w in words))
@@ -271,9 +278,7 @@ if HAVE_DISPLAY:
     app.updates.check = lambda *args, **kwargs: None
 
     def pump(times=3):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     class Worker:
         def __init__(self):

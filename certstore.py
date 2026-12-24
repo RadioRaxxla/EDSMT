@@ -9,11 +9,17 @@ has expired" although nothing of the site's has. Leaving the run-out
 certificates out puts it right and loses nothing: a certificate that has run
 out can vouch for nobody.
 
-On Linux the system's own trust is used as it is.
+On Linux the system's own trust is used as it is - found where the system
+keeps it. The packaged Linux build carries a TLS library that looks for the
+certificates where Debian and Ubuntu keep them; Fedora, Arch, openSUSE and
+the gaming distributions built on them keep them elsewhere, and there it
+found none and refused every site (1.204, rows 808 and 809). So when the
+library's own place holds nothing, the places those systems use are tried.
 
 Nothing here is specific to one site, and nothing is ever written.
 """
 import http.client
+import os
 import ssl
 import sys
 import threading
@@ -23,6 +29,16 @@ import urllib.request
 # The purpose a store certificate must be trusted for: vouching for a web site.
 SERVER_AUTH = "1.3.6.1.5.5.7.3.1"
 STORES = ("CA", "ROOT")
+# Where Linux and BSD systems keep the trusted certificates, as one file
+# (first) or a folder. Debian/Ubuntu/Mint, Fedora/RHEL, openSUSE, the
+# extracted Fedora bundle, Arch/Alpine, FreeBSD.
+SYSTEM_FILES = ("/etc/ssl/certs/ca-certificates.crt",
+                "/etc/pki/tls/certs/ca-bundle.crt",
+                "/etc/ssl/ca-bundle.pem",
+                "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+                "/etc/ssl/cert.pem",
+                "/usr/local/share/certs/ca-root-nss.crt")
+SYSTEM_DIRS = ("/etc/ssl/certs", "/etc/pki/tls/certs")
 
 _state = {"context": None, "read": None, "now": None, "also": ()}
 _lock = threading.Lock()
@@ -105,7 +121,7 @@ def context(read=None, now=None) -> ssl.SSLContext:
     except Exception:       # noqa: BLE001 - whatever the store did, fall back
         kept = []
     if not kept:
-        return ssl.create_default_context()
+        return system_default()
     made = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     made.minimum_version = ssl.TLSVersion.TLSv1_2
     if sys.version_info >= (3, 13):
@@ -120,6 +136,47 @@ def context(read=None, now=None) -> ssl.SSLContext:
         pass
     if not made.get_ca_certs():
         return ssl.create_default_context()
+    return made
+
+
+def _holds_some(path, isfile=os.path.isfile, isdir=os.path.isdir, listdir=os.listdir):
+    """Whether `path` is a certificate file, or a folder with anything in it."""
+    if not path:
+        return False
+    try:
+        if isfile(path):
+            return True
+        return bool(isdir(path) and listdir(path))
+    except OSError:
+        return False
+
+
+def system_default(paths=None, isfile=os.path.isfile, isdir=os.path.isdir,
+                   listdir=os.listdir, make=None):
+    """Python's own default trust, and - where the TLS library's own place
+    for certificates (or SSL_CERT_FILE / SSL_CERT_DIR) holds nothing - the
+    first place the system really keeps them. Never less than Python's
+    default. The arguments stand in for the file system in tests."""
+    made = (make or ssl.create_default_context)()
+    paths = paths or ssl.get_default_verify_paths()
+    places = (getattr(paths, "cafile", None), getattr(paths, "capath", None),
+              getattr(paths, "openssl_cafile", None), getattr(paths, "openssl_capath", None))
+    if any(_holds_some(p, isfile, isdir, listdir) for p in places):
+        return made
+    for name in SYSTEM_FILES:
+        try:
+            if isfile(name):
+                made.load_verify_locations(cafile=name)
+                return made
+        except (ssl.SSLError, OSError, ValueError):
+            continue
+    for name in SYSTEM_DIRS:
+        try:
+            if _holds_some(name, isfile, isdir, listdir) and not isfile(name):
+                made.load_verify_locations(capath=name)
+                return made
+        except (ssl.SSLError, OSError, ValueError):
+            continue
     return made
 
 

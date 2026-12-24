@@ -27,6 +27,10 @@ os.environ["HOME"] = TMP
 import chattags as CT   # noqa: E402
 import importers as IMP  # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -84,9 +88,7 @@ if HAVE_DISPLAY:
     app.updates.check = lambda *a, **k: None
 
     def pump(times=3):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     pump(5)
     choices = list(app.fields["rigs"].cget("values"))

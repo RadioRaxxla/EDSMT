@@ -34,6 +34,17 @@ body:
     validations:
       required: true
 
+  - type: textarea
+    id: support-bundle
+    attributes:
+      label: Support bundle
+      description: >-
+        In EDSMT, Settings, About, Make a support bundle writes one zip and
+        opens its folder. Drag the zip in here. It holds no keys, tokens or
+        webhooks. If the app will not start, say so here instead.
+    validations:
+      required: true
+
   - type: input
     id: status-line
     attributes:

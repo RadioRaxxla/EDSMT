@@ -26,6 +26,10 @@ import finder as FD      # noqa: E402
 import powerplay as PW   # noqa: E402
 import journal as JN     # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -796,9 +800,7 @@ if HAVE_DISPLAY:
     app.updates.check = lambda *args, **kwargs: None
 
     def pump(times=4):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     pump()
 
@@ -1116,7 +1118,7 @@ def _powerplay_window():
     check("every system in the record is listed with what selling there would do",
           len(rows) == len(SYSTEMS) and rows["Kaine Hold"] == "Reinforce"
           and rows["Open Near"] == "Expand" and rows["Open Edge"] == "Expand"
-          and rows["Open Far"] == "Nothing" and rows["Torval Near"] == "Nothing", rows)
+          and rows["Open Far"] == "No merits" and rows["Torval Near"] == "No merits", rows)
     check("and drawn on the table", "Expand" in win.count_grid.table.texts()
           and "Reinforce" in win.count_grid.table.texts())
     check("it says where the goods were mined, from the record",
@@ -1170,7 +1172,7 @@ def _powerplay_window():
     goals = {r[2][0]: r[10][0] for r in win.sell_grid.rows}
     check("each says what selling there does for goods mined in Kaine Hold",
           goals["Near Port"] == "Expand" and goals["Hold Port"] == "Reinforce"
-          and goals["Far Port"] == "Nothing", goals)
+          and goals["Far Port"] == "No merits", goals)
     win.order_box.suggest.pick("Nearest")
     pump(3)
     listed = [r[2][0] for r in win.sell_grid.ordered()]

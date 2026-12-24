@@ -121,6 +121,7 @@ DEVICE_SPEECH_SCRIPT = "\n".join((
     "  $rest = $line.Substring(2)",
     "  try {",
     "    if ($what -eq 'R') { if ($voice -ne $null) { $voice.Rate = [int]$rest } }",
+    "    elseif ($what -eq 'V') { if ($voice -ne $null) { $voice.Volume = [int]$rest } }",
     "    elseif ($what -eq 'D') {",
     "      $device = $null",
     "      if ($rest -ne '-' -and $winrt) {",

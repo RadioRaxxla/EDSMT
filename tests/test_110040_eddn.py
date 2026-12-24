@@ -22,6 +22,7 @@ A switch in Settings > Sharing, on by default.
     xvfb-run -a -s "-screen 0 1920x1200x24" python3.12 tests/test_110040_eddn.py
 """
 import io
+from waitlib import wait_until, settled
 import json
 import os
 import sys
@@ -317,9 +318,7 @@ if HAVE_DISPLAY:
     app.worker.submit = lambda tag, fn: sent.append((tag, fn))
 
     def pump(times=3):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     pump(5)
     t = fresh_tracker()
@@ -360,7 +359,7 @@ if HAVE_DISPLAY:
     check("a job that failed outright clears the busy flag and keeps the message",
           app._eddn_busy is False and len(app.eddn_box.items) == 1, len(app.eddn_box.items))
     win = A.SettingsWindow(app)
-    pump(4)
+    wait_until(lambda: "eddn_upload" in win.toggles, lambda: pump(1), 5.0, "the Sharing switch")
     check("Settings > Sharing has the switch", "eddn_upload" in win.toggles)
     check("and its tip says what goes", A.SETTING_TIPS.get("eddn_upload") == ED.NOTICE)
     win.destroy()

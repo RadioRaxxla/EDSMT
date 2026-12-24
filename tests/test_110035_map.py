@@ -26,6 +26,10 @@ import coverage as CV    # noqa: E402
 import planview as PV    # noqa: E402
 import rigplan as RP     # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -217,9 +221,9 @@ def _golden():
           [g["rigs"] for g in PV.golden_groups(wide, PRICES, 2500)] == [6])
     wide[1] = item("w2", 2501, 0, "Platinum", "3")
     check("and 2,501 m away is not", PV.golden_groups(wide, PRICES, 2500) == [])
-    check("the radius is held to 500-2,500 and junk is 1,250",
+    check("the radius is held to 500-2,500 and junk is 1,750",
           (PV.golden_radius(100), PV.golden_radius(99999), PV.golden_radius("x"),
-           PV.golden_radius(None), PV.golden_radius(1500)) == (500.0, 2500.0, 1250.0, 1250.0, 1500.0))
+           PV.golden_radius(None), PV.golden_radius(1500)) == (500.0, 2500.0, 1750.0, 1750.0, 1500.0))
     check("a smaller radius splits what a bigger one holds together",
           len(PV.golden_groups([item("s1", 0, 0, "Platinum", "5"),
                                 item("s2", 1000, 0, "Platinum", "5")], PRICES, 500)) == 2
@@ -412,9 +416,7 @@ if HAVE_DISPLAY:
     app.updates.check = lambda *args, **kwargs: None
 
     def pump(times=4):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     pump()
 
@@ -535,7 +537,7 @@ def _plan_view():
     check("the golden circle follows the radius: 2,500 m is five times 500 m",
           4.5 < wide / narrow < 5.5, (narrow, wide))
     check("a radius past the limits is held to it", PV.golden_radius(9000) == 2500.0
-          and PV.golden_radius(10) == 500.0 and PV.golden_radius("x") == 1250.0)
+          and PV.golden_radius(10) == 500.0 and PV.golden_radius("x") == 1750.0)
     plan.destroy()
 
     # A plan view that was never handed any switches (an older caller).
@@ -721,7 +723,7 @@ def _window():
           plan_tags.get("mapline") and scope_tags.get("mapline"), (plan_tags, scope_tags))
     check("no rigs down: no rig radar yet", not plan_tags.get("rigring") and not scope_tags.get("rigring"))
     check("the app's map switches are the Settings ones",
-          app.map_prefs()["golden_radius_m"] == 1250.0 and app.map_prefs()["last"] == "Aluminium"
+          app.map_prefs()["golden_radius_m"] == 1750.0 and app.map_prefs()["last"] == "Aluminium"
           or app.map_prefs()["last"] in ("Platinum", "Osmium", "Aluminium"), app.map_prefs())
 
     app.drop_rigs()                                   # rig 1 here
@@ -770,7 +772,7 @@ def _window():
     app.settings["golden_radius_m"] = 500
     check("the Settings radius reaches the map", app.map_prefs()["golden_radius_m"] == 500.0)
     app.settings["golden_radius_m"] = "rubbish"
-    check("and a bad figure is the usual one", app.map_prefs()["golden_radius_m"] == 1250.0)
+    check("and a bad figure is the usual one", app.map_prefs()["golden_radius_m"] == 1750.0)
     app.settings["golden_radius_m"] = 1250
 
     # The zoom key.

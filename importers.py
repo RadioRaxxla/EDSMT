@@ -726,6 +726,9 @@ def make_plan(source, store, within_m=100.0, default_commodity="", marks=None,
     plan = Plan(source)
     _plan_marks(plan, source, marks)
     _plan_maps(plan, source, coverage)
+    # Only finds on the same body can be the same find, so each is compared
+    # with its own body's and not with the whole file (1.204).
+    taken, held_on = {}, {}
     for find in source.finds:
         find = dict(find)
         if not find["commodity"] and find["reason"] == SKIP_NO_COMMODITY:
@@ -736,13 +739,17 @@ def make_plan(source, store, within_m=100.0, default_commodity="", marks=None,
             plan.skipped[find["reason"] or SKIP_NO_COMMODITY] = \
                 plan.skipped.get(find["reason"] or SKIP_NO_COMMODITY, 0) + 1
             continue
-        radius = _radius_for(find, store, plan.new)
-        held = (d for d in store.at(find["system"], find["body"]))
-        if any(_same_find(find, other, radius, within_m) for other in held) \
-                or any(_same_find(find, other, radius, within_m) for other in plan.new):
+        spot = (SV.fold(find["system"]), SV.fold(find["body"]))
+        fresh = taken.setdefault(spot, [])
+        if spot not in held_on:
+            held_on[spot] = list(store.at(find["system"], find["body"]))
+        radius = _radius_for(find, store, fresh)
+        if any(_same_find(find, other, radius, within_m) for other in held_on[spot]) \
+                or any(_same_find(find, other, radius, within_m) for other in fresh):
             plan.known.append(find)
         else:
             plan.new.append(find)
+            fresh.append(find)
     return plan
 
 
@@ -902,55 +909,56 @@ def apply(plan, store, backup_folder, within_m=100.0, marks=None, coverage=None,
     result["backup"] = backup or ""
     note = SV.stamp_note("", IMPORT_NOTE + plan.label)
     made = set()
-    for find in plan.new:
-        depleted = SV.is_depleted(find["amount"])
-        first = find["depleted_at"]
-        stored = store.add_deposit(
-            system=find["system"], body=find["body"], location=find["location"],
-            commodity=find["commodity"], rigs=find["rigs"], density=find["density"],
-            amount=find["amount"], lat=find["lat"], lon=find["lon"],
-            status=SV.STATUS_REPORTED, notes=_notes_for(find, plan.label),
-            recorded=find["recorded"],
-            depleted_at=(first or find["recorded"] or SV.utc_now()) if depleted else first,
-            mined=find.get("mined") or "", mined_at=find.get("mined_at") or "",
-            cycles=find.get("cycles") or "", rechecks=find.get("rechecks") or "",
-            cmdr=NOT_MINE if find.get("not_mine") else "")
-        if find.get("not_mine"):
-            result["kept"] += 1
-        else:
-            result["records"].append(stored)
-        result["taken"] += 1
-        made.add((find["system"], find["body"], find["location"]))
-    for item in plan.maps:
-        if item["item"]["location"]:
-            made.add((item["item"]["system"], item["item"]["body"], item["item"]["location"]))
-    # A signal row so the body remembers the finds are in one. An existing
-    # signal is never touched: an import must not move a centre somebody
-    # stood on and logged themselves.
-    centres = {}
-    for item in plan.maps:
-        info = item["item"]
-        if info["location"] and info["centre"]:
-            centres.setdefault((info["system"], info["body"], info["location"]),
-                               {"lat": info["centre"][0], "lon": info["centre"][1],
-                                "radius_m": info["radius_m"]})
-    for system, body, number in sorted(made):
-        if store.location(system, body, number) is not None:
-            continue
-        centre = centres.get((system, body, number)) \
-            or plan.source.signals.get((system, body, number)) or {}
-        radius = centre.get("radius_m") or next(
-            (f["radius_m"] for f in plan.new if f["radius_m"]
-             and (f["system"], f["body"]) == (system, body)), None)
-        # Dated by what was imported, never by the import: the newest date
-        # among this signal's finds, or none when the file gave none.
-        seen = max((f["recorded"] or "" for f in plan.new
-                    if (f["system"], f["body"], f["location"]) == (system, body, number)),
-                   default="")
-        store.set_location(system, body, number, lat=centre.get("lat"),
-                           lon=centre.get("lon"), radius_m=radius, notes=note,
-                           recorded=seen)
-        result["signals"] += 1
+    with SV.one_write(store):
+        for find in plan.new:
+            depleted = SV.is_depleted(find["amount"])
+            first = find["depleted_at"]
+            stored = store.add_deposit(
+                system=find["system"], body=find["body"], location=find["location"],
+                commodity=find["commodity"], rigs=find["rigs"], density=find["density"],
+                amount=find["amount"], lat=find["lat"], lon=find["lon"],
+                status=SV.STATUS_REPORTED, notes=_notes_for(find, plan.label),
+                recorded=find["recorded"],
+                depleted_at=(first or find["recorded"] or SV.utc_now()) if depleted else first,
+                mined=find.get("mined") or "", mined_at=find.get("mined_at") or "",
+                cycles=find.get("cycles") or "", rechecks=find.get("rechecks") or "",
+                cmdr=NOT_MINE if find.get("not_mine") else "")
+            if find.get("not_mine"):
+                result["kept"] += 1
+            else:
+                result["records"].append(stored)
+            result["taken"] += 1
+            made.add((find["system"], find["body"], find["location"]))
+        for item in plan.maps:
+            if item["item"]["location"]:
+                made.add((item["item"]["system"], item["item"]["body"], item["item"]["location"]))
+        # A signal row so the body remembers the finds are in one. An existing
+        # signal is never touched: an import must not move a centre somebody
+        # stood on and logged themselves.
+        centres = {}
+        for item in plan.maps:
+            info = item["item"]
+            if info["location"] and info["centre"]:
+                centres.setdefault((info["system"], info["body"], info["location"]),
+                                   {"lat": info["centre"][0], "lon": info["centre"][1],
+                                    "radius_m": info["radius_m"]})
+        for system, body, number in sorted(made):
+            if store.location(system, body, number) is not None:
+                continue
+            centre = centres.get((system, body, number)) \
+                or plan.source.signals.get((system, body, number)) or {}
+            radius = centre.get("radius_m") or next(
+                (f["radius_m"] for f in plan.new if f["radius_m"]
+                 and (f["system"], f["body"]) == (system, body)), None)
+            # Dated by what was imported, never by the import: the newest date
+            # among this signal's finds, or none when the file gave none.
+            seen = max((f["recorded"] or "" for f in plan.new
+                        if (f["system"], f["body"], f["location"]) == (system, body, number)),
+                       default="")
+            store.set_location(system, body, number, lat=centre.get("lat"),
+                               lon=centre.get("lon"), radius_m=radius, notes=note,
+                               recorded=seen)
+            result["signals"] += 1
     if marks is not None:
         for item in plan.marks:
             if marks.set(item["system"], item["body"], item["location"], item["mark"]):

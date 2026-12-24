@@ -21,6 +21,10 @@ import crowd as CR        # noqa: E402
 import regrowth as RG     # noqa: E402
 import edonline as EDO    # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 DAY = 86400.0
 NOW = time.time()
@@ -238,9 +242,7 @@ if HAVE_DISPLAY:
     real_community = app.community
 
     def pump(times=4):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     pump()
 

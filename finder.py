@@ -144,6 +144,8 @@ DEFAULT_FIND = {
     "from_ly": None, "to_ly": None, "pad": "", "age_s": 0, "min_demand": None,
     "max_demand": None, "min_price": None, "station": "",
     "no_carriers": True, "state": "", "power": "", "show": "",
+    # 1.204: a markerfilter.GROUND_CHOICES name, or "" for any ground.
+    "ground": "",
 }
 
 # What a hidden row is counted under, in the words the count line uses.
@@ -158,6 +160,7 @@ REASONS = {
     "distance": "outside your distance window",
     "state": "not that Powerplay state (or not known)",
     "power": "not that side of Powerplay (or not known)",
+    "ground": "on ground your Ground filter leaves out",
     "top": "beyond the best five of their commodity",
 }
 
@@ -194,6 +197,8 @@ def active_filters(spec):
         on.append("State %s" % spec["state"])
     if spec.get("power"):
         on.append("Power %s" % _name_of(POWER_SIDES, spec["power"]))
+    if spec.get("ground"):
+        on.append("Ground: %s" % spec["ground"])
     return on
 
 
@@ -445,7 +450,6 @@ SITE_SCOPES = (("All my sites", "all"), ("This system", "here"),
                ("Near here", "near"))
 NEAR_LY = {"25 Ly": 25, "50 Ly": 50, "100 Ly": 100, "250 Ly": 250,
            "500 Ly": 500, "1000 Ly": 1000}
-BODY_ROW_CAP = 400
 
 DEFAULT_BODY = {
     "scope": "here", "within_ly": 100.0, "classes": [], "volcanism": [],
@@ -677,6 +681,8 @@ def body_count_line(shown, total, counts):
 
 MODES = (("sites", "Sites"), ("intact", "Still there"), ("deposits", "Deposits"),
          ("prices", "Sell prices"), ("bodies", "Mining bodies"),
+         # 1.204: what was found on every body within reach of a system.
+         ("wide", "Many systems"),
          # 1.10040 (#231): where to mine and where to sell for a Powerplay goal.
          ("powerplay", "Powerplay"),
          # 1.10042: known deposits nobody has confirmed for a while, nearest first.
@@ -684,7 +690,7 @@ MODES = (("sites", "Sites"), ("intact", "Still there"), ("deposits", "Deposits")
 DEFAULT_MODE = "sites"
 
 _FIND_FILTERS = ("commodity", "min_rigs", "min_types", "seen", "within", "place",
-                 "hide_worked", "verified")
+                 "hide_worked", "verified", "ground")
 MODE_FILTERS = {
     "sites": _FIND_FILTERS, "intact": _FIND_FILTERS, "deposits": _FIND_FILTERS,
     # "place" is the system box. For prices it means near which system:
@@ -697,21 +703,28 @@ MODE_FILTERS = {
     # Powerplay's own five (ppsearch), and the boxes it shares with the rest.
     "powerplay": ("pp_power", "pp_goal", "pp_contested", "commodity", "within", "pad",
                   "demand", "price_age", "pp_state", "pp_show"),
+    # Many systems (1.204): "place" is the system it is measured from, and
+    # the rest are its own. They act when Search is pressed.
+    "wide": ("wide_where", "commodity", "within", "place", "wide_ground", "wide_power",
+             "wide_state", "wide_group", "wide_match", "wide_least",
+             "hide_worked", "verified"),
     # Due a check is read from your own records, narrowed by commodity.
-    "due": ("commodity",),
+    # The Ground choice reads the Terrain marked on them (1.204).
+    "due": ("commodity", "ground"),
 }
 
 # Which search a table belongs to, by the kind of table the window draws.
 KIND_MODES = {"sites": "sites", "intact": "intact", "search": "deposits",
               "sell": "prices", "market": "prices", "published": "prices",
-              "bodies": "bodies", "powerplay": "powerplay", "due": "due"}
+              "bodies": "bodies", "powerplay": "powerplay", "due": "due",
+              "wide": "wide"}
 
 # The filter each part of a find_spec comes from, and that part switched off.
 SPEC_FILTERS = {"from_ly": "from", "to_ly": "within", "pad": "pad",
                 "age_s": "price_age", "min_demand": "demand", "max_demand": "demand",
                 "min_price": "min_price", "station": "station",
                 "no_carriers": "carriers", "state": "power_state",
-                "power": "power_side", "show": "show"}
+                "power": "power_side", "show": "show", "ground": "ground"}
 SPEC_OFF = dict(DEFAULT_FIND, no_carriers=False)
 
 

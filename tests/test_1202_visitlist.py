@@ -37,6 +37,10 @@ os.environ["HOME"] = TMP
 
 import recheck as RC      # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -130,9 +134,7 @@ if HAVE_DISPLAY:
     app.community = Quiet()
 
     def pump(times=3):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     def settle_until(cond, seconds=15.0):
         end = time.time() + seconds
@@ -154,11 +156,19 @@ if HAVE_DISPLAY:
                               density="Low", amount="High", lat="10.0", lon="20.02")
     app.settings[RC.KEY] = {}
     app.settings.pop(getattr(RC, "SHOWN_KEY", "visited_shown"), None)
+    app.settings["ask_still_there"] = True     # 1.204: the question is asked only when switched on
     check("nothing waiting: a start opens nothing", app.start_checks() is None)
     app.visits.add(a["id"], time.time())
-    window = app.start_checks()
+    lines = []
+    real_say = app.say
+    app.say = lambda text, colour=None: lines.append(text)
+    started = app.start_checks()
+    app.say = real_say
+    check("one waiting: the start puts NO window up (1.204), it says one line in the app",
+          started is None and any("Help > Visited" in t for t in lines), (started, lines))
+    window = app.show_visited_list()
     settle_until(lambda: window is not None and window.winfo_exists())
-    check("one waiting: the start puts the list up", window is not None and window.winfo_exists())
+    check("Help puts the list up", window is not None and window.winfo_exists())
     shown_note = str(window.note.cget("text")) if window is not None else ""
     check("its note is the one that says where the answer is given", shown_note == RC.list_note(app.key("update", "UPDATE"))
           if hasattr(RC, "list_note") else False, shown_note[:80])
@@ -176,9 +186,10 @@ if HAVE_DISPLAY:
         asked_for.close() if hasattr(asked_for, "close") else asked_for.destroy()
         gone(asked_for)
     app.visits.add(b["id"], time.time())
-    again = app.start_checks()
+    check("a new deposit on the list: still no window at the next start (1.204)", app.start_checks() is None)
+    again = app.show_visited_list()
     settle_until(lambda: again is not None and again.winfo_exists())
-    check("a new deposit on the list brings it up at the next start, with both on it",
+    check("the list from Help has both on it",
           again is not None and again.winfo_exists() and len(again.row_texts()) == 2,
           again is not None and again.row_texts())
     if again is not None:

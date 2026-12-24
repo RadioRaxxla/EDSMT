@@ -1,4 +1,4 @@
-"""1.201: what 2020HeinSite found in 1.2 (his notes of 21 and 24 Nov).
+"""1.201: what the testers found in 1.2.
 
 - "Show did nothing" on the Visited, not updated list. Show now opens My
   sites on that deposit - its card says where it is, on any body - and picks
@@ -34,6 +34,10 @@ os.environ["HOME"] = TMP
 
 import regrowth as RG     # noqa: E402
 import recheck as RC      # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
 
 fails = []
 
@@ -133,9 +137,7 @@ if HAVE_DISPLAY:
     app.updates.check = lambda *args, **kwargs: None
 
     def pump(times=4):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     def buttons(widget):
         out = []

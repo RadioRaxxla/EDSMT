@@ -18,6 +18,13 @@ the size.
 import os
 import re
 import sys
+import startmark
+# 1.204: begun before the rest is loaded, so a start that dies while loading
+# leaves word of it too. Only when EDSMT is the program being run.
+_START = startmark.StartMark() if __name__ == "__main__" else None
+if _START is not None:
+    _START.watch_faults()
+    _START.stage("loading")
 import csv
 import json
 import math
@@ -27,6 +34,7 @@ import ctypes
 import secrets
 import threading
 import time
+import types
 import tkinter as tk
 import tkinter.font as tkfont
 import tkinter.ttk as ttk
@@ -38,16 +46,36 @@ import planview as PV
 import journal as JN
 import edonline as EDO
 import overlay as OV
+import vrscope as VS
 import coverage as CV
 import tickcache as TC
+import traillook as TRL
+import textfit as FIT
 import rigplan as RP
+import freemarks as FM
+import riglayout as RLY
+import rigshot as RGS
+import rigshotimage as RGI
 import rigkeys as RK
 import guidance as GD
 import bodybook as BB
 import mapimage as MI
 import shiphold as SH
+import bodymarks as BMK
+import monthbook as MB
+import records as REC
 import sessionledger as SL
 import supportbundle as SB
+import reportflow as RPF
+import radioplay as RAD
+import crashreport as CRP
+import systemlink as SYL
+import headsetnote as HN
+import badges as BD
+import badgetally as BT
+import beta as BTA
+import rawstock as RS
+import rigcount as RGC
 import testerbundle as TB
 import startbackup as STB
 import statuslines as STL
@@ -55,12 +83,27 @@ import cardflow
 import filltimer as FT
 import basiccues as BC
 import rigfill as RF
+import rigcharge as RCH
+import rigloads as RLD
 import settingsfile as SFL
 import csvexport as CSVX
+import sessionreport as SREP
+import spokencount as SPC
 import rhinototals as RT
+import sessionrecover as SR
+import cmdrbooks as CB
+import wingtotals as WT
 import folderstats as FS
+import amountfilter as AF
+import daysummary as DY
+import deckbuttons as DK
+import deckprofile as DP
 import finder as FD
+import findground as FGR
+import seennote as SNT
+import siteadd as SAD
 import powerplay as PW
+import miningrun as RUN
 import sellplan as SP
 import chattags as CT
 import inputdev as IND
@@ -73,7 +116,13 @@ import board as LB
 import crowd as CR
 import nowstatus as NS
 import tonnesleft as TL
+import tonnestable as TT
+import mapleft as ML
+import edsmsend as ES
+import syssecurity as SY
+import miningmissions as MMS
 import recheck as RC
+import promptlog as PL
 import sitewalk as SW
 import ownfinds as OF
 import onespot as ONE
@@ -87,6 +136,8 @@ import presale as PS
 import gamebinds as GB
 import galaxy as GX
 import ppsearch as PPS
+import widefind as WF
+import routefind as RTF
 import zone as ZN
 import gametheme as GT
 import x11keys as XK
@@ -94,12 +145,20 @@ import welcome as WL
 import logo as LG
 import hubmanifest as HM
 import tabstrip as TS
+import textsize as TX
+import lang as LANG
 import uichrome as UC
 import pairing as PR
 import installkey as IK
 import sharehold as HELD
 import planring as PRG
 import mapkey as MK
+import mapcolour as MCL
+import groundtexture as GTX
+import rhinoanim as RHA
+import dropspots as DS
+import shipstops as SS
+import sharerules as SHR
 import richpresence as DRP
 import sitecard as SCD
 import shipview as SHV
@@ -110,21 +169,38 @@ import signalcsv as SCV
 import bestmine as BM
 import sitemarks as SM
 import materials as MT
+import wingground as WG
 import wingmates as WM
 import webhooks as WH
+import streamalerts as SA
+import crewcredit as CC
+import rhinohorn as RHN
 import streamer as ST
+import twitchlink as TW
 import perks as PK
 import packs as PX
+import patchnotes as PTN
+import notesart as NA
 import streamout as SO
+import streampc as TPC
 import sessioncard as SC
+import sessionpage as SPG
+import findcard as FC      # 1.204 Y row 480
 import sonar as SN
 import audiodev as AD
 import voice as VO
 import voiceask as VQ
 import voiceblocks as VB
 import voiceattack as VA
+import voiceorders as VOR
+import underfire as UF
 import voicecues as VC
+import voicemoments as VM
 import tableview as TV
+# >>> 1.204 Y row 453
+import bearingcentre as BRG
+import depositedit as DE
+# <<< 1.204 Y row 453
 import sitetree as STR
 import ownmarks as OM
 import farguide as FG
@@ -133,11 +209,32 @@ import relaunch as RL
 import searchjob as SJ
 import catchup as CU
 import journalrows as JR
+import wraprow as WR
+import folderwait as FW
 
 # 1.10042: a closed window or tab takes its waiting timers with it.
 TKG.install()
 
 ctk.set_appearance_mode("Dark")
+
+
+def calm_scroll_bars(bars=ctk.CTkScrollbar):
+    """Scroll bars that only draw themselves. The toolkit's own also makes the
+    whole window lay itself out each time one moves. That moved the other
+    tables' bars from inside the first, each did the same again, and a change
+    of text size could hold the window for minutes. What was drawn shows at
+    the next idle moment, as every other control's does."""
+    drawn = getattr(bars, "_draw", None)
+    if drawn is None or getattr(bars, "_edsmt_calm", False) is True:
+        return
+
+    def draw(self, *args, **kwargs):
+        self._canvas.update_idletasks = lambda: None
+        return drawn(self, *args, **kwargs)
+    bars._draw, bars._edsmt_calm = draw, True
+
+
+calm_scroll_bars()
 
 APP_NAME = "EDSMT"
 APP_TITLE = "EDSMT - Surface Mining Survey"
@@ -185,6 +282,128 @@ F_BODY = (FONT, 11)               # labels, fields, prose
 F_SMALL = (FONT, 10)              # the hint under a control
 F_SMALL_B = (FONT, 10, "bold")    # a column heading in a dense table
 F_MICRO = (FONT, 9)               # map ticks, and the copy buttons
+F_MENU = ("TkMenuFont",)          # a right-click menu, in the system's own
+
+# 1.204: the text size picked in Settings > Accessibility, and Windows' own
+# scaling of the screen the main window is on. customtkinter scales its own
+# widgets; everything drawn by plain Tk - the map, the tables, the tips and
+# the menus - asks here. Kept right by EDSMT.follow_text_scale.
+TEXT_SCALE = {"size": TX.DEFAULT, "dpi": 1.0}
+
+
+def text_scale():
+    """How many times larger than Small at 100% things are drawn now."""
+    return TX.scale_of(TEXT_SCALE["size"], TEXT_SCALE["dpi"])
+
+
+def grown(px):
+    """Pixels at Small and 100%, as they are now."""
+    return TX.scaled(px, text_scale())
+
+
+def _font_settings(root, spec):
+    """A step of the type scale as Tk's own font settings, at this size."""
+    if spec[0] == "TkMenuFont":
+        found = tkfont.nametofont("TkMenuFont", root=root).actual()
+        size = int(found["size"])
+        points = abs(size) if size > 0 else abs(size) / TX.PX_PER_PT
+        return {"family": found["family"], "weight": found["weight"],
+                "size": -TX.font_px(points, TEXT_SCALE["size"], 1.0,
+                                    root.winfo_fpixels("1p") if size > 0 else TX.PX_PER_PT)}
+    return {"family": spec[0], "weight": "bold" if "bold" in spec[2:] else "normal",
+            "size": -TX.font_px(spec[1], TEXT_SCALE["size"], TEXT_SCALE["dpi"],
+                                root.winfo_fpixels("1p"))}
+
+
+def measure_font(spec, widget):
+    """The live font behind tk_font, for measuring words with. It grows and
+    shrinks with the text size, so it can be kept."""
+    root = widget._root()
+    fonts = root.__dict__.setdefault("_edsmt_fonts", {})
+    if spec not in fonts:
+        fonts[spec] = tkfont.Font(root=root, name="edsmt-font-" + str(len(fonts)),
+                                  **_font_settings(root, spec))
+    return fonts[spec]
+
+
+def tk_font(spec, widget):
+    """A step of the type scale for a plain Tk widget, as a font with a name:
+    one change of text size and everything drawn in it follows at once."""
+    try:
+        return str(measure_font(spec, widget))
+    except Exception:       # a stand-in for a widget has no fonts of its own
+        return spec
+
+
+def screen_room(window, width=0.96, height=0.9):
+    """The most of the screen a window may ask for, in the screen's pixels:
+    short of all of it, for the taskbar and the window's own title bar."""
+    return (int(window.winfo_screenwidth() * width),
+            int(window.winfo_screenheight() * height))
+
+
+class KeepsItsSize:
+    """A window the text size does not resize.
+
+    customtkinter forces a window to a size of its own choosing whenever any
+    scaling changes, and that takes a maximised window out of maximised. It
+    is only wanted when Windows' own scaling changed under the window."""
+
+    def _set_scaling(self, new_widget_scaling, new_window_scaling):
+        if new_window_scaling == self._get_window_scaling():
+            from customtkinter.windows.widgets.scaling import CTkScalingBaseClass
+            CTkScalingBaseClass._set_scaling(self, new_widget_scaling, new_window_scaling)
+            return
+        super()._set_scaling(new_widget_scaling, new_window_scaling)
+
+
+class Popup(KeepsItsSize, ctk.CTkToplevel):
+    """Every window but the main one. Its size and its least size are written
+    for Small; they grow with the text size and stop at the screen."""
+
+    def _fit(self, width, height):
+        by = TX.factor(TEXT_SCALE["size"])
+        try:
+            dpi = float(self._get_window_scaling()) or 1.0
+            most = [side / dpi for side in screen_room(self)]
+        except Exception:
+            most = [0, 0]
+        return TX.clip(width * by, most[0]), TX.clip(height * by, most[1])
+
+    def geometry(self, spec=None):
+        if spec is None:
+            return super().geometry()
+        found = re.match(r"^(\d+)x(\d+)(.*)$", str(spec))
+        if found:
+            spec = "%dx%d%s" % (self._fit(int(found.group(1)), int(found.group(2)))
+                                + (found.group(3),))
+        return super().geometry(spec)
+
+    def minsize(self, width=None, height=None):
+        if width and height:
+            width, height = self._fit(width, height)
+        return super().minsize(width, height)
+
+    def text_sized(self, was):
+        """The text size changed by `was` times while this window was open."""
+        try:
+            if not self.winfo_ismapped() or not self.resizable()[0]:
+                return
+            most = screen_room(self)
+            tk.Wm.wm_geometry(self, "%dx%d" % (
+                TX.clip(self.winfo_width() * was, most[0]),
+                TX.clip(self.winfo_height() * was, most[1])))
+        except Exception:
+            pass
+
+
+def refresh_tk_fonts(root):
+    """Every named font at the size and scaling as they are now."""
+    for spec, font in dict(root.__dict__.get("_edsmt_fonts") or {}).items():
+        try:
+            font.configure(**_font_settings(root, spec))
+        except tk.TclError:
+            pass
 
 # Every padding and row height the chrome and the tables take from the
 # spacing, Comfortable or Compact (1.10040, #310): one table, uichrome.py.
@@ -207,9 +426,9 @@ def _style_table():
                          corner_radius=0),
         BTN_SECONDARY=dict(fg_color=STEEL, hover_color=RULE, text_color=AMBER,
                            border_width=1, border_color=RULE, corner_radius=0),
-        BTN_WARN=dict(fg_color=WARN, hover_color=AMBER, text_color=TEXT,
+        BTN_WARN=dict(fg_color=WARN, hover_color=RULE, text_color=TEXT,
                       border_width=1, border_color=AMBER, corner_radius=0),
-        BTN_DANGER=dict(fg_color=DANGER, hover_color=RED, text_color=TEXT,
+        BTN_DANGER=dict(fg_color=DANGER, hover_color=RULE, text_color=TEXT,
                         border_width=1, border_color=RED, corner_radius=0),
         BTN_ROW=dict(fg_color="transparent", hover_color=RULE, text_color=TEXT,
                      corner_radius=0),
@@ -248,6 +467,40 @@ TEXTBOX = _STYLES["TEXTBOX"]
 LIST = _STYLES["LIST"]
 
 
+def readable_faint(palette):
+    """A theme's faintest colour, lightened where it could not be read on
+    the window's two backgrounds (1.204)."""
+    return TX.readable(palette["FAINT"], (palette["PANEL"], palette["VOID"]), palette["TEXT"])
+
+
+def lit_words_dark(kind):
+    """Dark words on the lit part of every segmented button and row of tabs
+    (1.204): pale ones on the accent colour could not be read in any theme.
+    The toolkit has one text colour for lit and unlit, so its two drawing
+    steps are followed by ours. Done once to the toolkit's own class: a
+    control added later is right without anybody remembering to ask."""
+    light = getattr(kind, "_select_button_by_value", None)
+    dull = getattr(kind, "_unselect_button_by_value", None)
+    if light is None or dull is None or getattr(kind, "_edsmt_lit", False):
+        return
+
+    def select(self, value):
+        light(self, value)
+        if value in self._buttons_dict:
+            self._buttons_dict[value].configure(text_color=VOID)
+
+    def unselect(self, value):
+        dull(self, value)
+        if value in self._buttons_dict:
+            self._buttons_dict[value].configure(text_color=self._sb_text_color)
+
+    kind._select_button_by_value, kind._unselect_button_by_value = select, unselect
+    kind._edsmt_lit = True
+
+
+lit_words_dark(getattr(ctk, "CTkSegmentedButton", None))
+
+
 def apply_app_theme(name):
     """Dress the main window in one of the overlay's palettes.
 
@@ -258,6 +511,8 @@ def apply_app_theme(name):
     """
     full = OV.theme_palette(name)
     globals().update({key: full[key] for key in OV.PALETTE_KEYS})
+    # 1.204: the dimmest words are still words. The overlay keeps its own.
+    globals()["FAINT"] = readable_faint(full)
     for style, values in _style_table().items():
         target = globals()[style]
         target.clear()
@@ -266,6 +521,11 @@ def apply_app_theme(name):
     if "STAT_CARD" in globals():
         STAT_CARD.clear()
         STAT_CARD.update(_stat_card_look())
+    # A tick on a lit box is dark too (1.204).
+    try:
+        ctk.ThemeManager.theme["CTkCheckBox"]["checkmark_color"] = VOID
+    except (AttributeError, KeyError, TypeError):
+        pass
     chosen = str(name or "cockpit").strip().lower()
     return chosen if chosen in OV.PALETTES else "cockpit"
 
@@ -302,6 +562,8 @@ SHARED_REFRESH_S = 600
 ARRIVAL_WAIT_S = 6.0
 REFINE_PROMPT_S = 90.0
 IMPORT_SHARE_BATCH = 100
+# 1.204: how long a find the map could not take waits before it is tried again.
+HELD_RETRY_S = 300.0
 SHARED_WAIT_S = 60
 
 # A shared find within this of one of your own, same commodity, is yours
@@ -363,10 +625,25 @@ MAX_LOCATIONS = 40
 # pixels on top rather than eating into the controls.
 RAIL_WIDTH = 384
 SCROLLBAR_W = 18
+# 1.204, small windows and large scaling: the least the map keeps before the
+# cards over it give up a row, and the least the rail's lists keep before the
+# pad under them joins the scrolled page.
+MAP_LEAST_H = 160
+RAIL_LEAST_H = 220
+# A rail shorter than this has no room for the notes under the fields: they
+# give way, so the pad and the lists above it keep theirs (1.204).
+RAIL_NOTES_LEAST = 450
+# The most lines a message on the status strip is given (1.204).
+STATUS_LINES = 3
+# The narrowest the main window goes at Small.
+LEAST_WIDTH = RAIL_WIDTH + SCROLLBAR_W + 420
 
 # The top bar's readouts need this much room to say where you are and who
 # you are without being cut off mid-word; below it the buttons move under.
 TOP_READOUT_ROOM = 420
+# A window shorter than this, at Small, gives the run's line in the top bar
+# to the map: large text on a small screen. The cards and Earnings have it.
+TOP_RUN_LEAST_H = 440
 # Two presses of RIG DOWN this close together are one rig pressed twice.
 RIG_SAME_M = 8.0
 # Within this of one of your own rigs (1.10034): COLLECT RIG n on the boxes.
@@ -379,6 +656,8 @@ RIG_COLLECT_AFTER_S = 120.0
 RIG_OFFSET_M = 7.0
 RIG_OFFSET_MAX_M = 20.0
 RIGS_FILE_NAME = "rigs.json"
+RIG_LOADS_FILE_NAME = "rig-loads.json"
+RIGS_LESS_AFTER_S = 5.0      # after the line about the rigs coming up
 # Shared rig layouts are asked for again after this long on one signal.
 LAYOUTS_REFRESH_S = 900.0
 # The most points of a traced edge sent with a layout.
@@ -389,8 +668,8 @@ LAYOUT_OUTLINE_MAX = 400
 PLAN_PIN_DONE_M = 20.0
 PLAN_NEAR_M = 600.0
 PLAN_TRACE_MAX_S = 20 * 60
-PLAN_SPACING_MIN_M = 20.0
-PLAN_SPACING_MAX_M = 500.0
+PLAN_SPACING_MIN_M = 30.0
+PLAN_SPACING_MAX_M = 300.0
 # The rig radar (1.10035) only holds a rig to a traced deposit edge when you
 # are inside it or within this of it - on another deposit it is not yours to
 # be told about. And the colours the map draws its new layers in: gold for
@@ -398,6 +677,8 @@ PLAN_SPACING_MAX_M = 500.0
 RADAR_PLAN_REACH_M = 150.0
 GOLD = OV.GOLD
 TRAIL_LINE = OV.TRAIL_COLOUR
+# 1.204: the driven line since your last mark, and both colours well behind you.
+TRAIL_SINCE, TRAIL_SINCE_OLD, TRAIL_OLD = TRL.SINCE, TRL.SINCE_OLD, TRL.OLD
 # The wing link (beta): a beat every WING_BEAT_S; a wingmate not heard from
 # for WING_STALE_S is taken off the scope. A code is six characters; the
 # ones EDSMT makes up leave out I, O, 0 and 1, which are read out wrong.
@@ -432,8 +713,7 @@ def clean_wing_code(text):
     """A wing code as typed - "abc 234" - as the server takes it, or ""."""
     code = re.sub(r"[^A-Za-z0-9]", "", str(text or "")).upper()
     return code if WING_CODE_RE.match(code) else ""
-# The game warns at 4 km from the Rhino and destroys a rig at 5 km - tested
-# twice to the metre on 4.4.1.1 by the community field guide, and what the
+# The game warns at 4 km from the Rhino and destroys a rig at 5 km, as the
 # testers see. The last warning goes up 200 m short of the loss; past the
 # loss the rig is gone and stops being watched.
 RIG_FINAL_M = 4800.0
@@ -458,6 +738,9 @@ TONNES_QUIET_S = 4.0
 # An open Session earnings window redraws its current session this often
 # (1.10035) - the clock and the tonnes move while you mine.
 LEDGER_LIVE_S = 5.0
+# The Mining run's suggestion is worked out again at least this often (1.204):
+# distances change as the ship flies, prices as markets are read.
+MINING_RUN_EVERY_S = 20.0
 # The OBS page (1.10040, #149): a session that has ended stays on it this
 # long, so the stream sees how it went; then the page waits for the next.
 STREAM_LAST_S = 30 * 60
@@ -503,7 +786,7 @@ ANONYMOUS = "anonymous"
 # silently dropped - the window sits on "Searching..." for ever with
 # nothing wrong anywhere.
 FIND_TAGS = ("search", "sites", "intact", "market", "sell",
-             "commodities", "verify", "remove", GX.TAG, PPS.TAG)
+             "commodities", "verify", "remove", GX.TAG, PPS.TAG, WF.TAG)
 
 # The result kinds that are somebody's FIND. Worked-out and verified are
 # properties of a patch in the ground; a station selling ore has neither,
@@ -532,6 +815,30 @@ def colour_for(name):
     return COMMODITY_COLOURS[sum(ord(c) for c in known.lower()) % len(COMMODITY_COLOURS)]
 
 
+def too_far_words(label, metres, bearing, pick_up):
+    """1.204 (row 820): the distance warning, and how to stop it for a rig
+    that is not coming back - destroyed, or left on purpose. The game
+    cannot pick up a destroyed rig, but EDSMT can: the rig's pick-up key,
+    or double-click it on the map > Pick it up, works whether the rig still
+    works or not."""
+    return ("TOO FAR FROM RIG %s - %s back to it, bearing %03d. The game "
+            "destroys a rig at 5 km. Destroyed or "
+            "left behind? %s, or double-click it on the map > Pick it up, "
+            "stops the warnings." % (label, _metres(metres),
+                                     round(bearing) % 360, pick_up))
+
+
+def rig_up_key(app, rig):
+    """The key that marks this Rhino's rig up, as written on screen. The
+    second Rhino's rigs have keys of their own (rigkeys.py): a warning that
+    named the first Rhino's sent you to a key that did nothing for them."""
+    try:
+        second = RK.letter_of(app._rhino_now(), app._rhino_order()) == RK.SECOND
+    except Exception:
+        second = False
+    return app.key("rig%s%dup" % ("B" if second else "", rig["n"]), "RIGS UP")
+
+
 def hud_header(parent, text, trailing=None, padx=14, pady=(12, 2)):
     """A section label, drawn the way the site draws them.
 
@@ -550,7 +857,7 @@ def hud_header(parent, text, trailing=None, padx=14, pady=(12, 2)):
     bar.pack(fill="x", padx=padx, pady=pady)
     ctk.CTkFrame(bar, width=4, height=15, fg_color=ORANGE,
                  corner_radius=0).pack(side="left", padx=(0, 8))
-    ctk.CTkLabel(bar, text=str(text).upper(), font=F_SECTION,
+    ctk.CTkLabel(bar, text=LANG.tr(str(text)).upper(), font=F_SECTION,
                  text_color=AMBER, anchor="w").pack(side="left")
     if trailing is not None:
         trailing(bar).pack(side="right", padx=(10, 0))
@@ -992,6 +1299,9 @@ DEFAULT_SETTINGS = {
     "inara_enabled": False,
     "inara_api_key": "",
     "inara_is_being_developed": False,
+    # Your flight log to EDSM, with your own key (1.204, edsmsend.py). Off.
+    "edsm_enabled": False,
+    "edsm_api_key": "",
     # Your own Discord channels (1.10040, #315): up to five webhooks, each
     # with a name and its own switches for finds, session summaries and the
     # map picture (webhooks.py). The single "discord_webhook" of earlier
@@ -1001,6 +1311,9 @@ DEFAULT_SETTINGS = {
     # edited (not posted again) after the sale.
     "map_picture_auto": True,
     "discord_edit_after_sale": True,
+    # 1.204: the last day a webhook's Daily summary was made for, so a day
+    # is summed up once. Kept by the app, not set by hand.
+    "discord_daily_sent": "",
     # Streamer mode (1.10040, #312): system and body names hidden from what
     # a stream can see, and your own Discord posts held, until you have been
     # in a system this many minutes (ST.DELAYS_MIN); the overlay's text two
@@ -1013,6 +1326,31 @@ DEFAULT_SETTINGS = {
     # (streamout.py). Off until asked for.
     "stream_enabled": False,
     "stream_port": SO.DEFAULT_PORT,
+    # 1.204: buttons for a Stream Deck - an address an action, answered on
+    # this PC. Off until asked for; the key is made when it is switched on.
+    "deck_buttons": False,
+    "deck_key": "",
+    "deck_cockpit": True,
+    # 1.204: orders spoken to EDSMT, heard by Windows itself on this PC. The
+    # microphone is not opened until this is switched on.
+    "spoken_orders": False,
+    "deck_size": "15",
+    "stream_lan": False,
+    "stream_goal_t": 0,
+    "stream_goal_merits": 0,      # 1.204 Y row 453
+    # 1.204: Twitch alerts on a page for OBS (streamalerts.py), a switch for
+    # each kind, and whether they are said aloud. All off until asked for.
+    "stream_alert_follow": False,
+    "stream_alert_sub": False,
+    "stream_alert_gift": False,
+    "stream_alert_resub": False,
+    "stream_alert_cheer": False,
+    "stream_alert_raid": False,
+    "stream_alerts_aloud": False,
+    # 1.204: OBS on a second PC (streampc.py), and which of this PC's numbers
+    # its addresses use - blank picks one.
+    "stream_two_pc": False,
+    "stream_address": "",
     # Every find is shared with every commander, always (October 2026: "we
     # do not hold back on that information"). These three are no longer
     # choices - ALWAYS_SHARED puts them back on in any file that says
@@ -1040,9 +1378,19 @@ DEFAULT_SETTINGS = {
     # The community leaderboard (1.10036). Everyone is on it - the names are
     # on the finds already - and Leave in its window takes a commander off.
     "leaderboard_optin": True,
+    # 1.204: Powerplay rank and merits are shown on that board only when
+    # this is switched on.
+    "leaderboard_powerplay": False,
+    # Whose Powerplay that board may still be showing: asked to stop once the
+    # switch is off. Then the commander's own and their squadron's carriers,
+    # whose prices, and so where they are, are not shared.
+    "powerplay_shown": [],
+    "own_carriers": [],
     # Find, My sites, Where to land, Earnings, Powerplay and Leaderboard as
     # tabs of the main window (1.10036, #147). Off: a window each, as before.
     "tools_as_tabs": True,
+    # 1.204: My sites opens on the body you are on, when you have sites there.
+    "sites_open_here": True,
     # Everyone else's finds on the map, the compass and the radar - not only
     # under Find. Reading is not sharing, so this needs no consent and is on.
     "show_shared_finds": True,
@@ -1053,10 +1401,34 @@ DEFAULT_SETTINGS = {
     # you share is verified in your name as it goes up.
     "verify_my_finds": True,
     "community_auto_share": True,
-    # 1.10042: the tonnes of deposits worked out before this version go up
-    # once; this marks it done and it is never sent again.
-    "tonnes_catchup_done": False,
     "twitch_status": False,
+    # 1.204: Twitch (twitchlink.py). EDSMT's own application id is built in
+    # (a public one: there is no secret). Each feature has its own switch, off.
+    "twitch_client_id": TW.CLIENT_ID,
+    "twitch_markers": False,
+    "twitch_clips": False,
+    "twitch_chat_commands": False,
+    "twitch_announce": False,
+    "twitch_predictions": False,
+    "twitch_polls": False,
+    "twitch_mark_record": False,
+    "twitch_mark_rig": False,
+    "twitch_mark_end": False,
+    "twitch_clip_record": False,
+    "twitch_sub_tiers": False,
+    "twitch_title": False,
+    "twitch_category": False,
+    "twitch_title_pattern": TW.TITLE_PATTERN,
+    # 1.204: crew credit (crewcredit.py) - a streamer's week on the weekly
+    # page, as counts. Off until asked for.
+    "twitch_crew_credit": False,
+    "twitch_rewards": False,
+    "twitch_reward_hello": False,
+    "twitch_reward_hello_cost": str(TW.REWARD_COST),
+    "twitch_reward_sonar": False,
+    "twitch_reward_sonar_cost": str(TW.REWARD_COST),
+    "twitch_reward_horn": False,
+    "twitch_reward_horn_cost": str(TW.REWARD_COST),
     "share_market_prices": True,
     "journal_dir": "",
     # The keys are Left Alt + 1 onwards on the number row, in the order the
@@ -1086,6 +1458,18 @@ DEFAULT_SETTINGS = {
     "scope_zoom": 1,
     "overlay_key_hints": True,
     "hotkey_pin_skip": "",
+    # 1.204: stop guiding to a far deposit, by key. Unbound until picked.
+    "hotkey_stop_guiding": "",
+    # 1.204: note the commodity the scanner reads as seen at this signal,
+    # with no deposit saved. Unbound until picked.
+    "hotkey_seen": "",
+    # 1.204: report the signal as worked out, by key. Unbound until picked.
+    "hotkey_worked_out": "",
+    # 1.204: the deposit under the Rhino is worked out, by key. Unbound
+    # until picked.
+    "hotkey_deposit_out": "",
+    "hotkey_twitch_prediction": "",
+    "hotkey_twitch_poll": "",
     # 1.10042: My sites, the data window, brought up over the game. Unbound
     # until the commander picks a key.
     "hotkey_sites": "",
@@ -1135,10 +1519,21 @@ DEFAULT_SETTINGS = {
     # The hold that places a rig in the game differs between commanders.
     "long_press_seconds": "2",
     # The game says "approaching mining rig maximum operational range" at
-    # about 4 km, and a rig drops off the SRV's Contacts at about 2.9 km -
-    # both measured in the game. 3.5 km warns before the game does.
+    # about 4 km, measured in the game. 3.5 km warns before the game does.
     "rig_warn_m": 3500,
+    # 1.204: driving onto a deposit of yours is seeing it, and it is stamped
+    # as seen without a word. The question is asked only when this is on.
+    "ask_still_there": False,
+    # >>> 1.204 Y row 453
+    # A tonne refined with nothing marked there marks the deposit, unasked.
+    "refine_auto_mark": False,
+    # <<< 1.204 Y row 453
     "rig_warn_sound": True,
+    # 1.204: say, once for each rig, that it has probably filled and needs
+    # recharging, after this many minutes down.
+    "rig_recharge_say": True,
+    "rig_recharge_min": RCH.DEFAULT_MINUTES,
+    "rig_less_say": True,
     # A body at or over this surface gravity gets the big warning when you
     # arrive at it, and a red bar on the GUIDE and STATUS boxes while you are
     # there. In g, as the game shows it. 0 turns it off.
@@ -1149,8 +1544,11 @@ DEFAULT_SETTINGS = {
     # The Earnings page last on show (1.10038): This session, Where to
     # sell, Sessions or System prices.
     "earnings_page": "This session",
+    # 1.204: what a mining run is for - "Profit", "Merits", or "" until
+    # asked on This session. Picks where Est. value and Est. merits sell.
+    "mining_run_goal": "",
     # Which warning to play: the clean one, or the one with language in it.
-    "rig_sound_profane": True,
+    "rig_sound_profane": False,
     # 1.10040 (#145, #146, #153, #292): Voice Mode speaks the Basic voice
     # line pack in one of its three voices; spoken directions say how far
     # and which way to the target, for a headset; the proximity sonar is a
@@ -1165,6 +1563,8 @@ DEFAULT_SETTINGS = {
     "audio_device": "",
     "voice_theme": VO.DEFAULT_THEME,
     "voice_rate": VO.DEFAULT_RATE,
+    # 1.204: speech at a volume of its own, in per cent.
+    "voice_volume": "100",
     # Celestia's answer length (Short / Normal / Chatty), and her reminders
     # of what to say to a VoiceAttack voice pack: None follows whether a
     # voice pack is on this computer, until the switch is changed (#334, #335).
@@ -1204,6 +1604,9 @@ DEFAULT_SETTINGS = {
     # Only while the game is the window in front. Left up over everything,
     # the boxes sat on top of EDSMT's own Find and Earnings windows.
     "overlay_only_over_game": False,
+    # The boxes step aside while the galaxy map, the system map or a panel is
+    # open in the game, and come back when it is closed (1.204).
+    "overlay_step_aside": True,
     # A few seconds of "RIG 2 DOWN" over the game when a key does something
     # - the app's status line cannot be seen with the game in front.
     "overlay_flash": True,
@@ -1238,6 +1641,8 @@ DEFAULT_SETTINGS = {
     # The main window's own palette - any of the overlay's themes. Worn from
     # the next start, because a window keeps the colours it was built with.
     "app_theme": "gold",
+    # 1.204: the language of the words on screen; blank follows the computer.
+    "language": "",
     # 1.10040 (#316): the overlay wears the app theme, changing with it as
     # soon as it is saved. See upgrade_overlay_follow for an older file.
     "overlay_follows_app": True,
@@ -1256,6 +1661,8 @@ DEFAULT_SETTINGS = {
     "materials_hidden": [],
     # 1.10040 (#310): Comfortable or Compact - the shortcut bar's switch.
     "ui_spacing": "comfortable",
+    # 1.204: the words, buttons and tables of every tab and window (textsize.py).
+    TX.SETTING: TX.DEFAULT,
     # The five boxes of the default layout: compass, scope, targets, status
     # and the guide. The deposit card is there to switch on.
     "overlay_show_strip": True,
@@ -1268,10 +1675,24 @@ DEFAULT_SETTINGS = {
     "overlay_status_tph": True,
     "overlay_status_merits": True,
     "overlay_status_fill": True,
+    "overlay_status_best": True,
+    "map_cursor_readout": True,
+    # 1.204: the map held still on the signal with the marker moving over
+    # it; free markers put down on the map, kept with their body; and a
+    # hairline down the middle of the screen over the game, off until asked.
+    "map_fixed_centre": False,
+    # 1.204: the map turns with you, the way you face at the top.
+    "map_heading_up": False,
+    "free_marks": [],
+    "overlay_centre_line": False,
+    "centre_line_length": 34,
+    "map_ground": True,
     # The step-by-step guide rides along with whichever boxes are on. On for
     # a first-time commander: it is how the keys are learned, and one switch
     # turns it off.
     "overlay_show_guide": True,
+    # 1.204: the reference card - rigs in a fixed order, top patches, minerals.
+    "overlay_show_card": False,
     # 1.202: the hologram over the game while a voice speaks - the voice's
     # face where its pack carries films of it, a sign after the game's own otherwise - and
     # when it shows: "voice", whenever a voice speaks; "overlay", only while
@@ -1284,6 +1705,21 @@ DEFAULT_SETTINGS = {
     "hologram_sign": HOLO.SIGN_TARGET,
     "hologram_frame": HOLO.FRAME_COMMS,
     "hologram_tint": True,
+    # 1.204: the boxes inside a headset, through SteamVR. Off as standard;
+    # the dials say where the screen of boxes hangs in front of the seat.
+    "vr_scope": VS.DEFAULTS["vr_scope"],
+    "vr_follow": VS.DEFAULTS["vr_follow"],
+    "vr_distance_m": VS.DEFAULTS["vr_distance_m"],
+    "vr_width_m": VS.DEFAULTS["vr_width_m"],
+    "vr_height_m": VS.DEFAULTS["vr_height_m"],
+    "vr_tilt_deg": VS.DEFAULTS["vr_tilt_deg"],
+    "vr_opacity": VS.DEFAULTS["vr_opacity"],
+    "vr_sharpness": VS.DEFAULTS["vr_sharpness"],
+    "vr_refresh_hz": VS.DEFAULTS["vr_refresh_hz"],
+    # >>> 1.204 K row 833: how long after the player's mark the sound is
+    # heard on this PC, in ms - the face is held back by it.
+    "hologram_lag_ms": HOLO.LATENCY_MS,
+    # <<<
     # Set once the guide has been followed through to its last step - signal,
     # deposit, rigs. It then switches itself off; turned back on by hand in
     # Settings, it stays on.
@@ -1294,10 +1730,25 @@ DEFAULT_SETTINGS = {
     "show_tips": True,
     # Trace mode (1.10040, #273): off unless support asks for it.
     "trace_files": False,
+    # 1.204: the game's music states, each noted once in the mining event
+    # log, for support. Nothing acts on them. Off.
+    "note_music": False,
     # Help fix EDSMT (1.202): a support bundle sent after each session. Off.
     "tester_bundles": False,
+    # 1.204: the Radio Raxxla stream's address (blank: the station picked), the
+    # address a system's page opens at, and notes for a VR headset overlay.
+    "radio_stream_url": "",
+    "radio_station": "radio_raxxla",
+    "system_page_url": "https://inara.cz/elite/starsystem/?search={system}",
+    "headset_notes": False,
+    # 1.204: badges to the paired member page. Off; the two lists are what
+    # has been earned and what the page last took.
+    "badges_send": False,
+    "badges_earned": [],
+    "badges_sent": [],
     # The first-run tour has been seen, or skipped (#166).
     "tour_done": False,
+    "hangar_note_shown": False,     # 1.204: the first-run note on the hangar
     # Set the first time the server takes a deposit of this commander's own.
     # Whether the server has taken a find of yours yet: the first is thanked
     # for. (Find itself is open to everybody.)
@@ -1306,6 +1757,12 @@ DEFAULT_SETTINGS = {
     # where they fit. The spacing is the community's working figure for two
     # rigs, measured in the field, never published.
     "rig_spacing_m": 78,
+    # 1.204: the planner from a picture. How far in from the edge the
+    # careful count keeps rigs, the Rhino's length the scale is taken from,
+    # and where the game's pictures are ("" = the usual folder).
+    "rig_inset_m": 5,
+    "rhino_length_m": 12.2,
+    "pictures_dir": "",
     # 1.10035: what the map and the scope draw. The driven trail, the lines
     # from you to the nearest deposit of the same commodity and of the next
     # cheaper one, the golden groups (a knot of deposits worth a stop, with
@@ -1316,15 +1773,22 @@ DEFAULT_SETTINGS = {
     "map_trail": False,
     "map_lines": True,
     "map_golden": True,
-    "golden_radius_m": 1250,
+    "map_colour_by": "material",
+    "golden_radius_m": 1750,
     "rig_radar": True,
     "overlay_trail_paint": False,
+    # 1.204: the 2 km scanner ring round the Rhino on the scope.
+    "scanner_ring": True,
     # Where to go next (1.10035): the guided survey's waypoints and how close
     # counts as there, the pointer to the parked Rhino (and to the ship from
     # the Rhino), and the line from orbit to the deposit or the signal. The
     # four keys step the waypoints on, back, skip one, or pause them; they
     # start unbound.
     "survey_guide": True,
+    # 1.204: which fire button the mineral scanner is on, so the survey
+    # counts only ground swept while it was down; "always" counts every
+    # place driven.
+    "survey_scanner_fire": "always",
     "waypoint_radius_m": 250,
     "rhino_pointer": True,
     "orbit_guide": True,
@@ -1336,6 +1800,8 @@ DEFAULT_SETTINGS = {
     "map_filter_commodities": [],
     "map_filter_amount": "Any",
     "map_filter_density": "Any",
+    # 1.204: deposits on ground you marked too rough left off the map.
+    "map_filter_ground": "Any",
     "map_labels": True,
     "trash_days": 30,
     # Where a rig really lands, behind the cockpit (1.10034), and whether a
@@ -1357,10 +1823,12 @@ DEFAULT_SETTINGS = {
     # pins split between the wingmates on that deposit.
     "wing_auto": True,
     "wing_split_pins": True,
+    # 1.204: your session's tonnes to your wing, for the wing's own total.
+    "wing_tonnes": True,
     # Each overlay box's text as a percentage, on its own and apart from the
     # box's size: a tester wanted bigger words without a bigger scope.
     **{"overlay_text_%s" % _box: 100 for _box in (
-        OV.STRIP, OV.RADAR, OV.TARGETS, OV.STATUS, OV.DEPOSIT, OV.GUIDE)},
+        OV.STRIP, OV.RADAR, OV.TARGETS, OV.STATUS, OV.DEPOSIT, OV.GUIDE, OV.CARD)},
     # Where each panel sits, as FRACTIONS of the screen - never pixels.
     # Written by dragging, not by hand: a pixel position saved on a 4K
     # monitor is off the side of a 1080p one, and the commander who swaps
@@ -1648,10 +2116,21 @@ def load_settings():
     # button picked here. Right was the game's Secondary fire by default.
     merged["long_press_button"] = IM.fire_choice(merged)
     merged["long_press_learned"] = ""
+    # 1.204: the leaderboard's Powerplay switch is off; a copy that had been
+    # sending is told. The next save writes the switch, and that ends it.
+    try:
+        with open(os.path.join(DATA_DIR, PW.POWERPLAY_FILE), encoding="utf-8") as handle:
+            record = json.load(handle)
+    except (OSError, ValueError):
+        record = None
+    if SHR.powerplay_was_shared(data, record):
+        merged["powerplay_shown"] = [SHR.ANYBODY]
+        if SHR.POWERPLAY_OFF not in SETTINGS_NOTICE:
+            SETTINGS_NOTICE.append(SHR.POWERPLAY_OFF)
     merged = upgrade_marker(upgrade_overlay_follow(upgrade_discord(
         keep_new_keys_free(upgrade_layout(upgrade_hotkeys(merged, data), data),
                            data), data), data), data)
-    return upgrade_overlay_rhino(upgrade_sonar(merged, data), data)
+    return upgrade_rig_sound(upgrade_overlay_rhino(upgrade_sonar(merged, data), data), data)
 
 
 # The settings key that says the sonar's one switch-off has been done.
@@ -1669,7 +2148,7 @@ def upgrade_sonar(merged, saved):
             merged["sonar"] = False
             SETTINGS_NOTICE.append(
                 "The proximity sonar has been switched off in this version. It "
-                "is still under Settings, Audio if you want it.")
+                "is still under Settings, Accessibility if you want it.")
         merged[SONAR_RESET] = True
     return merged
 
@@ -1681,6 +2160,15 @@ def upgrade_overlay_rhino(merged, saved):
     saved = saved or {}
     if saved and "overlay_rhino_only" not in saved:
         merged["overlay_rhino_only"] = False
+    return merged
+
+
+def upgrade_rig_sound(merged, saved):
+    """The clean rig warning in a new install (1.204). A copy already in use
+    that never chose keeps the one it had; one that chose keeps its choice."""
+    saved = saved or {}
+    if saved and "rig_sound_profane" not in saved:
+        merged["rig_sound_profane"] = True
     return merged
 
 
@@ -1895,6 +2383,13 @@ def upgrade_hotkeys(merged, saved):
         pass
     merged["hotkey_defaults"] = KEYS_LEVEL
     return merged
+
+
+def newly_worked_out(was, row):
+    """True when an edit took a deposit from live to worked out (1.204)."""
+    if not isinstance(was, dict) or not isinstance(row, dict):
+        return False
+    return SV.is_depleted(row.get("amount")) and not SV.is_depleted(was.get("amount"))
 
 
 def worked_out_age(deposit, now=None):
@@ -2221,8 +2716,8 @@ def restore_settings_copy(path, now=None):
 
 
 def save_settings_file(path, settings):
-    """Write the settings to a file a commander picked, with no key or token
-    in it (1.10042). Raises OSError when it cannot be written."""
+    """Write the settings to a file a commander picked, with no key, token,
+    address or folder in it (1.10042). Raises OSError when it cannot be written."""
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(SFL.export_text(settings))
 
@@ -2258,6 +2753,56 @@ def load_settings_file(path, current, now=None):
 
 def rigs_path():
     return os.path.join(DATA_DIR, RIGS_FILE_NAME)
+
+
+# -- 1.204: rigs left to place, a count EDSMT keeps itself (rigcount.py) ----
+
+def rigs_left_path():
+    return os.path.join(DATA_DIR, RGC.FILE_NAME)
+
+
+def rigs_left_note(app, what, count=1):
+    """Something that changes the count of rigs left: "down", "up",
+    "unmarked" (off the list without being collected), "seen" (how many are
+    down now), "synth" (a journal timestamp) or "set" (the commander's own
+    number). Saved and shown at once. Never raises; an app with no count is
+    left alone. True when the count took it."""
+    book = attr(app, "rig_count", None)
+    if book is None:
+        return False
+    took = True
+    try:
+        key = "%.3f" % time.time()
+        if what == "down":
+            book.put_down(key)
+        elif what == "up":
+            book.taken_up(count)
+        elif what == "unmarked":
+            book.unmarked(count, key)
+        elif what == "seen":
+            book.seen_down(count, key)
+        elif what == "synth":
+            took = book.synthesised(count)
+        elif what == "set":
+            took = book.set_by_hand(count, SV.utc_now())
+        if book.changed:
+            RGC.save(book, rigs_left_path())
+            rigs_left_show(app)
+    except Exception:
+        return False
+    return took
+
+
+def rigs_left_show(app):
+    """The one line under the rigs still down. Nothing until a number is
+    known; amber while the count may be wrong."""
+    note, book = attr(app, "rigs_left_note", None), attr(app, "rig_count", None)
+    if note is None or book is None:
+        return
+    try:
+        note.configure(text=book.line(), text_color=AMBER if book.doubt else DIM)
+    except Exception:
+        pass
 
 
 def load_rigs(path=None):
@@ -2484,6 +3029,7 @@ def deposit_fingerprint(system, body, location, commodity, lat, lon):
     return "|".join(key)
 
 
+@SV.in_one_write
 def import_finds(store, path):
     """Take another tool's CSV into this one's database.
 
@@ -2618,6 +3164,10 @@ def share_line(deposit):
         return text or unknown
     lat, lon = _import_number(deposit.get("lat")), _import_number(deposit.get("lon"))
     where = ("%.5f, %.5f" % (lat, lon)) if lat is not None and lon is not None else "?"
+    # 1.204: at the end of the position, where an older EDSMT reads the two
+    # numbers and passes over the rest. No figures in these words.
+    if deposit.get("terrain") in SV.TERRAIN_TIERS:
+        where += " terrain " + deposit["terrain"]
     return " | ".join([
         SHARE_TAG, bit(deposit.get("system")), bit(deposit.get("body")),
         "signal " + bit(deposit.get("location")), bit(deposit.get("commodity")),
@@ -2638,6 +3188,11 @@ def read_share_lines(text):
         if not line.lower().startswith(SHARE_TAG.lower()):
             continue
         parts = [part.strip() for part in line.split("|")]
+        terrain = ""
+        for tier in SV.TERRAIN_TIERS:
+            tail = " terrain " + tier.lower()
+            if parts[-1].lower().endswith(tail):
+                terrain, parts[-1] = tier, parts[-1][:-len(tail)]
         try:
             _tag, system, body, signal, commodity, rigs, amount, density, where = parts
             lat, lon = read_pair(where)
@@ -2660,6 +3215,8 @@ def read_share_lines(text):
                       "amount": after("amount", amount),
                       "density": after("density", density),
                       "lat": "%.6f" % lat, "lon": "%.6f" % lon})
+        if terrain:
+            finds[-1]["terrain"] = terrain
     return finds, unreadable
 
 
@@ -2693,6 +3250,7 @@ def _already_marked(store, find):
     return False
 
 
+@SV.in_one_write
 def take_share_lines(store, text):
     """Add the finds in pasted text to this commander's records.
 
@@ -2739,7 +3297,7 @@ def import_summary(result):
         return result["reason"]
     bits = ["Imported %d find(s) from %s" % (result["taken"], result["label"])]
     if result["signals"]:
-        bits.append("%d mining location(s)" % result["signals"])
+        bits.append("%d mining signal(s)" % result["signals"])
     if result["duplicates"]:
         bits.append("%d already here, left alone" % result["duplicates"])
     if result["unusable"]:
@@ -3086,6 +3644,13 @@ class Hotkeys:
 # The plan view
 # ---------------------------------------------------------------------------
 
+# The map's words, the most important first: what goes when large text on a
+# small map leaves no room for all of them.
+MAP_WORDS_FIRST = ("radar", "wptext", "chosen", "goldlist", "footer", "wplabel", "wplanded",
+                   "north", "edge", "label", "craft", "golden", "mapline", "deplinklabel",
+                   "ringlabel", "ringnote")
+
+
 class PlanView(tk.Canvas):
     """What is around you, drawn to scale, with you in the middle.
 
@@ -3111,6 +3676,20 @@ class PlanView(tk.Canvas):
         # it hands the centre back in `planning_ring` before each draw.
         self.on_plan_ring = on_plan_ring
         self.planning_ring = None
+        self.drop_marks = []
+        # 1.204: free markers (freemarks.offsets rows), the map held still
+        # on the signal, and what you are in, for the marker.
+        self.free_marks = []
+        self.fixed_centre = False
+        self.heading_up = False
+        self.craft = ""
+        self.altitude_m = None
+        self._held = None
+        # 1.204: which ground is under the map (groundtexture.KINDS), or ""
+        # for none, and the one Tk picture of it.
+        self.ground = ""
+        self._ground_on = ""
+        self._ground_image = None
         self._drawn = TC.Unchanged()
         self.last_viewport = None
         self._menu_at = None
@@ -3141,6 +3720,9 @@ class PlanView(tk.Canvas):
         self.survey = None
         self.bind("<Configure>", lambda event: self.redraw())
         self.bind("<Button-1>", self._pressed)
+        self.bind("<Motion>", self._cursor_over, add="+")
+        self._pointer = None
+        self.bind("<Leave>", self._cursor_gone, add="+")
         self.bind("<B1-Motion>", self._dragged)
         self.bind("<ButtonRelease-1>", self._released)
         self.bind("<Double-Button-1>", self._double_clicked)
@@ -3189,7 +3771,12 @@ class PlanView(tk.Canvas):
             self.signal, self.signal_at, self._place, size,
             self._extent, self._pan, getattr(self, "selected_id", None),
             self._map_prefs(), getattr(self, "guidance", None),
-            getattr(self, "planning_ring", None),
+            getattr(self, "planning_ring", None), getattr(self, "drop_marks", None),
+            getattr(self, "free_marks", None), getattr(self, "fixed_centre", False),
+            getattr(self, "heading_up", False),
+            getattr(self, "craft", ""), PV.craft_words(getattr(self, "craft", ""),
+                                                       getattr(self, "altitude_m", None)),
+            attr(self, "ground", ""),
             (VOID, SWEPT, AMBER, CYAN, RED, TEXT, DIM))
 
     def select(self, deposit_id):
@@ -3201,7 +3788,7 @@ class PlanView(tk.Canvas):
         selected it, so this only has to open the editor. A rig's square
         opens the rig's own editor (1.10034)."""
         for x, y, mark in list(getattr(self, "_rig_hits", None) or []):
-            if abs(event.x - x) <= 9 and abs(event.y - y) <= 9:
+            if abs(event.x - x) <= grown(9) and abs(event.y - y) <= grown(9):
                 if self.on_edit_rig:
                     self.on_edit_rig(mark)
                 return
@@ -3210,6 +3797,46 @@ class PlanView(tk.Canvas):
         hit = PV.hit_test(self._plan["items"], event.x, event.y)
         if hit:
             self.on_edit(hit["deposit"])
+
+    def cursor_text(self, x, y):
+        """The readout for the point (x, y) on the map (1.204): distance and
+        bearing from you, and latitude and longitude where your position is
+        known. "" with the readout off or nothing drawn yet."""
+        viewport = self.last_viewport
+        if viewport is None or not attr(self, "cursor_on", True):
+            return ""
+        east, north = viewport.to_metres(x, y)
+        origin = attr(self, "measured_from", None) or "you"
+        fix = attr(self, "fix", None)
+        if fix:
+            return PV.cursor_readout(east, north, fix[0], fix[1], origin=origin)
+        return PV.cursor_readout(east, north, origin=origin,
+                                 ranged=attr(self, "radius_known", True))
+
+    def _cursor_over(self, event):
+        """Draw the readout under the pointer's corner of the map. Only this
+        one item is redrawn, never the map."""
+        self._pointer = (event.x, event.y)
+        self._cursor_draw()
+
+    def _cursor_gone(self, _event=None):
+        self._pointer = None
+        self.delete("cursor")
+
+    def _cursor_draw(self):
+        """The readout for where the pointer rests, drawn again after the map
+        has been."""
+        pointer = attr(self, "_pointer", None)
+        if pointer is None:
+            return
+        try:
+            text = self.cursor_text(*pointer)
+            self.delete("cursor")
+            if text:
+                self.create_text(10, 10, anchor="nw", fill=self._ink(DIM), font=tk_font(F_MICRO, self),
+                                 text=text, tags=("cursor",))
+        except tk.TclError:
+            pass
 
     def _wheel(self, event):
         self._zoom_by(1 / 1.25 if event.delta > 0 else 1.25)
@@ -3268,7 +3895,7 @@ class PlanView(tk.Canvas):
         then Recentre, as right-click always was, the planning circle (Clear
         only when there is one), the map's key and a switch for each layer."""
         menu = tk.Menu(self, tearoff=0, bg=PANEL, fg=TEXT, activebackground=ORANGE,
-                       activeforeground=VOID, selectcolor=TEXT)
+                       activeforeground=VOID, selectcolor=TEXT, font=tk_font(F_MENU, self))
         x, y = self._menu_at or (0, 0)
         near = False
         point = PV.near_mark(attr(self, "_wp_hits", None), x, y)
@@ -3289,9 +3916,38 @@ class PlanView(tk.Canvas):
                              command=lambda r=rig: self._ask("rig_up", r))
             menu.add_command(label="Rig %s: change commodity" % label,
                              command=lambda r=rig: self._ask("rig_commodity", r))
+        viewport = self.last_viewport
+        flag = FM.near(attr(self, "free_marks", None), x, y, viewport.to_canvas, reach=16) \
+            if viewport is not None else None
+        if flag is not None:
+            near = True
+            menu.add_command(label="Marker %s: name it..." % FM.tag(flag),
+                             command=lambda n=flag["n"]: self._ask("mark_name", n))
+            menu.add_command(label="Marker %s: remove it" % FM.tag(flag),
+                             command=lambda n=flag["n"]: self._ask("mark_remove", n))
         if near:
             menu.add_separator()
         menu.add_command(label="Recentre", command=self.recentre)
+        menu.add_command(label="Marker here",
+                         command=lambda: self.mark_at(*(self._menu_at or (0, 0))))
+        # >>> 1.204 Y row 453
+        menu.add_command(label="Rig down here",
+                         command=lambda: self.rig_here(*(self._menu_at or (0, 0))))
+        # <<< 1.204 Y row 453
+        menu.add_command(label="Marker at a position I paste...",
+                         command=lambda: self._ask("mark_paste", None))
+        if attr(self, "free_marks", None):
+            menu.add_command(label="Clear every marker on this body",
+                             command=lambda: self._ask("mark_clear", None))
+        self._held_var = tk.BooleanVar(self, value=bool(attr(self, "fixed_centre", False)))
+        menu.add_checkbutton(label="Hold the map still on the signal",
+                             variable=self._held_var, onvalue=True, offvalue=False,
+                             command=lambda: self._ask("held", bool(self._held_var.get())))
+        self._turned_var = tk.BooleanVar(self, value=bool(attr(self, "heading_up", False)))
+        menu.add_checkbutton(label="Turn the map with me",
+                             variable=self._turned_var, onvalue=True, offvalue=False,
+                             command=lambda: self._ask("turned", bool(self._turned_var.get())))
+        menu.add_command(label="Plan rigs from a picture...", command=lambda: self._ask("rig_shot", None))
         menu.add_command(label="Planning circle here (%s)" % PRG.distance_text(PRG.RADIUS_M),
                          command=lambda: self.plan_ring_at(*(self._menu_at or (0, 0))))
         if self.planning_ring:
@@ -3299,6 +3955,11 @@ class PlanView(tk.Canvas):
             # for the way to remove the rig his red spacing rings were round.
             menu.add_command(label="Clear the planning circle (not a rig)",
                              command=self.clear_plan_ring)
+        menu.add_command(label=BTA.tag("Where to set the ship down for this site"),
+                         command=lambda: self._ask("drops", True))
+        if getattr(self, "drop_marks", None):
+            menu.add_command(label="Clear the ship drop points",
+                             command=lambda: self._ask("drops", False))
         menu.add_separator()
         menu.add_command(label="Map key - what every mark is",
                          command=lambda: self._ask("key", None))
@@ -3322,13 +3983,13 @@ class PlanView(tk.Canvas):
 
     def _key_button(self, viewport):
         """The "?" in the top right corner: a click opens the map's key."""
-        size = 20
+        size = grown(20)
         x1, y0 = viewport.width - 8, 8
         x0, y1 = x1 - size, y0 + size
         self.create_rectangle(x0, y0, x1, y1, outline=DIM, fill=VOID, width=1,
                               tags=("keybutton",))
         self.create_text((x0 + x1) / 2.0, (y0 + y1) / 2.0, text="?", fill=TEXT,
-                         font=F_SMALL_B, tags=("keybutton",))
+                         font=tk_font(F_SMALL_B, self), tags=("keybutton",))
         self._key_box = (x0, y0, x1, y1)
         self._taken.append((x0 - 2, y0 - 2, x1 + 2, y1 + 2))
 
@@ -3339,6 +4000,13 @@ class PlanView(tk.Canvas):
             menu.tk_popup(event.x_root, event.y_root)
         finally:
             menu.grab_release()
+
+    # >>> 1.204 Y row 453
+    def rig_here(self, x, y):
+        """A rig down where (x, y) is on the map."""
+        viewport = self.last_viewport
+        self._ask("rig_here", None if viewport is None else viewport.to_metres(x, y))
+    # <<< 1.204 Y row 453
 
     def plan_ring_at(self, x, y):
         """Put the planning circle down where (x, y) is on the map."""
@@ -3352,6 +4020,54 @@ class PlanView(tk.Canvas):
     def clear_plan_ring(self):
         if self.on_plan_ring:
             self.on_plan_ring(None)
+
+    def _drop_points(self, viewport):
+        """Where to set the ship down (dropspots.py): a mark for each point
+        and a dashed ring at the Rhino's scanner range round it."""
+        for n, (east, north) in enumerate(getattr(self, "drop_marks", None) or [], 1):
+            x, y = viewport.to_canvas(float(east), float(north))
+            r = viewport.radius_px(DS.REACH_M)
+            self.create_oval(x - r, y - r, x + r, y + r, outline=CYAN, dash=(3, 6),
+                             tags=("dropspot",))
+            self.create_polygon(x, y - grown(9), x + grown(8), y + grown(6),
+                                x - grown(8), y + grown(6), outline=CYAN,
+                                fill=VOID, width=2, tags=("dropspot",))
+            self.create_text(x, y + grown(8), text="SHIP DROP %d" % n, anchor="n", fill=CYAN,
+                             font=tk_font(F_MICRO, self), tags=("dropspot",))
+
+    def _free_marks(self, viewport):
+        """Free markers (1.204): a small flag each, with its number or
+        name, how far it is and which way."""
+        shown = []
+        for mark in attr(self, "free_marks", None) or []:
+            x, y = viewport.to_canvas(float(mark["east"]), float(mark["north"]))
+            if 0 <= x <= viewport.width and 0 <= y <= viewport.height:
+                shown.append((x, y, mark))
+        if not isinstance(attr(self, "_taken", None), list):
+            self._taken = []
+        # After the deposits and their names, and every flag before any
+        # words, so a marker's words go where nothing is; they are never
+        # left off.
+        for x, y, _mark in shown:
+            self.create_line(x, y, x, y - grown(14), fill=CYAN, width=2, tags=("freemark",))
+            self.create_polygon(x, y - grown(14), x + grown(10), y - grown(10), x, y - grown(6), fill=CYAN,
+                                outline=VOID, tags=("freemark",))
+            self.create_oval(x - grown(2), y - grown(2), x + grown(2), y + grown(2), fill=CYAN, outline="",
+                             tags=("freemark",))
+            self._taken.append((x - grown(4), y - grown(16), x + grown(12), y + grown(4)))
+        for x, y, mark in shown:
+            self._label(x + grown(3), y - grown(6), grown(10), FM.words(mark), CYAN,
+                        (0, 0, viewport.width, viewport.height), force=True,
+                        tags=("freemark", "freemarklabel"))
+
+    def mark_at(self, x, y):
+        """Put a free marker down where (x, y) is on the map."""
+        viewport = self.last_viewport
+        if viewport is None:
+            return None
+        where = viewport.to_metres(x, y)
+        self._ask("mark_add", where)
+        return where
 
     def _planning(self, viewport):
         """The planning circle: a dashed ring and its centre, labelled."""
@@ -3374,7 +4090,7 @@ class PlanView(tk.Canvas):
             if not (20 <= lx <= viewport.width - 20 and 20 <= ly <= viewport.height - 30):
                 continue
             label = self.create_text(lx, ly, text="Planning circle %s" % PRG.distance_text(PRG.RADIUS_M),
-                                     anchor="s", fill=GREEN, font=F_MICRO,
+                                     anchor="s", fill=GREEN, font=tk_font(F_MICRO, self),
                                      tags=("planringlabel",))
             box = self.bbox(label)
             if box and PV.label_spot([box], self._taken, bounds=bounds) is not None:
@@ -3434,6 +4150,12 @@ class PlanView(tk.Canvas):
         points = [p for p in points
                   if math.hypot(p[0] - fe, p[1] - fn) <= limit]
         floor = PV.SIGNAL_VIEW_FLOOR_M if points else PV.SIGNAL_VIEW_EMPTY_M
+        # 1.204: held still. The map is centred on the signal, not on you,
+        # and reaches far enough to keep you in it.
+        hold = PV.held_point(view, survey) if attr(self, "fixed_centre", False) else None
+        self._held = hold
+        if hold:
+            points = PV.held_points(points, hold)
         self._auto_extent = PV.extent_for(points, floor_m=floor, headroom=1.3,
                                           cap_m=PV.SIGNAL_VIEW_CAP_M)
         self._widest = PV.extent_for(
@@ -3441,11 +4163,21 @@ class PlanView(tk.Canvas):
             floor_m=self._auto_extent, headroom=1.3)
         extent = self._extent or self._auto_extent
         shown = self.rows if self.zoomed_out else view["here"]
-        viewport = PV.Viewport(width, height, extent, pan=self._pan)
+        # 1.204: turned with you, the way you face at the top. Never while it
+        # is held still: a map that stays put does not spin.
+        turn = self.heading if attr(self, "heading_up", False) and not hold else 0.0
+        viewport = PV.Viewport(width, height, extent, pan=self._pan, turn=turn)
+        if hold:
+            viewport = PV.Viewport(width, height, extent,
+                                   pan=PV.held_pan(viewport.scale, hold, self._pan))
         self.last_viewport = viewport
         self._plan = PV.layout(shown, viewport, heading=self.heading)
+        for item in self._plan["items"]:
+            # The dots grow with the words beside them.
+            item["radius"] = item["radius"] * text_scale()
         self._plan["elsewhere"] = 0 if self.zoomed_out else len(view["away"])
         self._plan["far"] = view["far"]
+        self._ground(width, height)
 
         # Everything a label must not be printed over: the commander, the
         # rigs, the ring labels, the dots, the labels already placed.
@@ -3459,30 +4191,75 @@ class PlanView(tk.Canvas):
         self._wing_layer(viewport, survey)
         self._rings(viewport, self._plan)
         self._planning(viewport)
-        self._rig_hits = []
+        self._drop_points(viewport)
+        self._rig_hits, self._rig_names = [], []
         if rigs:
             self._rig_marks(viewport, rigs)
         self._map_under(viewport, rigs)
         self._links(viewport, self._plan)
-        self._deposits(self._plan)
+        self._deposits(self._plan, viewport)
+        self._free_marks(viewport)
         self._me(viewport, self._plan)
+        self._rig_labels(viewport)
         self._link_labels(viewport)
         self._map_over(viewport, rigs)
         self._guidance(viewport, self._plan)
         top = self._footer(width, height, self._plan)
         self._clear_footer(top)
-        if viewport.panned:
+        if self._clear_words(width, height):
+            # Labels left off are counted in the footer.
+            self.delete("footer")
+            top = self._footer(width, height, self._plan)
+            self._clear_words(width, height)
+        dragged = abs(self._pan[0]) > 0.5 or abs(self._pan[1]) > 0.5
+        if dragged or hold:
             # Above the footer, not on it: centred on the same line it was
             # printed through the legend and the body's facts.
-            self.create_text(width / 2, top - 4, anchor="s", fill=AMBER,
-                             font=F_SMALL,
-                             text="dragged off centre - right-click, Recentre")
+            words = "dragged off centre - right-click, Recentre" if dragged else \
+                "map held still on the signal - the marker is you"
+            self.create_text(width / 2, top - 4, anchor="s",
+                             fill=AMBER if dragged else DIM, font=tk_font(F_SMALL, self),
+                             text=words, tags=("heldnote",))
+        # 1.204: before the first drive on a body, whose finds these are.
+        first = PV.first_drive_line(self.rows)
+        if first:
+            self.create_text(width / 2, top - (grown(20) if (dragged or hold) else 4), anchor="s",
+                             fill=DIM, font=tk_font(F_SMALL, self), text=first, justify="center",
+                             width=max(200, width - 24), tags=("firstdrive",))
+        # 1.204: the map moves under a resting pointer; the readout follows.
+        self._cursor_draw()
+
+    def _ground(self, width, height):
+        """The ground's texture, under everything (1.204). One picture for
+        each kind of body, laid side by side and moved with a drag: a redraw
+        or a resize never makes a new one. Without Pillow the map is plain."""
+        self._ground_on = ""
+        kind = attr(self, "ground", "")
+        if not kind:
+            return
+        try:
+            held = attr(self, "_ground_image", None)
+            if held is None or held[0] != (kind, VOID):
+                from PIL import ImageTk
+                held = ((kind, VOID), ImageTk.PhotoImage(GTX.tile(kind, VOID), master=self))
+                self._ground_image = held
+            for x, y in GTX.corners(width, height, self._pan):
+                self.create_image(x, y, anchor="nw", image=held[1], tags=("ground",))
+            self._ground_on = kind
+        except (ImportError, OSError, ValueError, tk.TclError):
+            self.ground = ""
+
+    def _ink(self, colour):
+        """A faint colour, as easy to see on the ground as on a plain map."""
+        kind = attr(self, "_ground_on", "")
+        return GTX.ink(colour, kind, VOID) if kind else colour
 
     def _rig_marks(self, viewport, rigs):
         """Each rig as a numbered square in its commodity's colour, with the
         commodity beside it; the square turns red while it is past the
         limit."""
         limit = float(rigs.get("limit_m") or 0)
+        self._rig_names = []
         for mark in rigs.get("rigs") or []:
             x, y = viewport.to_canvas(mark["east"], mark["north"])
             if isinstance(getattr(self, "_rig_hits", None), list):
@@ -3490,20 +4267,23 @@ class PlanView(tk.Canvas):
             what = str(mark.get("commodity") or "")
             tint = colour_for(what) if what else AMBER
             far = limit and mark["range_m"] > limit
-            self.create_rectangle(x - 6, y - 6, x + 6, y + 6, fill=VOID,
+            self.create_rectangle(x - grown(6), y - grown(6), x + grown(6), y + grown(6), fill=VOID,
                                   outline=RED if far else tint,
                                   width=2, tags=("rig",))
             self.create_text(x, y, text=str(mark["n"]), fill=RED if far else tint,
-                             font=F_MICRO, tags=("rig",))
+                             font=tk_font(F_MICRO, self), tags=("rig",))
             taken = getattr(self, "_taken", None)
             if isinstance(taken, list):
-                taken.append((x - 7, y - 7, x + 7, y + 7))
+                taken.append((x - grown(7), y - grown(7), x + grown(7), y + grown(7)))
                 if what:
-                    # Beside it where there is room, like a find's name -
-                    # never printed over one.
-                    self._label(x, y, 6, what[:12], tint,
-                                (0, 0, viewport.width, viewport.height),
-                                tags=("rig", "rigtype"))
+                    self._rig_names.append((x, y, what[:12], tint))
+
+    def _rig_labels(self, viewport):
+        """Each rig's commodity beside it where there is room - after the
+        finds have their names, so a rig never takes a find's place."""
+        for x, y, what, tint in attr(self, "_rig_names", None) or []:
+            self._label(x, y, grown(6), what, tint, (0, 0, viewport.width, viewport.height),
+                        tags=("rig", "rigtype"))
 
     def _survey(self, viewport, survey):
         """The ground swept, the survey area, the circles to drive and the
@@ -3517,7 +4297,7 @@ class PlanView(tk.Canvas):
         # Only inside the border, once there is one: ground swept outside the
         # area being surveyed is not part of the survey and only muddies it.
         slack = viewport.radius_px(float(survey.get("scan_m") or 0)) + 4
-        for shape in PV.swept_shapes(survey.get("points"), survey.get("scan_m"),
+        for shape in PV.swept_shapes(survey.get("paint", survey.get("points")), survey.get("scan_m"),
                                      survey.get("centre"),
                                      survey.get("border_m")):
             if shape[0] == "disc":
@@ -3560,9 +4340,42 @@ class PlanView(tk.Canvas):
         if self._layer("gaps"):
             for gap in survey.get("gaps") or []:
                 gx, gy = viewport.to_canvas(gap["east"], gap["north"])
-                self._keep_clear(self.create_text(gx, gy, fill=RED, font=F_SMALL_B,
+                self._keep_clear(self.create_text(gx, gy, fill=RED, font=tk_font(F_SMALL_B, self),
                                                   text="GAP %.1f km2" % gap["area_km2"],
                                                   tags=("gap",)))
+
+    def _wing_swept(self, viewport, survey, swept, colour, tags):
+        """One wingmate's swept ground, or the wing's kept ground, tinted."""
+        for shape in PV.swept_shapes(swept.get("sweep"), swept.get("scan_m"),
+                                     survey.get("centre"), survey.get("border_m")):
+            if shape[0] == "disc":
+                x, y = viewport.to_canvas(shape[1], shape[2])
+                r_px = viewport.radius_px(shape[3])
+                self.create_oval(x - r_px, y - r_px, x + r_px, y + r_px,
+                                 fill=colour, outline="", stipple="gray12",
+                                 tags=tags)
+            else:
+                flat = []
+                for east, north in shape[1]:
+                    flat.extend(viewport.to_canvas(east, north))
+                self.create_polygon(flat, fill=colour, outline="", stipple="gray12",
+                                    tags=tags)
+
+    def _wing_kept_layer(self, viewport, survey, kept):
+        """1.204: the ground the wing swept here before, and the survey areas
+        they had set, linked now or not. A switch turns it off."""
+        if not isinstance(kept, dict) or not self._layer("wingkept"):
+            return
+        for swept in kept.get("ground") or []:
+            self._wing_swept(viewport, survey, swept, OV.WING_COLOUR, ("wingkept",))
+        for area in kept.get("areas") or []:
+            x, y = viewport.to_canvas(area["east"], area["north"])
+            self.create_line(x - 6, y, x + 6, y, fill=OV.WING_COLOUR, tags=("wingkept", "wingarea"))
+            self.create_line(x, y - 6, x, y + 6, fill=OV.WING_COLOUR, tags=("wingkept", "wingarea"))
+            if area.get("border_m"):
+                r_px = viewport.radius_px(area["border_m"])
+                self.create_oval(x - r_px, y - r_px, x + r_px, y + r_px, outline=OV.WING_COLOUR,
+                                 dash=(8, 5), tags=("wingkept", "wingarea"))
 
     def _wing_layer(self, viewport, survey):
         """The wing on the map (1.10040, #171): each wingmate's swept ground,
@@ -3572,22 +4385,21 @@ class PlanView(tk.Canvas):
         if not isinstance(wing, dict):
             return
         survey = survey if isinstance(survey, dict) else {}
+        self._wing_kept_layer(viewport, survey, wing.get("kept"))
         for mate in wing.get("mates") or []:
             colour = mate.get("colour") or OV.WING_COLOUR
-            for shape in PV.swept_shapes(mate.get("sweep"), mate.get("scan_m"),
-                                         survey.get("centre"), survey.get("border_m")):
-                if shape[0] == "disc":
-                    x, y = viewport.to_canvas(shape[1], shape[2])
-                    r_px = viewport.radius_px(shape[3])
-                    self.create_oval(x - r_px, y - r_px, x + r_px, y + r_px,
-                                     fill=colour, outline="", stipple="gray12",
-                                     tags=("wing", "wingswept"))
-                else:
-                    flat = []
-                    for east, north in shape[1]:
-                        flat.extend(viewport.to_canvas(east, north))
-                    self.create_polygon(flat, fill=colour, outline="", stipple="gray12",
-                                        tags=("wing", "wingswept"))
+            self._wing_swept(viewport, survey, mate, colour, ("wing", "wingswept"))
+            # 1.204: their survey's centre and border, on the border's switch.
+            area = mate.get("area")
+            if area and self._layer("border"):
+                x, y = viewport.to_canvas(area["east"], area["north"])
+                if area.get("border_m"):
+                    r = viewport.radius_px(area["border_m"])
+                    self.create_oval(x - r, y - r, x + r, y + r, outline=colour, width=2,
+                                     dash=(8, 4), tags=("wing", "wingborder"))
+                for dx, dy in ((7, 0), (0, 7)):
+                    self.create_line(x - dx, y - dy, x + dx, y + dy, fill=colour, width=2,
+                                     tags=("wing", "wingborder"))
             line = [c for east, north in mate.get("sweep") or []
                     for c in viewport.to_canvas(east, north)]
             if len(line) >= 4:
@@ -3595,35 +4407,41 @@ class PlanView(tk.Canvas):
                                  tags=("wing", "wingtrail"))
             for find in mate.get("finds") or []:
                 x, y = viewport.to_canvas(find["east"], find["north"])
-                self.create_oval(x - 7, y - 7, x + 7, y + 7, outline=colour,
+                self.create_oval(x - grown(7), y - grown(7), x + grown(7), y + grown(7), outline=colour,
                                  width=2, dash=(2, 2) if find.get("depleted") else None,
                                  tags=("wing", "wingfind"))
             for rig in mate.get("rigs") or []:
                 x, y = viewport.to_canvas(rig["east"], rig["north"])
-                self.create_rectangle(x - 6, y - 6, x + 6, y + 6, outline=colour,
+                self.create_rectangle(x - grown(6), y - grown(6), x + grown(6), y + grown(6), outline=colour,
                                       width=2, tags=("wing", "wingrig"))
                 self.create_text(x, y, text=str(rig.get("n") or ""), fill=colour,
-                                 font=F_MICRO, tags=("wing", "wingrig"))
+                                 font=tk_font(F_MICRO, self), tags=("wing", "wingrig"))
             # 1.10042: a rig they have picked up stays in the game until you
             # leave the planet, so it stays here too - dashed, and said.
             for rig in mate.get("collected") or []:
                 x, y = viewport.to_canvas(rig["east"], rig["north"])
-                self.create_rectangle(x - 6, y - 6, x + 6, y + 6, outline=colour,
+                self.create_rectangle(x - grown(6), y - grown(6), x + grown(6), y + grown(6), outline=colour,
                                       width=1, dash=(2, 2), tags=("wing", "wingcollected"))
-                self.create_text(x + 9, y, anchor="w", fill=colour, font=F_MICRO,
+                self.create_text(x + grown(9), y, anchor="w", fill=colour, font=tk_font(F_MICRO, self),
                                  text="rig %s collected" % (rig.get("n") or ""),
                                  tags=("wing", "wingcollected"))
             x, y = viewport.to_canvas(mate["east"], mate["north"])
-            self.create_polygon(x, y - 7, x + 7, y, x, y + 7, x - 7, y,
+            self.create_polygon(x, y - grown(7), x + grown(7), y, x, y + grown(7), x - grown(7), y,
                                 outline=colour, fill="", width=2, tags=("wing", "wingmate"))
-            self.create_text(x + 10, y, anchor="w", text=str(mate.get("name") or "")[:18],
-                             fill=colour, font=F_SMALL, tags=("wing", "wingmate"))
+            self.create_text(x + grown(10), y, anchor="w", text=str(mate.get("name") or "")[:18],
+                             fill=colour, font=tk_font(F_SMALL, self), tags=("wing", "wingmate"))
 
     # -- 1.10035: the trail, the lines, golden groups, the rig radar ------
 
     def _map_prefs(self):
         prefs = getattr(self, "map_prefs", None)
         return prefs if isinstance(prefs, dict) else {}
+
+    def _dot_colour(self, item):
+        """A deposit's dot: its commodity's colour, or shaded by value or size."""
+        prefs = self._map_prefs()
+        return MCL.colour(prefs.get("colour_by"), item["commodity"], item.get("deposit"),
+                          prefs.get("prices"), colour_for(item["commodity"]))
 
     def _map_under(self, viewport, rigs):
         """What goes under the dots: the driven trail, the golden circles,
@@ -3637,7 +4455,8 @@ class PlanView(tk.Canvas):
             return
         survey = self.survey if isinstance(self.survey, dict) else None
         if prefs.get("trail") and survey:
-            self._trail(viewport, survey.get("trail") or [])
+            self._trail(viewport, survey.get("trail") or [],
+                        self._last_mark(plan, prefs.get("last_id")))
         if prefs.get("golden"):
             me = plan["commander"]
             self._map_golden = PV.golden_groups(
@@ -3657,7 +4476,7 @@ class PlanView(tk.Canvas):
         if self._map_golden:
             self._golden_list(viewport, self._map_golden)
         if radar:
-            self._radar_text(radar)
+            self._radar_text(radar, viewport)
 
     def _map_over(self, viewport, rigs):
         """What goes over them: the labels of the lines and the golden
@@ -3682,13 +4501,18 @@ class PlanView(tk.Canvas):
             me = plan["commander"]
             item = found["item"]
             end = item["edge"] if item["offscreen"] else (item["x"], item["y"])
+            far = _metres(found["range_m"])
+            if item["offscreen"] and any(
+                    (self.itemcget(i, "text") + "  ").startswith(far + "  ")
+                    for i in self.find_withtag("edge") if self.type(i) == "text"):
+                continue    # its arrow at the end of the line already says it
             self._label((me["x"] + end[0]) / 2.0, (me["y"] + end[1]) / 2.0, 0,
                         _metres(found["range_m"]), colour_for(found["commodity"]),
                         bounds, tags=("mapline",))
         radar = rigs.get("radar") if isinstance(rigs, dict) and prefs.get("radar") else None
         if radar:
             cx, cy = viewport.centre
-            self.create_polygon(PV.arrow_points(cx, cy, plan["heading"], self._me_size()),
+            self.create_polygon(PV.arrow_points(cx, cy, viewport.on_view(plan["heading"]), self._me_size()),
                                 fill=self._radar_colour(radar["state"]),
                                 outline=VOID, tags=("radar",))
 
@@ -3701,14 +4525,28 @@ class PlanView(tk.Canvas):
         rate = group.get("cr_per_h")
         return "%s Cr/h" % OV.money(rate) if rate else "no price"
 
-    def _trail(self, viewport, line):
-        """The driven line: thin, over the swept ground, ending at you."""
-        if len(line) < 2:
-            return
-        flat = []
-        for east, north in line:
-            flat.extend(viewport.to_canvas(east, north))
-        self.create_line(*flat, fill=TRAIL_LINE, width=1, tags=("trail",))
+    @staticmethod
+    def _last_mark(plan, wanted):
+        """Where the deposit marked last is, in metres east and north of you
+        as the driven line is, or None when it is not on the map."""
+        for item in plan["items"] if wanted else []:
+            if item["id"] == wanted:
+                return PV.to_offset(item["range_m"], item["bearing"])
+        return None
+
+    def _trail(self, viewport, line, mark=None):
+        """The driven line: thin, over the swept ground, ending at you. The
+        part since your last mark stands out; far behind you it is dimmer."""
+        for piece in TRL.pieces(line, mark):
+            flat = []
+            for east, north in piece["points"]:
+                flat.extend(viewport.to_canvas(east, north))
+            if piece["since"]:
+                fill = TRAIL_SINCE_OLD if piece["old"] else TRAIL_SINCE
+            else:
+                fill = TRAIL_OLD if piece["old"] else TRAIL_LINE
+            self.create_line(*flat, fill=fill, width=2 if piece["since"] else 1,
+                             tags=("trail",))
 
     def _golden_circles(self, viewport, groups):
         for group in groups:
@@ -3727,9 +4565,9 @@ class PlanView(tk.Canvas):
                 group["n"], group["rigs"], self._rate_text(group),
                 _metres(group["range_m"]), round(group["bearing"]) % 360)
             item = self.create_text(viewport.width - 10, y, anchor="ne", fill=GOLD,
-                                    font=F_SMALL_B, text=text, tags=("goldlist",))
+                                    font=tk_font(F_SMALL_B, self), text=text, tags=("goldlist",))
             self._keep_clear(item)
-            y += 16
+            y += grown(16)
 
     def _radar_rings(self, viewport, radar):
         """A ring of the spacing round every rig, in the colour of how you
@@ -3758,10 +4596,16 @@ class PlanView(tk.Canvas):
             self.create_oval(lx - 4, ly - 4, lx + 4, ly + 4, outline=GREEN, width=2,
                              tags=("rigring",))
 
-    def _radar_text(self, radar):
+    def _radar_text(self, radar, viewport):
         item = self.create_text(10, 14, anchor="nw", fill=self._radar_colour(radar["state"]),
-                                font=F_SMALL_B, text=radar["text"], tags=("radar",))
+                                font=tk_font(F_SMALL_B, self), text=radar["text"], tags=("radar",))
         self._keep_clear(item)
+        # 1.204: a wide view draws the rings too small to see, and says so.
+        note = RP.rings_note(radar, viewport.radius_px(radar["spacing"]), grown(6))
+        if note:
+            self._keep_clear(self.create_text(
+                10, self.bbox(item)[3] + 2, anchor="nw", fill=DIM, font=tk_font(F_SMALL, self),
+                text=note, tags=("ringnote",)))
 
     def _nearest_lines(self, viewport, plan, lines):
         """From you to the nearest deposit of the commodity in hand (solid)
@@ -3783,14 +4627,34 @@ class PlanView(tk.Canvas):
     def _clear_footer(self, top):
         """Nothing printed over the footer. An arrow at the foot of the map
         for a find beyond the edge put its distance on the line of words
-        there; the label moves up, clear of the footer, and the arrow stays."""
+        there; the label moves up, clear of the footer. An arrow itself
+        moves only where it sits on the footer's words."""
         try:
+            feet = [self.bbox(item) for item in self.find_withtag("footer")]
+            # Lowest first: clear of one line can still be on the one above.
+            feet = sorted((f for f in feet if f), key=lambda f: -f[1])
+            placed = []
             for item in self.find_withtag("edge"):
-                if self.type(item) != "text":
-                    continue
                 box = self.bbox(item)
-                if box and box[3] > top - 1:
-                    self.move(item, 0, (top - 2) - box[3])
+                if not box:
+                    continue
+                if self.type(item) == "text":
+                    if box[3] > top - 1:
+                        self.move(item, 0, (top - 2) - box[3])
+                        # Two lifted to the same line go one above the other.
+                        for _ in placed:
+                            box = self.bbox(item)
+                            over = [o for o in placed if box[0] < o[2] and box[2] > o[0]
+                                    and box[1] < o[3] and box[3] > o[1]]
+                            if not over:
+                                break
+                            self.move(item, 0, min(o[1] for o in over) - box[3])
+                    placed.append(self.bbox(item))
+                    continue
+                for foot in feet:
+                    box = self.bbox(item)
+                    if box[0] < foot[2] and box[2] > foot[0] and box[3] > foot[1] and box[1] < foot[3]:
+                        self.move(item, 0, (foot[1] - 1) - box[3])
         except (TypeError, IndexError, tk.TclError):
             pass
 
@@ -3819,9 +4683,9 @@ class PlanView(tk.Canvas):
                     if point.get("landed"):
                         # Waypoint 1: where you touched down. The ship may
                         # have left; the key says so.
-                        landed = self.create_text(x, y + 7, anchor="n",
+                        landed = self.create_text(x, y + grown(7), anchor="n",
                                                   fill=colour if point["state"] != "done" else DIM,
-                                                  font=F_MICRO, text="LANDED",
+                                                  font=tk_font(F_MICRO, self), text="LANDED",
                                                   tags=("wp", "wplanded"))
                         self._keep_clear(landed)
                     if point["state"] == "current":
@@ -3831,7 +4695,7 @@ class PlanView(tk.Canvas):
                         self.create_oval(x - 3, y - 3, x + 3, y + 3, fill=colour,
                                          outline="", tags=("wp", "wpnow"))
                         label = self.create_text(x + r + 3, y, anchor="w", fill=colour,
-                                                 font=F_SMALL_B, text="WP %d" % point["n"],
+                                                 font=tk_font(F_SMALL_B, self), text="WP %d" % point["n"],
                                                  tags=("wp", "wplabel"))
                         self._keep_clear(label)
                     elif point["state"] == "todo":
@@ -3845,19 +4709,41 @@ class PlanView(tk.Canvas):
             # 1.10042: a line with a dot, out from beside you - never the
             # same arrow as yours.
             inner = self._me_size() + 4
-            shape = PV.pointer_shape(cx, cy, item["bearing"], inner=inner, outer=inner + 20)
+            shape = PV.pointer_shape(cx, cy, viewport.on_view(item["bearing"]),
+                                     inner=inner, outer=inner + 20)
             self.create_line(*shape["line"], fill=colour, width=2, tags=("chevron", key))
             self.create_oval(*shape["dot"], fill=colour, outline=VOID, tags=("chevron", key))
         top = 14
-        for found in self.find_withtag("radar"):
+        for found in self.find_withtag("radar") + self.find_withtag("ringnote"):
             if self.type(found) == "text" and self.bbox(found):
                 top = max(top, self.bbox(found)[3] + 4)
         for key, colour, item in lines:
-            line = self.create_text(10, top, anchor="nw", fill=colour, font=F_SMALL_B,
+            line = self.create_text(10, top, anchor="nw", fill=colour, font=tk_font(F_SMALL_B, self),
                                     text=item["text"], tags=("wptext", key))
             self._keep_clear(line)
             box = self.bbox(line)
-            top = (box[3] if box else top + 14) + 2
+            top = (box[3] if box else top + grown(14)) + 2
+
+    def _clear_words(self, width, height):
+        """No line printed through another. Returns how many finds lost their
+        label to it, which `hidden_labels` then counts."""
+        words, seen, lost = [], set(), 0
+        for tag in MAP_WORDS_FIRST:
+            for item in self.find_withtag(tag):
+                if item in seen or self.type(item) != "text":
+                    continue
+                box = self.bbox(item)
+                if box:
+                    seen.add(item)
+                    words.append((item, box, tag in ("radar", "chosen")))
+        off, moved = PV.clear_words(words, width, height)
+        for item, down in moved.items():
+            self.move(item, 0, down)
+        for item in off:
+            lost += "label" in self.gettags(item)
+            self.delete(item)
+        self.hidden_labels += lost
+        return lost
 
     def _keep_clear(self, item):
         """No label is printed over this one."""
@@ -3873,30 +4759,39 @@ class PlanView(tk.Canvas):
         per ring: with more than a handful of rings they printed on top of
         each other. On the diagonal they are spaced out by the rings
         themselves, and a label that would still touch the one before it,
-        or run off the canvas, is left off.
+        or run off the canvas, is left off. On a map held still they are
+        round the signal, so they stay put too (1.204).
         """
-        cx, cy = viewport.centre
+        held = attr(self, "_held", None)
+        cx, cy = viewport.to_canvas(*held) if held else viewport.centre
         bounds = (0, 0, viewport.width, viewport.height)
         slant = math.sqrt(0.5)
         for ring in plan["rings"] if self._layer("rings") else ():
             r = ring["radius"]
             self.create_oval(cx - r, cy - r, cx + r, cy + r,
-                             outline=RULE, dash=(2, 5), tags=("ring",))
+                             outline=self._ink(RULE), dash=(2, 5), tags=("ring",))
             label = self.create_text(cx + r * slant + 3, cy - r * slant - 3,
                                      text=_metres(ring["metres"]), anchor="sw",
-                                     fill=FAINT, font=F_MICRO, tags=("ringlabel",))
+                                     fill=self._ink(FAINT), font=tk_font(F_MICRO, self), tags=("ringlabel",))
             box = self.bbox(label)
             if not box or PV.label_spot([box], self._taken, bounds=bounds) is None:
                 self.delete(label)
             else:
                 self._taken.append(box)
-        self.create_line(cx, 0, cx, viewport.height, fill=GRID)
-        self.create_line(0, cy, viewport.width, cy, fill=GRID)
-        north = self.create_text(cx, 13, text="N", fill=DIM, font=F_SMALL_B)
+        if viewport.turn:
+            for line in PV.axis_lines(viewport):
+                self.create_line(*line, fill=self._ink(GRID), tags=("axis",))
+            nx, ny = PV.north_mark(viewport, grown(13))
+        else:
+            self.create_line(cx, 0, cx, viewport.height, fill=self._ink(GRID), tags=("axis",))
+            self.create_line(0, cy, viewport.width, cy, fill=self._ink(GRID), tags=("axis",))
+            nx, ny = cx, grown(13)
+        north = self.create_text(nx, ny, text="N", fill=self._ink(DIM), font=tk_font(F_SMALL_B, self),
+                                 tags=("north",))
         if self.bbox(north):
             self._taken.append(self.bbox(north))
 
-    def _deposits(self, plan):
+    def _deposits(self, plan, viewport):
         """The finds: a dot each, and a label wherever one fits.
 
         Every dot is drawn. Labels are placed selected-first, then nearest
@@ -3911,16 +4806,19 @@ class PlanView(tk.Canvas):
         for item in onscreen:
             r, x, y = item["radius"], item["x"], item["y"]
             self._taken.append((x - r, y - r, x + r, y + r))
+        # The dots and the finds' own names: a depleted find's name may sit
+        # on anything else where it has nowhere clear, never on these.
+        named = self._taken[len(self._taken) - len(onscreen):]
 
         for group in PV.group_offscreen(plan["items"]):
             colour = colour_for(group["commodity"])
             x, y = group["edge"]
-            self.create_polygon(PV.arrow_points(x, y, group["bearing"], 8),
+            self.create_polygon(PV.pointer_points(x, y, viewport.on_view(group["bearing"]), grown(9)),
                                 fill=colour, outline="", tags=("edge",))
             text = _metres(group["range_m"])
             if group["count"] > 1:
                 text += "  x%d" % group["count"]
-            self._label(x, y, 8, text, colour, bounds, tags=("edge",))
+            self._label(x, y, grown(8), text, colour, bounds, tags=("edge",))
 
         chosen_id = self.selected_id
         order = sorted(onscreen, key=lambda i: (i["id"] != chosen_id,
@@ -3929,13 +4827,18 @@ class PlanView(tk.Canvas):
         for item in order:
             r, x, y = item["radius"], item["x"], item["y"]
             chosen = item["id"] == chosen_id
-            colour = colour_for(item["commodity"])
+            colour = self._dot_colour(item)
             if chosen:
                 self.create_oval(x - r - 6, y - r - 6, x + r + 6, y + r + 6,
                                  outline=AMBER, width=2)
             OV.dot(self, x, y, r, colour, VOID,
                    shared=bool(item["deposit"].get("shared")),
                    spent=SV.is_depleted(item["deposit"].get("amount")))
+            won = None if SV.is_depleted(item["deposit"].get("amount")) else MCL.medal(item["deposit"].get("rigs"))
+            if won:
+                # Bronze, silver or gold by the rigs on the spot (1.204).
+                self.create_oval(x - r - 3, y - r - 3, x + r + 3, y + r + 3,
+                                 outline=won[1], width=2, tags=("medal",))
             if not chosen and not MF.labels_on(self._map_prefs()):
                 continue
             rigs = item["deposit"].get("rigs")
@@ -3947,15 +4850,21 @@ class PlanView(tk.Canvas):
             spent = RG.tag(item["deposit"])
             if spent:
                 label += "  " + spent
+            own = SV.own_note_text(item["deposit"].get("notes"))
+            if own:
+                label += "  \u201c%s\u201d" % own
             placed = self._label(x, y, r, label, TEXT if chosen else MUTED,
-                                 bounds, bold=chosen, force=chosen or bool(spent),
-                                 tags=("label",))
+                                 bounds, bold=chosen, force=chosen,
+                                 tags=("label", "chosen") if chosen else ("label",),
+                                 fallback=named if spent else None)
             if not placed:
                 hidden += 1
+            else:
+                named.append(self._taken[-1])
         self.hidden_labels = hidden
 
     def _label(self, x, y, r, text, colour, bounds, bold=False, force=False,
-               tags=()):
+               tags=(), fallback=None):
         """Put `text` beside the mark at (x, y) where it touches nothing.
 
         Tries right, left, below, above. `force` keeps the label even when
@@ -3963,7 +4872,7 @@ class PlanView(tk.Canvas):
         Returns the text item, or None when it was left off.
         """
         item = self.create_text(0, 0, text=text, anchor="nw", fill=colour,
-                                font=(FONT, 9, "bold" if bold else "normal"),
+                                font=tk_font((FONT, 9, "bold" if bold else "normal"), self),
                                 tags=tags)
         box = self.bbox(item)
         if not box:
@@ -3974,8 +4883,12 @@ class PlanView(tk.Canvas):
                  (x - w / 2.0, y + r + 3), (x - w / 2.0, y - r - 3 - h)]
         candidates = [(sx, sy, sx + w, sy + h) for sx, sy in spots]
         free = PV.label_spot(candidates, self._taken, bounds=bounds)
+        if free is None and fallback is not None:
+            free = PV.label_spot(candidates, fallback, bounds=bounds)
         if free is None and force:
-            free = candidates[0]
+            free = candidates[0]        # whole, though: not off the edge
+            back = min(max(0, free[2] - bounds[2]), max(0, free[0] - bounds[0]))
+            free = (free[0] - back, free[1], free[2] - back, free[3])
         if free is None:
             self.delete(item)
             return None
@@ -3988,9 +4901,17 @@ class PlanView(tk.Canvas):
         # theme's own, or the one picked in Settings.
         # 1.10042: white unless picked, a little larger, its size a setting.
         cx, cy = viewport.centre
-        self.create_polygon(PV.arrow_points(cx, cy, plan["heading"], self._me_size()),
-                            fill=attr(self, "marker", None) or MK.MARKER_WHITE, outline=VOID,
-                            tags=("me",))
+        craft = attr(self, "craft", "")
+        colour = attr(self, "marker", None) or MK.MARKER_WHITE
+        shape = PV.ship_points if craft == "ship" else PV.arrow_points
+        self.create_polygon(shape(cx, cy, viewport.on_view(plan["heading"]), self._me_size()),
+                            fill=colour, outline=VOID, tags=("me",))
+        # 1.204: in the ship or on foot the marker says so, and how high.
+        words = PV.craft_words(craft, attr(self, "altitude_m", None))
+        if words:
+            self._keep_clear(self.create_text(cx, cy + self._me_size() + grown(6), anchor="n",
+                                              text=words, fill=colour, font=tk_font(F_MICRO, self),
+                                              tags=("me", "craft")))
         # The 12 pixels round you are already kept clear; only the largest
         # marker needs more, so labels stay where they have always gone.
         size = self._me_size() - 3
@@ -3999,7 +4920,7 @@ class PlanView(tk.Canvas):
 
     def _me_size(self):
         """Your marker's size in pixels: the old 12, times the setting."""
-        return MK.marker_size(self._map_prefs().get("marker_size"), 12)
+        return round(text_scale() * MK.marker_size(self._map_prefs().get("marker_size"), 12), 1)
 
     def _links(self, viewport, plan):
         """Zoomed in, with its switch on (1.10042): a thin line from each
@@ -4021,6 +4942,15 @@ class PlanView(tk.Canvas):
             a, b = link["a"], link["b"]
             self._label((a["x"] + b["x"]) / 2.0, (a["y"] + b["y"]) / 2.0, 0,
                         _metres(link["range_m"]), MUTED, bounds, tags=("deplinklabel",))
+
+    def _fit_words(self, item, parts, between, most, keep="first"):
+        """Fewer of `parts` on the line `item` when all are wider than `most`."""
+        def fits(some):
+            self.itemconfigure(item, text=between.join(some))
+            box = self.bbox(item)
+            return not box or box[2] - box[0] <= most
+
+        self.itemconfigure(item, text=between.join(PV.words_that_fit(parts, fits, keep)))
 
     def _footer(self, width, height, plan):
         parts = ["rings %s" % _metres(plan["ring_step_m"])]
@@ -4045,16 +4975,20 @@ class PlanView(tk.Canvas):
                          % elsewhere)
         else:
             parts.append("scroll to zoom")
-        left = self.create_text(10, height - 10, anchor="sw", fill=FAINT,
-                                font=F_MICRO, text="    ".join(parts))
+        left = self.create_text(10, height - 10, anchor="sw", fill=self._ink(FAINT),
+                                font=tk_font(F_MICRO, self), text="    ".join(parts), tags=("footer",))
+        self._fit_words(left, parts, "    ", width - 20)
         if self.caption:
             right = self.create_text(width - 10, height - 10, anchor="se",
-                                     fill=DIM, font=F_MICRO, text=self.caption)
+                                     fill=self._ink(DIM), font=tk_font(F_MICRO, self), text=self.caption,
+                                     tags=("footer",))
+            # The system's name goes first: it is at the top of the window.
+            self._fit_words(right, self.caption.split("   "), "   ", width - 20, keep="last")
             # On a narrow window the two used to print over each other.
             # If they would touch, the caption goes up a line instead.
             try:
                 if self.bbox(left)[2] + 12 > self.bbox(right)[0]:
-                    self.coords(right, width - 10, height - 26)
+                    self.coords(right, width - 10, height - 10 - grown(16))
             except (TypeError, IndexError, tk.TclError):
                 pass
         # Where the footer starts, so whatever goes above it clears it.
@@ -4065,7 +4999,7 @@ class PlanView(tk.Canvas):
                     tops.append(float(self.bbox(item)[1]))
             except (TypeError, IndexError, tk.TclError):
                 pass
-        return min(tops) if tops else height - 26
+        return min(tops) if tops else height - 10 - grown(16)
 
 
 # Where high gravity starts, in g. From Settings; kept here as well so the
@@ -4150,15 +5084,23 @@ class TabStrip(tk.Canvas):
         self.lit = "map"
         self.tabs = []
         self._over = None
-        self._name_px, self._font = chrome_font(F_STRONG, master)
-        self._key_px = chrome_font(F_MICRO, master)[0]
+        self.measure_type()
         self.bind("<Configure>", lambda _e: self.redraw(), add="+")
         self.bind("<Button-1>", self.press, add="+")
         self.bind("<Motion>", self.hover, add="+")
         self.bind("<Leave>", lambda _e: self.hover(None), add="+")
 
+    def measure_type(self):
+        """The strip's type at the scaling as it is now."""
+        self._name_px, self._font = chrome_font(F_STRONG, self)
+        self._key_px = chrome_font(F_MICRO, self)[0]
+        # Each word measured once, not on every draw; again at another size.
+        self._measure = TC.Measured(self._font.measure)
+
     def set_height(self, height):
-        """The spacing changed: as tall as the table says, at this scaling."""
+        """The spacing or the text size changed: as tall as the table says,
+        at this scaling."""
+        self.measure_type()
         self.configure(height=chrome_px(height, self))
         self.redraw()
 
@@ -4171,7 +5113,7 @@ class TabStrip(tk.Canvas):
         self.delete("all")
         width = self.winfo_width() if self.winfo_width() > 1 else self.winfo_reqwidth()
         height = self.winfo_height() if self.winfo_height() > 1 else self.winfo_reqheight()
-        self.tabs = TS.layout(width - 2, height - 1, self._font.measure)
+        self.tabs = TS.layout(width - 2, height - 1, self._measure)
         middle = (height - 1) / 2.0
         for tab in self.tabs:
             lit, over = tab.key == self.lit, tab.key == self._over
@@ -4218,11 +5160,17 @@ class StatusStrip(tk.Canvas):
                          highlightthickness=0)
         self.cells = UC.status_cells(None, False, True)
         self.shown = []
-        self._label_px = chrome_font(F_MICRO, master)[0]
-        self._value_px, self._value_font = chrome_font(F_STRONG, master)
+        self.measure_type()
         self.bind("<Configure>", lambda _e: self.redraw(), add="+")
 
+    def measure_type(self):
+        """The strip's type at the scaling as it is now."""
+        self._label_px = chrome_font(F_MICRO, self)[0]
+        self._value_px, self._value_font = chrome_font(F_STRONG, self)
+        self._measure = TC.Measured(self._value_font.measure)
+
     def set_height(self, height):
+        self.measure_type()
         self.configure(height=chrome_px(height, self))
         self.redraw()
 
@@ -4238,7 +5186,7 @@ class StatusStrip(tk.Canvas):
         height = self.winfo_height() if self.winfo_height() > 1 else self.winfo_reqheight()
         left = chrome_px(16, self)
         glyph = chrome_px(STRIP_GLYPH, self)
-        self.shown = UC.fit_cells(self.cells, width - 2 * left, self._value_font.measure,
+        self.shown = UC.fit_cells(self.cells, width - 2 * left, self._measure,
                                   glyph=glyph, gap=chrome_px(6, self),
                                   between=chrome_px(22, self))
         middle = height / 2.0
@@ -4286,7 +5234,7 @@ class StatusStrip(tk.Canvas):
                              tags=tags)
 
 
-class EDSMT(GD.GuidanceMixin, ctk.CTk):
+class EDSMT(KeepsItsSize, GD.GuidanceMixin, ctk.CTk):
     """One window that follows the game.
 
     Nothing has to be set up before a find can be recorded. The game already
@@ -4302,6 +5250,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         # first, so the "game" theme is today's HUD and not yesterday's.
         self.game_theme = refresh_game_theme()
         self.theme_worn = apply_app_theme(load_settings().get("app_theme", "cockpit"))
+        # 1.204: the words on screen in the chosen language (lang.py).
+        self.language = LANG.install(ctk, LANG.choose(load_settings().get("language", "")))
         super().__init__()
         # Tk's own hook for exceptions raised inside a callback. Without it
         # Tk prints to a console that does not exist in an installed build
@@ -4315,7 +5265,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         self.title(APP_TITLE)
         # 1.10040: the EDSMT logo on the title bar and the taskbar.
         self.icon_worn = wear_icon(self)
-        self.geometry("1240x780")
+        # 1.204: the text size, before anything is built in it.
+        self.start_text_size(load_settings().get(TX.SETTING))
+        self.geometry("%dx%d" % self.room_for(1240, 780))
         # Width is the real floor: the rail is a fixed 336 and the plan
         # view needs room to be a map rather than a postage stamp. Height
         # used to be a floor too, because the rail ran off the bottom -
@@ -4324,7 +5276,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         # The rail is a fixed width, so the floor is that plus enough
         # map to be worth looking at. Anything less squeezes one of
         # the two into uselessness.
-        self.minsize(RAIL_WIDTH + SCROLLBAR_W + 420, 560)
+        self.minsize(*self.room_for(LEAST_WIDTH, TX.LEAST_HEIGHT))
         self.configure(fg_color=VOID)
 
         self.settings = load_settings()
@@ -4347,6 +5299,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         # session carried beyond its row, the Discord message each one was
         # posted as, the app's own log, and the map pictures made this run.
         self.ship_book = SH.CapacityBook(DATA_DIR)
+        self.mission_book, self._missions_taken = MMS.Book(DATA_DIR), None
         self.extras = SL.SessionLedger(DATA_DIR)
         self.post_book = SL.PostBook(DATA_DIR)
         # 1.10040: a message posted before the list existed belongs to the
@@ -4377,10 +5330,13 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                                os.path.join(DATA_DIR, "surfaceminingmap.csv"))
 
         JN.EVENT_LOG = os.path.join(DATA_DIR, "journal-mining-events.log")
-        self.watcher = JN.JournalWatcher(self.settings.get("journal_dir") or None)
+        self.watcher = JN.JournalWatcher(self.settings.get("journal_dir") or None,
+                                         hold_folder=True)
         # Trace mode (1.10040, #273) is told every read of the game's files.
         self.watcher.on_rewrite = self.trace_rewrite
         self._trace_last = {}
+        # 1.204: asked only when a line of the game's music comes by.
+        self.watcher.music_wanted = lambda: bool(self.settings.get("note_music"))
 
         self.worker = EDO.Worker()
         self.inara = EDO.InaraClient(self.worker)
@@ -4402,6 +5358,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         self.eddn_box = ED.Outbox()
         self._eddn_busy = False
         self._eddn_out = None
+        self.edsm_box = ES.Outbox()
         self.community.configure(self.settings.get("community_url", ""),
                                  self.settings.get("community_token", ""),
                                  self.settings.get("community_enabled", False),
@@ -4486,6 +5443,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         # used to lose every rig.
         self.rigs_at = load_rigs()
         self._rigs_saved = json.dumps(self.rigs_at, sort_keys=True, default=str)
+        self.rig_count = RGC.load(rigs_left_path())      # 1.204: rigs left to place
         self._rigs_warned = False
         # 1.10040 (#145, #146, #153): the voice and the sonar. Neither starts
         # anything until it is first wanted; both go with the window.
@@ -4504,6 +5462,11 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         # Celestia's own lines, cued by the journal; whether VoiceAttack has
         # a voice pack is looked for a few seconds in, off the start-up path.
         self.cues = VC.Cues()
+        # 1.204: bodies where your own journal has said you were shot at.
+        self.under_fire = UF.Places(os.path.join(data_dir(), "under-fire.json"))
+        self.spoken_count = SPC.SpokenCount(os.path.join(data_dir(), "spoken-count.json"))
+        # 1.204: why each prompt was said, and the hourly count, in the app log.
+        self.prompts = PL.Prompts(write=getattr(attr(self, "applog"), "write", None))
         self.pack_hints_found = False
         # Discord Rich Presence (#312): its sender runs on a thread of its
         # own once switched on; the application id comes from the map.
@@ -4521,6 +5484,15 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         self.hotkeys.start(self.wanted_hotkeys(self.settings))
 
         self.overlay = OV.Overlay(self, tk, self.settings)
+        # 1.204: the same boxes inside a headset. Nothing is loaded or
+        # looked for until its switch is on.
+        # A start of it that never came back last time: its switch goes off,
+        # and start_checks says so once.
+        vr_guard = VS.StartGuard(os.path.join(DATA_DIR, VS.MARKER))
+        self.vr_switched_off = VS.after_bad_start(self.settings, vr_guard)
+        if self.vr_switched_off:
+            save_settings(self.settings)
+        self.vrscope = VS.Scope(self.settings, clear=OV.CHROMA, guard=vr_guard)
 
         # Comfortable or Compact (1.10040), before a widget is sized by it.
         SPACE.clear()
@@ -4533,11 +5505,14 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         if SETTINGS_NOTICE:
             # Last word on the status line, after anything else start-up
             # has to say, and held there long enough to be read.
-            notice = "  ".join(SETTINGS_NOTICE)
+            # The file is read more than once at a start: say each thing once.
+            notice = "  ".join(dict.fromkeys(SETTINGS_NOTICE))
             self.after(2500, lambda: self.say(notice, AMBER))
+            if SHR.POWERPLAY_OFF in SETTINGS_NOTICE:
+                save_settings(self.settings)     # so it is said this once
         if self.settings.get("overlay_enabled"):
             self.after(600, self.follow_vehicle_overlay)
-        if VQ.ask_due(self.settings, APP_VERSION):
+        if VQ.ask_due(self.settings, APP_VERSION, CAN_SPEAK):
             # 1.10042 (G6): "Do you want EDSMT to speak?" is put before any
             # voice is heard: nothing is spoken until it is answered.
             self._voice_unasked = True
@@ -4594,7 +5569,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
     def first_run_windows(self):
         """What a start shows by itself, in order: the voice question, once;
         then the first question, the welcome of a new version, the tour."""
-        if VQ.ask_due(self.settings, APP_VERSION):
+        if VQ.ask_due(self.settings, APP_VERSION, CAN_SPEAK):
             # 1.10042 (G6): "Do you want EDSMT to speak?" comes before any
             # voice is heard; the welcome and the rest wait for the answer.
             self._voice_unasked = True
@@ -4892,6 +5867,12 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                   for action in actions}
         wanted["zoom"] = str(data.get("hotkey_zoom", SCOPE_ZOOM_KEY) or "")
         wanted["pin_skip"] = str(data.get("hotkey_pin_skip", "") or "")
+        wanted["stop_guiding"] = str(data.get("hotkey_stop_guiding", "") or "")
+        wanted["worked_out"] = str(data.get("hotkey_worked_out", "") or "")
+        wanted["seen"] = str(data.get("hotkey_seen", "") or "")
+        wanted["deposit_out"] = str(data.get("hotkey_deposit_out", "") or "")
+        wanted["twitch_prediction"] = str(data.get("hotkey_twitch_prediction", "") or "")
+        wanted["twitch_poll"] = str(data.get("hotkey_twitch_poll", "") or "")
         wanted["sites"] = str(data.get("hotkey_sites", "") or "")
         for name, fallback in GD.WAYPOINT_KEYS:
             wanted[name[len("hotkey_"):]] = str(data.get(name, fallback) or "")
@@ -5020,17 +6001,78 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             watcher = attr(self, "watcher")
             books = attr(self, "earnings")
             run = books.rhino if books is not None else None
+            t_hr, paused = FT.t_hr_now(run) if run else None, False
+            if hasattr(self, "held_rate"):
+                t_hr, paused = self.held_rate("tph", run, t_hr)
             return STL.build(
                 self.settings, bool(getattr(watcher, "in_srv", False)),
                 STL.srv_fuel(getattr(watcher, "fuel_main", None),
                              getattr(watcher, "fuel_reservoir", None)),
                 bool(getattr(watcher, "low_fuel", False)),
-                FT.t_hr_now(run) if run else None,
+                t_hr,
                 getattr(watcher, "power", ""),
                 session_merits_earned(self, run) if run else 0,
-                fill=self.fill_lines(run))
+                fill=self.fill_lines(run), best=self.best_status_text(),
+                t_hr_paused=paused)
         except Exception:
             return {}
+
+    def best_status_text(self, now=None):
+        """The overlay STATUS box's Best to mine line (1.204): the top
+        commodity here and its price. Worked out at most once a minute for
+        a system, not on every overlay refresh. None when nothing is known
+        or the line is off. Never raises."""
+        try:
+            if not (self.settings or {}).get("overlay_status_best", True):
+                return None
+            system = str(self.here()[0] or "").strip()
+            if not system:
+                return None
+            now = time.time() if now is None else now
+            cached = attr(self, "_best_status", None)
+            if cached and cached[0] == system.lower() and now - cached[1] < 60:
+                return cached[2]
+            text = STL.best_text(self.best_to_mine(system))
+            self._best_status = (system.lower(), now, text)
+            return text
+        except Exception:
+            return None
+
+    def rig_distance_m(self):
+        """(metres to the nearest of this Rhino's rigs, the tonnes counted
+        in it), or None: not in a Rhino, no position, or none down here."""
+        state = attr(self, "game", None)
+        if state is None or not getattr(state, "has_position", False) or \
+                not getattr(state, "radius_m", None) or \
+                not getattr(state, "in_rhino", getattr(state, "in_srv", False)):
+            return None
+        rhino = self._rhino_now()
+        found = [(SV.surface_range_m(state.lat, state.lon, rig["lat"], rig["lon"],
+                                     state.radius_m), RF.count(rig))
+                 for rig in self._rigs_here() if self._same_rhino(rig, rhino)]
+        return min(found) if found else None
+
+    def held_rate(self, name, run, rate, now=None):
+        """(`rate`, False), or the rate as it was at the last tonne and True
+        while the refining has stopped beside a rig with room in it and in
+        the Rhino (filltimer.RateHold). Never raises."""
+        try:
+            if not run:
+                return rate, False
+            now = time.time() if now is None else now
+            holds = self.__dict__.setdefault("_rate_holds", {})
+            session, hold = holds.get(name) or (None, None)
+            if session != run.get("started"):
+                hold = FT.RateHold()
+                holds[name] = (run.get("started"), hold)
+            near = self.rig_distance_m()
+            rhino = getattr(attr(self, "watcher", None), "srv_total", None)
+            room = near is not None and near[1] < RF.RIG_GIVES_T and \
+                (rhino is None or rhino < FT.RHINO_FULL_T)
+            tonnes = sum(SV.unpack_counts(run.get("mined")).values())
+            return hold.step(now, tonnes, rate, None if near is None else near[0], room)
+        except Exception:
+            return rate, False
 
     def fill_lines(self, run=None, now=None, anywhere=False):
         """When the Rhino and the ship will be full, and how long Rhino loads
@@ -5046,6 +6088,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             # 1.202: the session's own average, the t/hr card's figure - not
             # the load under way's, which swings with the last few minutes.
             rate = FT.session_rate(run, now)
+            paused = False
+            if hasattr(self, "held_rate"):
+                rate, paused = self.held_rate("fill", run, rate, now)
             # With the Rhino aboard the ship it holds nothing of its own:
             # what the journal last said it held is not carried to the ship
             # (1.202).
@@ -5059,6 +6104,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 for key in ("rhino", "ship"):
                     if out[key] and not out[key].startswith("FULL"):
                         out[key] += FT.EARLY
+            elif paused:
+                for key in ("rhino", "ship"):
+                    if out[key] and not out[key].startswith("FULL"):
+                        out[key] += FT.PAUSED
             if clock is not None:
                 out["load"] = FT.load_text(clock.last_load(), clock.average(), clock.loads_timed())
             return {key: value for key, value in out.items() if value}
@@ -5222,8 +6271,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         Discord webhook address and its token, the keys - for crash.log and
         the status line, which can be on a stream (1.10040)."""
         try:
-            return SB.scrub(text, SB.secret_values(attr(self, "settings", None) or {}),
-                            home="")
+            return SB.scrub(text, SB.secret_values(attr(self, "settings", None) or {})
+                            + SB.file_secrets(DATA_DIR), home="")
         except Exception:
             return str(text)
 
@@ -5299,7 +6348,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         centre.grid_columnconfigure(0, weight=1)
         # Where the tools go when they open as tabs (1.10036): in the map's
         # place, one at a time.
-        self.tool_area = centre
+        self.map_place = centre
         # 1.10040 (#310): the session's figures over the map, in stat cards.
         # 1.202: every card the Earnings tab has, and the two for the map,
         # in as many rows as the width takes (CardBand).
@@ -5315,6 +6364,11 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                              on_plan_ring=self.place_planning_ring,
                              on_menu=self.map_menu)
         self.plan.grid(row=1, column=0, sticky="nsew", padx=10, pady=(6, 10))
+        # 1.204: in a small window the cards give rows up to the map.
+        self.map_band.room = self._card_room
+        centre.bind("<Configure>", lambda _e: self.map_band.relayout(), add="+")
+        # 1.204: the page a tool sits on, which scrolls when it has to.
+        self.tool_area = ToolPage(centre, self)
         bracket(centre, colour=ORANGE)
         self.show_marker_colour()
 
@@ -5332,9 +6386,11 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         self._status_title.pack(side="left", padx=(14, 0), pady=SPACE["line_pady"])
         self._map_picture_buttons(readout)
         self.status = ctk.CTkLabel(readout, text="", font=F_READOUT,
-                                   text_color=DIM, anchor="w")
+                                   text_color=DIM, anchor="w", justify="left")
+        self._status_note = Tooltip(self.status, "", always=True)
         self.status.pack(side="left", fill="x", expand=True,
                          padx=(4, 14), pady=SPACE["line_pady"])
+        self.status.bind("<Configure>", self._wrap_status, add="+")
         self._shortcut_bar(strip)
 
         # Fill it all in from disk before the window is ever shown. Without
@@ -5393,7 +6449,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             width = bar.winfo_width() if bar.winfo_width() > 1 else 4000
             room = width - right.winfo_reqwidth() - chrome_px(48, self)
             items = UC.shortcut_items(TS.TABS, OV.rig_keys_words(self.settings))
-            text = UC.fit_line(items, room, self._keys_font.measure)
+            measure = attr(self, "_keys_measure")
+            if measure is None:
+                measure = self._keys_measure = TC.Measured(self._keys_font.measure)
+            text = UC.fit_line(items, room, measure)
             if text != line.cget("text"):
                 line.configure(text=text)
         except Exception:
@@ -5430,6 +6489,80 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                             name, "the overlay wears it now; "
                             if self.settings.get("overlay_follows_app") else ""), GREEN)
 
+    # -- the text size (1.204) ---------------------------------------------
+
+    def start_text_size(self, key):
+        """The size kept in settings, before a single widget is built."""
+        TEXT_SCALE["size"] = TX.key_of(key)
+        TEXT_SCALE["dpi"] = 1.0
+        try:
+            tracker = ctk.ScalingTracker
+            tracker.widget_scaling = TX.factor(key)
+            TEXT_SCALE["dpi"] = float(tracker.window_dpi_scaling_dict.get(self, 1.0))
+        except Exception:
+            pass
+
+    def room_for(self, width, height):
+        """A size written for Small as it is at this text size, and no more
+        than the screen: (width, height) for geometry and minsize."""
+        by, dpi = TX.factor(TEXT_SCALE["size"]), TEXT_SCALE["dpi"]
+        try:
+            most = [side / dpi for side in screen_room(self)]
+        except Exception:
+            most = [0, 0]
+        if by == 1.0:
+            return width, height
+        return TX.clip(width * by, most[0]), TX.clip(height * by, most[1])
+
+    def apply_text_size(self, key):
+        """Another text size, worn at once by everything open."""
+        key = TX.key_of(key)
+        if key == TEXT_SCALE["size"]:
+            return False
+        was = TX.factor(TEXT_SCALE["size"])
+        TEXT_SCALE["size"] = key
+        try:
+            ctk.ScalingTracker.set_widget_scaling(TX.factor(key))
+        except Exception as exc:
+            self.trouble("Text size", exc)
+        self.follow_text_scale(TX.factor(key) / was)
+        return True
+
+    def _set_scaling(self, new_widget_scaling, new_window_scaling):
+        """Windows' own scaling changed, or the window went to a screen with
+        another: what plain Tk draws follows too."""
+        super()._set_scaling(new_widget_scaling, new_window_scaling)
+        if attr(self, "plan", None) is not None and new_window_scaling != TEXT_SCALE["dpi"]:
+            TEXT_SCALE["dpi"] = float(new_window_scaling)
+            self.after_idle(self.follow_text_scale)
+
+    def follow_text_scale(self, was=1.0):
+        """Everything customtkinter does not draw, at the size as it is now.
+        `was`: how many times larger the text just became."""
+        try:
+            refresh_tk_fonts(self)
+            dress_tables(self)
+            self._keys_font = chrome_font(F_SMALL, self)[1]
+            self._keys_measure = None
+            self.apply_spacing(str(self.settings.get("ui_spacing") or ""))
+            self._fit_shortcuts()
+            self.minsize(*self.room_for(LEAST_WIDTH, TX.LEAST_HEIGHT))
+            waiting = [self]
+            while waiting:
+                widget = waiting.pop()
+                waiting.extend(widget.winfo_children())
+                sized = getattr(type(widget), "text_sized", None)
+                if sized is not None:
+                    sized(widget, was)
+            self.plan.redraw()
+            self.map_band.text_sized()
+            self._fit_rail_notes()
+            self._fit_top_bar()
+            self.tool_area.settle()
+            self.after(60, self.tool_area.settle)
+        except Exception as exc:
+            self.trouble("Text size", exc)
+
     def spacing_picked(self, label):
         """Comfortable or Compact, from the shortcut bar: kept, and worn at
         once."""
@@ -5438,6 +6571,26 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         self.settings["ui_spacing"] = key
         save_settings(self.settings)
         self.apply_spacing(key)
+        # Settings' own picker with it, or its next Save would put it back.
+        window = attr(self, "settings_window")
+        box, _options = ((attr(window, "choices") if window else None) or {}).get(
+            "ui_spacing", (None, ()))
+        if box is not None:
+            try:
+                box.set(UC.SPACING_NAMES[key])
+            except tk.TclError:
+                pass
+
+    def show_spacing(self):
+        """The spacing as Settings has just saved it: the shortcut bar's switch
+        on it, and worn."""
+        key = str(self.settings.get("ui_spacing") or "comfortable")
+        if key not in UC.SPACING_NAMES or SPACE == UC.spacing(key):
+            return
+        self.apply_spacing(key)
+        switch = attr(self, "spacing_switch")
+        if switch is not None:
+            switch.set(UC.SPACING_NAMES[key])
 
     def apply_spacing(self, key):
         """Every padding and row height from the spacing table (1.10040,
@@ -5459,7 +6612,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         try:
             self._top_badge.grid_configure(pady=SPACE["bar_pady"])
             self.t_where.grid_configure(pady=(SPACE["bar_pady"] + 1, 0))
-            self.t_earnings.grid_configure(pady=(0, SPACE["bar_pady"] + 1))
+            if self.t_earnings.winfo_manager():
+                self.t_earnings.grid_configure(pady=(0, SPACE["bar_pady"] + 1))
             self._status_title.pack_configure(pady=SPACE["line_pady"])
             self.status.pack_configure(pady=SPACE["line_pady"])
             self._keys_bar.pack_configure(pady=(0, SPACE["keys_pady"]))
@@ -5522,6 +6676,12 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             row, text="Mark it", width=80, height=26, font=F_SMALL,
             **BTN_PRIMARY, command=self.mark_refined_here),
             "Marks a deposit of the commodity just refined, here.")
+        # 1.204: beside the distance warning, for as long as it stands.
+        self.rig_gone_button = tip(ctk.CTkButton(
+            row, text="Rig gone", width=80, height=26, font=F_SMALL,
+            **BTN_DANGER, command=self.rig_gone),
+            "Destroyed or left behind? Takes this rig off the map and stops its "
+            "warnings. It is not counted as picked up.")
 
     def _telemetry(self):
         # 1.10040 (#310): the top bar, then the status strip and the tab
@@ -5542,7 +6702,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                      text_color=FAINT).pack(anchor="w")
         # 1.10040 (#312): while streamer mode is on. follow_streamer packs it.
         self.streamer_badge = ctk.CTkLabel(badge, text="STREAMER", font=F_SMALL_B,
-                                           text_color=TEXT, fg_color=RED,
+                                           text_color=VOID, fg_color=RED,
                                            corner_radius=4, height=20)
         # The strip is an instrument panel, so it is separated from the
         # rail and the map by a rule rather than by a change of shade
@@ -5590,6 +6750,11 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                                       font=F_STRONG, **BTN_SECONDARY,
                                       command=self.toggle_overlay_lock)
         tip(self.btn_lock, TIPS["lock"]).pack(side="left", padx=4)
+        # 1.204: everything for a stream, one press away.
+        self.btn_streamer = ctk.CTkButton(side, text="Streamer", width=94, height=SPACE["button_h"],
+                                          font=F_STRONG, **BTN_SECONDARY,
+                                          command=lambda: self.open_settings("Streamer"))
+        tip(self.btn_streamer, TIPS["streamer"]).pack(side="left", padx=4)
         self.tour_settings = tip(ctk.CTkButton(side, text="Settings", width=94,
                                                height=SPACE["button_h"], font=F_STRONG,
                                                **BTN_SECONDARY,
@@ -5599,21 +6764,29 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         # 1.10040 (#309): the welcome again, the tour and the useful links.
         self.help_menu = tk.Menu(self, tearoff=0, bg=PANEL, fg=TEXT,
                                  activebackground=RULE, activeforeground=ORANGE,
-                                 font=F_BODY)
+                                 font=tk_font(F_BODY, self))
         for label, command in (
                 ("Welcome", lambda: self.show_welcome(force=True)),
                 ("Show me round", lambda: self.start_tour(force=True)),
                 ("Map key - how to customise the map", lambda: self.open_map_key()),
                 ("User guide", lambda: self.open_page(WL.GUIDE_URL)),
-                ("Report a bug", lambda: self.open_page(WL.ISSUES_URL)),
+                (RPF.KINDS["problem"]["button"], lambda: self.send_report("problem")),
+                (RPF.KINDS["idea"]["button"], lambda: self.send_report("idea")),
                 ("Changelog", lambda: self.open_page(WL.CHANGELOG_URL)),
                 ("What did it say? - the last spoken lines", lambda: self.open_voice_history()),
                 ("Voice packs: HCS (affiliate link)", lambda: self.open_page(WL.HCS_URL)),
                 (SW.TITLE, lambda: self.open_site_walk()),
+                (BTA.tag("Rig planner from a picture"), lambda: self.open_rig_shot()),
+                (BTA.tag(SS.TITLE), lambda: self.open_ship_stops()),
                 ("Tidy my finds - merge doubles", lambda: self.open_tidy()),
                 ("Visited, not updated - deposits left without an answer",
                  lambda: self.open_visited_list()),
-                (RC.HOWTO_TITLE + " - checking deposits", lambda: self.open_keeping_right())):
+                (RC.HOWTO_TITLE + " - checking deposits", lambda: self.open_keeping_right()),
+                # 1.204 (row 592).
+                (BTA.tag("Radio Raxxla - play or stop"), lambda: self.toggle_radio()),
+                ("Open this system's page in the browser", lambda: self.open_system_page()),
+                # 1.204 (row 842): last, so nothing above it moved.
+                (TB.HELP_LABEL, lambda: self.send_bundle_from_help())):
             self.help_menu.add_command(label=label, command=command)
         self.btn_help = tip(ctk.CTkButton(side, text="Help", width=64, height=SPACE["button_h"],
                                           font=F_STRONG, **BTN_SECONDARY,
@@ -5660,21 +6833,28 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             if width <= 1:
                 return
             buttons = (int(side.winfo_reqwidth())
-                       + (int(nav.winfo_reqwidth()) + 16 if nav is not None else 0)
-                       + 24)
-            room = width - 170 - buttons
-            stack = room < TOP_READOUT_ROOM
+                       + (int(nav.winfo_reqwidth()) + grown(16) if nav is not None else 0)
+                       + grown(24))
+            room = width - grown(170) - buttons
+            stack = room < grown(TOP_READOUT_ROOM)
+            tall = self.winfo_height() >= TOP_RUN_LEAST_H * text_scale()
+            if tall != bool(self.t_earnings.winfo_manager()):
+                if tall:
+                    self.t_earnings.grid(row=2, column=1, sticky="w",
+                                         pady=(0, SPACE["bar_pady"] + 1))
+                else:
+                    self.t_earnings.grid_forget()
             # The readouts wrap inside the room they have rather than take
             # the buttons' room. "mined aboard ... worth ... at ..." runs to
             # a hundred and thirty characters, and a label asks for all of
             # it: the column grew, the buttons shrank, and "Where to land"
             # read "re to l" with Earnings pushed off the end.
-            self._wrap_readouts(width - 170 - 24 if stack else room)
+            self._wrap_readouts(width - grown(170 + 24) if stack else room)
             # Stacked, the tabs and the right-hand buttons share a row while
             # both fit, and take a row each when they do not (1.10036: the
             # Map tab made the pair wider than the narrowest window).
             apart = stack and nav is not None and \
-                int(nav.winfo_reqwidth()) + int(side.winfo_reqwidth()) + 48 > width
+                int(nav.winfo_reqwidth()) + int(side.winfo_reqwidth()) + grown(48) > width
             shape = (stack, apart)
             if shape == attr(self, "_top_shape", (False, False)):
                 return
@@ -5682,18 +6862,24 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             self._top_stacked = stack
             if stack:
                 if nav is not None:
-                    nav.grid_configure(row=3, column=0, columnspan=2 if not apart else 4,
-                                       rowspan=1, sticky="w", padx=12,
-                                       pady=(0, 4 if apart else 8))
-                side.grid_configure(row=4 if apart else 3, column=2 if not apart else 0,
-                                    columnspan=2 if not apart else 4, rowspan=1,
-                                    sticky="e", padx=12, pady=(0, 8))
+                    nav.grid(row=3, column=0, columnspan=2 if not apart else 4,
+                             rowspan=1, sticky="w", padx=12,
+                             pady=(0, 4 if apart else 8))
+                # 1.204: with no tabs beside them the buttons have the whole
+                # row, so a fifth button is not pushed off the right edge.
+                whole = apart or nav is None
+                # grid, not grid_configure: another text size puts a control
+                # back where its last grid said, and here that was the far
+                # right, past the edge of the window.
+                side.grid(row=4 if apart else 3, column=0 if whole else 2,
+                          columnspan=4 if whole else 2, rowspan=1,
+                          sticky="e", padx=12, pady=(0, 8))
             else:
                 if nav is not None:
-                    nav.grid_configure(row=0, column=2, columnspan=1, rowspan=3,
-                                       sticky="w", padx=(8, 8), pady=0)
-                side.grid_configure(row=0, column=3, columnspan=1, rowspan=3,
-                                    sticky="e", padx=12, pady=0)
+                    nav.grid(row=0, column=2, columnspan=1, rowspan=3,
+                             sticky="w", padx=(8, 8), pady=0)
+                side.grid(row=0, column=3, columnspan=1, rowspan=3,
+                          sticky="e", padx=12, pady=0)
         except Exception:
             pass
 
@@ -5702,9 +6888,6 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         changes: a label that rewraps resizes the bar, and the bar
         resizing calls the fitter again."""
         room = max(240, int(room))
-        if room == attr(self, "_readout_room", None):
-            return
-        self._readout_room = room
         for name in ("t_where", "t_detail", "t_earnings"):
             label = attr(self, name)
             if label is None:
@@ -5713,7 +6896,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 scale = float(label._apply_widget_scaling(1.0)) or 1.0
             except Exception:
                 scale = 1.0
-            label.configure(wraplength=int(room / scale))
+            if int(label.cget("wraplength")) != int(room / scale):
+                label.configure(wraplength=int(room / scale))
 
     def open_help_menu(self):
         """Help's menu, dropped down under the button."""
@@ -5790,6 +6974,24 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         self.keeping_window = KeepingRightWindow(self)
         return self.keeping_window
 
+    def open_patch_notes(self, version=None):
+        """The patch notes of every version, in the app (1.204). One window;
+        asking again brings it forward."""
+        window = attr(self, "patch_notes_window")
+        try:
+            if window is not None and window.winfo_exists():
+                window.lift()
+                window.focus_force()
+                return window
+        except Exception:
+            pass
+        try:
+            self.patch_notes_window = PatchNotesWindow(self, version)
+        except Exception as exc:
+            self.say("Could not open the patch notes: %s" % exc, RED)
+            return None
+        return self.patch_notes_window
+
     def open_site_walk(self):
         """A site from landing to leaving (1.202): what EDSMT does by itself
         and what needs a press, one step at a time. One window; asking again
@@ -5826,6 +7028,85 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             self.say("Could not open the map key: %s" % exc, RED)
             return None
         return self.map_key_window
+
+    def open_ship_stops(self):
+        """Where to land to scan a whole location (1.204). One window; asking
+        again brings it forward. Only ever opened by the commander."""
+        window = attr(self, "ship_stops_window")
+        try:
+            if window is not None and window.winfo_exists():
+                window.fill_sizes()     # the border may have changed
+                window.lift()
+                return window
+        except tk.TclError:
+            pass
+        self.ship_stops_window = ShipStopsWindow(self)
+        return self.ship_stops_window
+
+    def show_ship_stops(self, stops):
+        """These stops marked on the map round the survey centre of the body
+        you are on, as the ship drop points are. (where they are, "") or
+        ([], why not)."""
+        cmap = self._survey_map()
+        here = attr(self, "_map_here", None)
+        if not here:
+            return [], "The map needs you on a surface first."
+        system, body, _centre, radius = here
+        if cmap is None or cmap.centre is None or (cmap.system, cmap.body) != (system, body):
+            return [], "The map needs a survey centre on this body: log the signal at its middle first."
+        self._drops = []
+        for stop in stops:
+            lat, lon = SV.destination(cmap.centre[0], cmap.centre[1], stop["bearing"],
+                                      stop["distance_m"], radius)
+            self._drops.append({"system": system, "body": body, "lat": lat, "lon": lon})
+        self.plan.drop_marks = self.drop_offsets(here)
+        self.plan.redraw()
+        return list(self._drops), ""
+
+    def open_rig_shot(self):
+        """The rig planner from a picture (1.204). One window; asking again
+        brings it forward. Only ever opened by the commander."""
+        window = attr(self, "rig_shot_window")
+        try:
+            if window is not None and window.winfo_exists():
+                window.lift()
+                window.focus_force()
+                return window
+        except Exception:
+            pass
+        ok, why = MI.pillow_status()
+        if not ok:
+            self.say(why.replace("Map pictures are off", "The planner from a picture is off"),
+                     AMBER)
+            return None
+        try:
+            self.rig_shot_window = RigShotWindow(self)
+        except Exception as exc:
+            self.say("Could not open the rig planner: %s" % exc, RED)
+            return None
+        return self.rig_shot_window
+
+    def take_picture_plan(self, record):
+        """A plan made on a picture becomes the rig plan: its pins go on
+        the scope in driving order and it is kept with the deposit."""
+        pins = (record or {}).get("pins") or []
+        if not pins:
+            return self.say("Rig planner: that plan has no rigs in it.", AMBER)
+        self.rig_plan = record
+        try:
+            self.save_rig_plan(record, RGS.Place(record.get("radius_m")))
+        except Exception as exc:
+            self.trouble("Rig planner", exc)
+        self.redraw()
+        count, spacing, fit = len(pins), record.get("spacing") or 0, record.get("fit") or 0
+        self.flash("RIG PLAN  %d PIN%s" % (count, "" if count == 1 else "S"),
+                   "%d m apart - drive to P1" % round(spacing))
+        self.speak("plan_ready")
+        return self.say("Rig planner: %d rig%s from your picture are on the scope "
+                        "in driving order, %d m apart - drop a rig on each.%s" % (
+                            count, "" if count == 1 else "s", round(spacing),
+                            " Room for %d in all; the planner window shows the rest."
+                            % fit if fit > count else ""), GREEN)
 
     def open_voice_history(self):
         """What did it say? (1.10042): the last 50 spoken lines, with their
@@ -5872,8 +7153,30 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         try:
             if action == "key":
                 return self.open_map_key()
+            if action == "rig_shot":
+                return self.open_rig_shot()
+            # >>> 1.204 Y row 453
+            if action == "rig_here":
+                return self.rig_down_here(what)
+            # <<< 1.204 Y row 453
+            if action == "mark_add":
+                return self.add_free_mark(what)
+            if action == "mark_paste":
+                return self.paste_free_mark(what)
+            if action == "mark_remove":
+                return self.remove_free_mark(what)
+            if action == "mark_name":
+                return self.name_free_mark(what)
+            if action == "mark_clear":
+                return self.remove_free_mark(None)
+            if action == "held":
+                return self.hold_map(bool(what))
+            if action == "turned":
+                return self.turn_map(bool(what))
             if action == "layer":
                 return self.set_map_layer(what[0], what[1])
+            if action == "drops":
+                return self.show_drop_points(bool(what))
             if action == "wp_remove":
                 return self.wp_remove(what)
             if action == "wp_skip":
@@ -5889,6 +7192,225 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         except Exception as exc:
             self.trouble("Map menu", exc)
         return None
+
+    @staticmethod
+    def craft_now(state):
+        """What the commander is in, for the map's marker: "ship", "foot"
+        or "" (the Rhino, or not known)."""
+        if state is None or attr(state, "in_srv", False):
+            return ""
+        if attr(state, "on_foot", False):
+            return "foot"
+        return "ship" if attr(state, "in_ship", False) else ""
+
+    def add_free_mark(self, where):
+        """The map's right-click: a free marker `where` (east, north metres
+        from you). Kept with the body until it is removed."""
+        here = attr(self, "_map_here", None)
+        mark = None
+        if here and where:
+            system, body, centre, radius = here
+            marks, mark = FM.add_at(self.settings.get("free_marks"), system, body,
+                                    where[0], where[1], centre[0], centre[1], radius)
+        if mark is None:
+            full = here and len(FM.here(self.settings.get("free_marks"), here[0],
+                                        here[1])) >= FM.MOST
+            return self.say("This body has %d markers already - remove one first."
+                            % FM.MOST if full else
+                            "A marker needs your position on a surface - it is put "
+                            "down from where you are.", AMBER)
+        self.settings["free_marks"] = marks
+        save_settings(self.settings)
+        self.redraw()
+        self.say("Marker M%d put down. Right-click it to name it or remove it."
+                 % mark["n"], GREEN)
+        return mark
+
+    # >>> 1.204 Y row 453
+    def rig_down_here(self, where):
+        """The map's "Rig down here": a rig at `where` (east, north metres
+        from you), for one that was missed or marked in the wrong place. The
+        rig keys' own path, with that point in place of yours."""
+        here, state = attr(self, "_map_here", None), attr(self, "game")
+        spot = None
+        if here and where and state is not None and state.has_position:
+            system, body, centre, radius = here
+            spot = PRG.place_at(system, body, where[0], where[1],
+                                centre[0], centre[1], radius)
+        if spot is None:
+            return self.say("Rig down here needs the body and your position on "
+                            "its surface, and the map has neither yet.", AMBER)
+        if state.radius_m and SV.surface_range_m(
+                state.lat, state.lon, spot["lat"], spot["lon"],
+                state.radius_m) >= RIG_LOST_M:
+            return self.say("That point is 5 km or more from you. The game "
+                            "destroys a rig that far away, so none is recorded.",
+                            AMBER)
+        return self.drop_rigs(spot=(spot["lat"], spot["lon"]))
+    # <<< 1.204 Y row 453
+
+    def paste_free_mark(self, text=None):
+        """A free marker at a latitude and longitude somebody gave you, or at
+        the place in an EDSMT share line. Works before you land: the marker
+        waits on its body. Asked for in a small box unless `text` is handed
+        in."""
+        system, body = self.here()
+        if text is None:
+            text = self._ask_words(
+                "EDSMT - Marker at a position",
+                "Latitude and longitude, such as -21.4312, 133.0934,\n"
+                "or a whole EDSMT share line:")
+            if text is None:
+                return None
+        name = ""
+        finds, _unread = read_share_lines(text)
+        if finds:
+            find = finds[0]
+            system, body, name = find["system"], find["body"], find["commodity"]
+            lat, lon = float(find["lat"]), float(find["lon"])
+        else:
+            try:
+                lat, lon = FM.read_position(text)
+            except ValueError:
+                return self.say("That is not a latitude and a longitude - two numbers, "
+                                "such as -21.4312, 133.0934, or 21.4312 S, 133.0934 E.",
+                                AMBER)
+        if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+            return self.say("That position is not on a body: latitude runs from -90 to 90 "
+                            "and longitude from -180 to 180.", AMBER)
+        if not (system and body):
+            return self.say("EDSMT does not know which body that is on yet - go to the "
+                            "body first, then paste it.", AMBER)
+        marks, mark = FM.add(self.settings.get("free_marks"), system, body, lat, lon, name)
+        if mark is None:
+            return self.say("That body has %d markers already - remove one first."
+                            % FM.MOST, AMBER)
+        self.settings["free_marks"] = marks
+        save_settings(self.settings)
+        self.redraw()
+        self.say(self.hide_names(
+            "Marker %s put down on %s. The map shows how far and which way."
+            % (FM.tag(mark), body)), GREEN)
+        return mark
+
+    def remove_free_mark(self, n=None):
+        """Take marker `n` off this body, or every one with None."""
+        system, body = self.here()
+        kept = self.settings.get("free_marks")
+        self.settings["free_marks"] = FM.clear(kept, system, body) if n is None \
+            else FM.remove(kept, system, body, n)
+        save_settings(self.settings)
+        self.redraw()
+        return self.say("Markers cleared on this body." if n is None
+                        else "Marker M%s removed." % n, DIM)
+
+    @staticmethod
+    def _ask_words(title, text):
+        """One line of words from the commander, or None when they cancel."""
+        try:
+            return ctk.CTkInputDialog(
+                title=title, text=text,
+                font=F_BODY, fg_color=VOID, text_color=TEXT, button_fg_color=ORANGE,
+                button_hover_color=AMBER, button_text_color=VOID,
+                entry_fg_color=STEEL, entry_border_color=RULE,
+                entry_text_color=TEXT).get_input()
+        except Exception:
+            return None
+
+    def name_free_mark(self, n, name=None):
+        """Give marker `n` a few words of its own, shown in place of its
+        number. Asked for in a small box unless `name` is handed in."""
+        system, body = self.here()
+        marks = FM.clean(self.settings.get("free_marks"))
+        mark = next((m for m in marks if m["system"] == system and m["body"] == body
+                     and m["n"] == n), None)
+        if mark is None:
+            return self.say("That marker is not there any more.", AMBER)
+        if name is None:
+            name = self._ask_words(
+                "EDSMT - Name this marker",
+                "A few words for marker M%d (empty for its number):" % n)
+            if name is None:
+                return None
+        mark["name"] = str(name).strip()[:FM.NAME_MOST]
+        self.settings["free_marks"] = marks
+        save_settings(self.settings)
+        self.redraw()
+        return self.say("Marker M%d is now %s." % (n, FM.tag(mark)), GREEN)
+
+    def hold_map(self, on=True):
+        """Hold the map still on the signal, or put it back on you."""
+        self.settings["map_fixed_centre"] = bool(on)
+        if on:
+            self.settings["map_heading_up"] = False
+        save_settings(self.settings)
+        self.redraw()
+        return self.say("Map held still on the signal: the marker moves, the map does "
+                        "not." if on else "Map back on you in the middle.", GREEN)
+
+    def turn_map(self, on=True):
+        """Turn the map with the commander, or put north back at the top. A
+        map cannot be held still and turn, so the one picked last wins."""
+        self.settings["map_heading_up"] = bool(on)
+        if on:
+            self.settings["map_fixed_centre"] = False
+        save_settings(self.settings)
+        self.redraw()
+        return self.say("Map turning with you: the way you face is at the top." if on
+                        else "Map back to north at the top.", GREEN)
+
+    def show_drop_points(self, on=True):
+        """Where to set the ship down so the Rhino's scanner covers the site
+        on the map (dropspots.py): marked on the map, said on the status
+        line. Held as positions, so they stay put as you drive."""
+        if not on:
+            self._drops = []
+            self.plan.drop_marks = []
+            self.say("Ship drop points cleared.", DIM)
+            self.plan.redraw()
+            return []
+        here = attr(self, "_map_here", None)
+        view = attr(self.plan, "signal_view", None) or {}
+        rows = list(view.get("here") or attr(self.plan, "rows", None) or [])
+        spots = []
+        for row in rows:
+            deposit = row.get("deposit") or {}
+            if SV.is_depleted(deposit.get("amount")):
+                continue
+            try:
+                spots.append((float(deposit["lat"]), float(deposit["lon"])))
+            except (KeyError, TypeError, ValueError):
+                continue
+        if not here or not spots:
+            self.say("Ship drop points need you on a surface and a site with deposits that have a position.",
+                     AMBER)
+            return []
+        system, body, _centre, radius = here
+        lat0, lon0 = spots[0]
+        flat = [SV.local_offset(lat0, lon0, la, lo, radius) for la, lo in spots]
+        drops = DS.drop_points(flat)
+        self._drops = []
+        for drop in drops:
+            bearing = math.degrees(math.atan2(drop["east"], drop["north"])) % 360.0
+            lat, lon = SV.destination(lat0, lon0, bearing,
+                                      math.hypot(drop["east"], drop["north"]), radius)
+            self._drops.append({"system": system, "body": body, "lat": lat, "lon": lon})
+        self.plan.drop_marks = self.drop_offsets(here)
+        self.say(DS.words(drops, len(spots)), GREEN)
+        self.plan.redraw()
+        return drops
+
+    def drop_offsets(self, here):
+        """The ship drop points as (east, north) metres from where you are."""
+        out = []
+        if not here:
+            return out
+        system, body, centre, radius = here
+        for drop in attr(self, "_drops", None) or []:
+            spot = PRG.offset(drop, system, body, centre[0], centre[1], radius)
+            if spot is not None:
+                out.append(spot)
+        return out
 
     def open_page(self, url):
         """A web page in the browser, said on the status line either way."""
@@ -5930,7 +7452,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         # pixels accounted for separately, and the scroller is pinned to
         # that width so its children can never demand more than it shows.
         frame = ctk.CTkFrame(self, fg_color=RAIL, corner_radius=0,
-                             width=RAIL_WIDTH + SCROLLBAR_W)
+                             width=RAIL_WIDTH + SCROLLBAR_W, height=10)
         frame.grid(row=1, column=0, sticky="nsew")
         # Kept so a tool on show as a tab can have the window's whole width.
         self.rail_frame = frame
@@ -5948,6 +7470,19 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                                       scrollbar_button_color=RULE,
                                       scrollbar_button_hover_color=ORANGE)
         rail.pack(side="top", fill="both", expand=True)
+        self._pinned, self._rail_scroll, self._pad_scrolls = pinned, rail, False
+        # The wheel over the pad scrolls the page it is in.
+        over_page = rail.check_if_master_is_canvas
+
+        def over_rail(widget):
+            if self._pad_scrolls and str(widget).startswith(str(pinned)):
+                return True
+            return over_page(widget)
+
+        rail.check_if_master_is_canvas = over_rail
+        frame.bind("<Configure>", self._fit_rail, add="+")
+        # Another text size makes the pad taller in a rail that is not.
+        pinned.bind("<Configure>", self._fit_rail, add="+")
 
         # ---- the signals on this body, FIRST ----
         #
@@ -5955,7 +7490,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         # buttons were written in. You drive into a signal and log it
         # BEFORE you ping anything, so the signal list belongs above the
         # deposit button, not under it.
-        hud_header(rail, "Mining locations", trailing=lambda bar:
+        self._rail_under_pad = hud_header(rail, "Mining signals", trailing=lambda bar:
                    tip(ctk.CTkButton(bar, text="log this one", width=122,
                                  height=26, font=F_SMALL, **BTN_SECONDARY,
                                  command=self.log_location), "Logs the signal you are in, with its number, where you are standing."))
@@ -5970,6 +7505,15 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         self.location_box.set("1")
         self.location_box.bind("<Return>", lambda _e: self.redraw())
         tip(self.location_box, TIPS["signal"]).pack(side="left", fill="x", expand=True)
+
+        # >>> 1.204 Y row 453
+        self.bearing_button = tip(ctk.CTkButton(
+            rail, text=BTA.tag("Signal from a bearing..."), height=26, font=F_SMALL,
+            **BTN_SECONDARY, command=self.open_bearing),
+            "Not at the signal yet? Give the bearing and distance to it, and its "
+            "centre is worked out from where you are.")
+        self.bearing_button.pack(fill="x", padx=12, pady=(0, 2))
+        # <<< 1.204 Y row 453
 
         actions = ctk.CTkFrame(rail, fg_color="transparent")
         actions.pack(fill="x", padx=12, pady=(4, 0))
@@ -6044,6 +7588,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         # notes go down first, then the fields, then the buttons.
         notes = ctk.CTkFrame(pinned, fg_color="transparent")
         notes.pack(side="bottom", fill="x", padx=12, pady=(2, 8))
+        self.rail_notes = notes
+        frame.bind("<Configure>", self._fit_rail_notes, add="+")
         ctk.CTkLabel(notes, text="Amount is how much is left, Density how "
                                  "rich it is. Rigs can wait till you get there.",
                      font=F_SMALL, text_color=FAINT, justify="left",
@@ -6060,6 +7606,29 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             notes, text=self.rigs_hint(), font=F_SMALL, text_color=DIM,
             justify="left", anchor="w", wraplength=RAIL_WIDTH - 30)
         self.rigs_note.pack(fill="x", padx=2)
+        # 1.204: rigs left to place - EDSMT's own count, set by hand here.
+        left_row = ctk.CTkFrame(notes, fg_color="transparent")
+        left_row.pack(fill="x", padx=2)
+        tip(ctk.CTkButton(left_row, text="Set", width=40, height=22, font=F_SMALL,
+                          **BTN_SECONDARY, command=self.set_rigs_left),
+            RGC.TIP).pack(side="right")
+        self.rigs_left_entry = tip(ctk.CTkEntry(
+            left_row, width=78, height=22, font=F_SMALL, placeholder_text="Rigs left",
+            **ENTRY), RGC.TIP)
+        self.rigs_left_entry.pack(side="right", padx=(4, 4))
+        self.rigs_left_entry.bind("<Return>", lambda _event: self.set_rigs_left(), add="+")
+        self.rigs_left_note = ctk.CTkLabel(
+            left_row, text="", font=F_SMALL, text_color=DIM, justify="left",
+            anchor="w", wraplength=RAIL_WIDTH - 164)
+        self.rigs_left_note.pack(side="left", fill="x", expand=True)
+        rigs_left_show(self)
+        if not self.settings.get("hangar_note_shown"):
+            # Once, on the first run: gone for good after it has been on screen.
+            hangar = ctk.CTkLabel(notes, text=RGC.HANGAR_NOTE, font=F_SMALL,
+                                  text_color=DIM, justify="left", anchor="w",
+                                  wraplength=RAIL_WIDTH - 30)
+            hangar.pack(fill="x", padx=2)
+            hangar.bind("<Map>", lambda _event: self.hangar_note_seen(), add="+")
 
         # Amount before Density, because that is the order you learn them in.
         self.fields = {}
@@ -6190,6 +7759,20 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             "it, one: the earliest finder and date, the newest reading. Press it twice.")
         self.btn_staff_merge.pack(fill="x", pady=2)
 
+    def _fit_rail_notes(self, _event=None):
+        """The notes at the foot of the rail, only where there is room."""
+        try:
+            room = self.rail_frame.winfo_height() >= grown(RAIL_NOTES_LEAST)
+            if room == bool(self.rail_notes.winfo_manager()):
+                return
+            if room:
+                self.rail_notes.pack(side="bottom", fill="x", padx=12, pady=(2, 8),
+                                     before=self.rail_notes.master.pack_slaves()[0])
+            else:
+                self.rail_notes.pack_forget()
+        except (tk.TclError, AttributeError, IndexError):
+            pass
+
     def key(self, action, button=""):
         """The key bound to an action, as written on screen - "Alt+1" - or,
         when it has none, the button that does it. Every message that tells
@@ -6256,6 +7839,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 self.after_cancel(waiting)
             except Exception:
                 pass
+        page = attr(self, "tool_area", None)
+        if page is not None:
+            page.settle()
         laps = TC.Laps("Journal")
         self._tick_no = (attr(self, "_tick_no", 0) or 0) + 1
         stage = "Journal"
@@ -6266,6 +7852,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 self.game = self.watcher
             else:
                 self.game = self.watcher.poll()
+            self.say_journal_folder()
             self.follow_prompts(self.game)
             stage = laps.enter("Earnings")
             # Its own stage, and not part of "Journal". The books decide
@@ -6275,6 +7862,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             # name the way every fault in tick used to.
             self.book_market()
             for note in self.watcher.drain_runs():
+                # 1.204: one book per commander, by the journal's own name.
+                self.book_for_cmdr(note.get("cmdr"))
                 self.extras_seen(note)
                 if self.note_prices(note):
                     continue
@@ -6288,12 +7877,16 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 self.rigs_on_vehicle(note)
                 self.earnings_note(self.earnings.observe(note))
                 self.extras_booked(note)
+            self.book_for_cmdr(attr(self.watcher, "cmdr", ""))
+            self.show_book()
             self.save_refined()
             self.show_tonnes()
             stage = laps.enter("Squadron")
             self.squad_sweep()
             stage = laps.enter("EDDN")
             self.eddn_sweep()
+            self.edsm_sweep()
+            self.follow_wanted()
             stage = laps.enter("Display")
             self.update_telemetry(self.game)
             # Back to Earnings for the readout as well as the bookkeeping.
@@ -6305,6 +7898,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 self._cards_at = time.time()
                 self.show_map_cards()
             self.post_discord_sessions()
+            self.post_discord_daily()
             self.follow_streamer()
             self.follow_perks()
             stage = laps.enter("Online reporting")
@@ -6314,8 +7908,12 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         finally:
             # Always, whatever the journal just did. Results are not the
             # game's business.
+            # 1.204: the next tick is booked first, so a fault in a
+            # follow-up below cannot stop the clock for good.
+            self._tick_job = self.after(700, self.tick)
             laps.enter("Follow-ups")
             self.collect_results()
+            self.want_own_sweep()
             self.persist_rigs()
             self.follow_bodies()
             self.follow_power()
@@ -6323,6 +7921,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             self.follow_land()
             self.follow_ledger()
             self.follow_stream()
+            self.follow_orders()
             self.follow_update()
             self.follow_input()
             try:
@@ -6343,10 +7942,15 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 self.trouble("Leaderboard", exc)
             try:
                 self.follow_crowd()
-                self.send_tonnes_catchup()
                 self.follow_now()
             except Exception as exc:
                 self.trouble("Community figures", exc)
+            try:
+                self.follow_twitch()
+                self.follow_moments()
+                self.follow_crew()
+            except Exception as exc:
+                self.trouble("Twitch", exc)
             try:
                 # The Rhino's loads, timed (1.10042): what it holds now.
                 # 1.202: the loads timed are this session's own.
@@ -6358,6 +7962,15 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 self.fill_cues()
             except Exception as exc:
                 self.trouble("Timing the Rhino load", exc)
+            try:
+                # 1.204: a rig down long enough to have probably filled. From
+                # the tick, so a parked Rhino is told too.
+                if getattr(attr(self, "game", None), "has_position", False):
+                    self.rig_recharge_check(self._rigs_here())
+                self.say_rigs_less()
+                self.rig_minutes_tick()
+            except Exception as exc:
+                self.trouble("Rig recharge", exc)
             try:
                 # 1.2: one of yours near you due a check; a new ribbon step.
                 self.due_cue()
@@ -6371,6 +7984,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             except Exception as exc:
                 self.trouble("Site marks", exc)
             try:
+                self.send_seen()
+            except Exception as exc:
+                self.trouble("Seen notes", exc)
+            try:
                 # 1.10040 (#145, #146, #153): the session's clock said, the
                 # sonar and the spoken directions.
                 self.follow_voice()
@@ -6378,7 +7995,6 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 self.trouble("Voice", exc)
             self.follow_presence()
             self.note_slow_tick(laps)
-            self._tick_job = self.after(700, self.tick)
 
     def note_slow_tick(self, laps):
         """One line in the app's log when a tick took a quarter of a second
@@ -6403,6 +8019,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         """The books closed a session. When the switch is on, and it is a Rhino
         session not yet sent for and ten minutes since the last, make the
         bundle in the background and send it. Never raises."""
+        self.note_badges(row)
         try:
             sid = TB.session_id(row)
             settings = attr(self, "settings", None)
@@ -6414,6 +8031,136 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             return self.start_tester_bundle()
         except Exception:
             return False
+
+    def note_badges(self, row):
+        """A session has closed (1.204): with badges switched on, work out
+        what the books and this session have earned, then have the journals
+        counted on the worker. Never raises."""
+        try:
+            settings = attr(self, "settings", None)
+            if not settings or not settings.get(BD.SWITCH):
+                return
+            gravity = None
+            if row.get("body") and attr(self, "game") is not None:
+                gravity = self.game.body_profile(row["body"]).get("gravity")
+            books = self.badge_books(row.get("cmdr"))
+            self.keep_badges(BD.earned(last=row, gravity=gravity,
+                                       wing=bool(self.wing_roster()), **books))
+            self.count_badges(books)
+        except Exception:
+            pass
+
+    def badge_books(self, cmdr=""):
+        """What the open books say for badges, as they stand now."""
+        rows = list(self.earnings.sessions)
+        extras = attr(self, "extras")
+        return {"rows": rows,
+                "deposits": list(getattr(attr(self, "store"), "deposits", None) or []),
+                "extras": {str(r.get("id")): extras.for_session(r.get("id")) for r in rows}
+                if extras is not None else {},
+                "cmdr": str(cmdr or attr(self, "_book_cmdr", "") or "")}
+
+    def count_badges(self, books=None):
+        """Old journals count: have them read on the worker, with badges
+        switched on. take_badge_count has the answer. Never raises."""
+        try:
+            settings = attr(self, "settings", None)
+            if not settings or not settings.get(BD.SWITCH):
+                return
+            books = self._badge_books = books or self.badge_books()
+            folder = getattr(attr(self, "watcher"), "directory", None)
+            store, cmdr = os.path.join(DATA_DIR, BT.FILE), books["cmdr"]
+            self.worker.submit(BD.COUNT_TAG,
+                               lambda: json.dumps(BT.tally(folder, store, cmdr)))
+        except Exception:
+            pass
+
+    def take_badge_count(self, ok, message):
+        """The journals' counts: add what they earn, and send the list when it
+        is new. Counting that failed leaves the books' badges. Never raises."""
+        try:
+            books = attr(self, "_badge_books")
+            settings = attr(self, "settings", None)
+            if books is None or not settings or not settings.get(BD.SWITCH):
+                return
+            tally = json.loads(message) if ok and message else None
+            self.keep_badges(BD.earned(tally=tally, **books))
+            self.send_badges()
+            window = attr(self, "settings_window")
+            if window is not None and window.winfo_exists():
+                window.show_badges()
+        except Exception:
+            pass
+
+    def keep_badges(self, found):
+        """Add `found` to what has been earned; the whole list, in order."""
+        got = set(found) | set(self.settings.get(BD.EARNED) or [])
+        names = [name for name in BD.ORDER if name in got]
+        if names != list(self.settings.get(BD.EARNED) or []):
+            self.settings[BD.EARNED] = names
+            self.save_settings()
+        return names
+
+    def send_badges(self):
+        """Give the member page the badges it does not have yet, or take them
+        down once the switch is off. Without a grant that holds, it goes when
+        the next one comes. Never raises."""
+        try:
+            names = BD.to_send(attr(self, "settings", None))
+            if names is None:
+                return False
+            sent = self.community.send_badges(self.board_cmdr(), self.perks_state().get("grant"), names)
+            if sent:
+                self._badges_sending = names
+            return sent
+        except Exception as exc:
+            self.trouble("Badges", exc)
+        return False
+
+    def take_badges(self, ok):
+        """The map's answer. Not taken: tried again after a later session,
+        with nothing said."""
+        names = attr(self, "_badges_sending")
+        if ok and names is not None:
+            self.settings[BD.SENT] = list(names)
+            self.save_settings()
+
+    def send_bundle_from_help(self):
+        """Help > Send a support bundle: made and sent once, for the press."""
+        if self.start_tester_bundle():
+            return self.say("Making a support bundle to send. The status line "
+                            "says when it has gone.")
+        return self.say("Could not start the support bundle.", RED)
+
+    def write_support_bundle(self):
+        """The bundle's path and '', or '' and what went wrong."""
+        path, problem = "", None
+        for folder in (os.path.join(documents_dir(), "EDSMT support"),
+                       os.path.join(DATA_DIR, "support")):
+            try:
+                path = SB.make_bundle(folder, DATA_DIR, dict(self.settings),
+                                      APP_VERSION, build_kind())
+                break
+            except OSError as caught:
+                problem = caught
+        return path, problem
+
+    def send_report(self, kind):
+        """Report a problem / Suggest an idea (1.204), from Help, the welcome
+        window and Settings: the support bundle made, a report to fill in put
+        on the clipboard, the bundle's folder and the Discord opened. The
+        bundle's path, or "" when it could not be made."""
+        path, _problem = self.write_support_bundle()
+        text = RPF.report_text(kind, SHOWN_VERSION, build_kind(), path)
+        try:
+            put_on_clipboard(self, text)
+        except Exception:
+            pass
+        if path:
+            SB.open_folder(path)
+        open_link(WL.DISCORD_URL)
+        self.say(RPF.status_words(kind, path), GREEN if path else AMBER)
+        return path
 
     def tester_folders(self):
         return [os.path.join(documents_dir(), "EDSMT support"),
@@ -6499,6 +8246,16 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         except Exception:
             return False
 
+    def say_journal_folder(self):
+        """Say once that the journal folder cannot be reached, and once that
+        it is back (1.204)."""
+        news = getattr(attr(self, "watcher"), "folder_news", None)
+        what = news() if callable(news) else None
+        if what == "gone":
+            self.say(FW.GONE_NOTE, AMBER)
+        elif what == "back":
+            self.say(FW.BACK_NOTE, GREEN)
+
     def follow_catch_up(self):
         """True while the journal is being read from the top on a thread of
         its own (1.10040, #276). The window carries on meanwhile and says how
@@ -6512,12 +8269,15 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         job = attr(self, "_catch_up", None)
         try:
             if job is None:
+                ready = getattr(watcher, "folder_ready", None)
+                if callable(ready) and not ready():
+                    return False
                 if getattr(watcher, "_journal", None) is not None or \
                         not getattr(watcher, "directory", None) or \
                         not CU.wants_thread(watcher.directory):
                     return False
                 job = self._catch_up = CU.CatchUp(
-                    JN.JournalWatcher(watcher.directory)).start()
+                    JN.JournalWatcher(watcher.directory, hold_folder=True)).start()
             if job.reader.directory != watcher.directory:
                 # Pointed at another folder in Settings meanwhile.
                 job.stop()
@@ -6581,7 +8341,43 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             self.trouble("Overlay", exc)
         finally:
             self.hologram_tick()
+            self.vr_tick()
             self.after(FAST_TICK_MS, self.fast_tick)
+
+    def vr_tick(self):
+        """1.204: bring the boxes in the headset into line with the boxes
+        on the screen. Does nothing at all while its switch is off. Never
+        raises."""
+        scope = attr(self, "vrscope", None)
+        if scope is None:
+            return VS.OFF
+        try:
+            if not scope.on() and scope.state == VS.OFF:
+                self.overlay.headset_up = False
+                return VS.OFF
+            boxes = [VS.Box(key, canvas, rect, screen, title="EDSMT %s" % title,
+                            alpha=solid, images=pictures)
+                     for key, title, canvas, rect, screen, solid, pictures
+                     in self.overlay.headset_boxes()] if scope.on() else []
+            state = scope.tick(boxes)
+            self.overlay.headset_up = state == VS.READY
+            return state
+        except Exception as exc:
+            self.trouble("Headset", exc)
+            return VS.FAILED
+
+    def vr_place_in_front(self):
+        """1.204: hang the headset's boxes in front of where the commander
+        is looking now, and keep that. A sentence saying what happened."""
+        scope = attr(self, "vrscope", None)
+        if scope is None or not scope.on():
+            return "Switch on Show the boxes in my headset and press Save first."
+        if scope.state != VS.READY:
+            return scope.status()
+        if scope.place_in_front() is None:
+            return "The headset did not say where it is. Put it on, look ahead and press again."
+        save_settings(self.settings)
+        return "Placed in front of you."
 
     # -- 1.10035 input: chat tags, from range, joystick, long press (inputmix.py)
 
@@ -6652,6 +8448,12 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                                      lambda n=n: self.rig_up(n, RK.SECOND))
         table["zoom"] = ("Scope zoom", self.cycle_scope_zoom)
         table["pin_skip"] = ("Rig planner", self.skip_pin)
+        table["stop_guiding"] = ("Guiding", self.stop_guiding_key)
+        table["worked_out"] = ("Depleted", self.mark_worked_out)
+        table["seen"] = ("Seen here", self.note_seen)
+        table["deposit_out"] = ("Deposit depleted", self.deposit_out_key)
+        table["twitch_prediction"] = ("Twitch prediction", self.twitch_prediction_key)
+        table["twitch_poll"] = ("Twitch poll", self.twitch_poll_key)
         table["sites"] = ("My sites", self.show_sites_key)
         table["wp_next"] = ("Survey waypoint", self.wp_next)
         table["wp_back"] = ("Survey waypoint", self.wp_back)
@@ -6695,6 +8497,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         rows = self.near_targets(system, body, centre, radius)
         survey = self.survey_view(system, body, centre, radius, quick=True)
         rigs = self.watch_rigs(state)
+        self.offer_rig_gone(rigs)
         rigs = self.rig_radar(state, rigs)
         self.draw_overlay(rows, state.heading or 0.0, centre=centre,
                           radius_m=radius, survey=survey, rigs=rigs, only=only)
@@ -6832,7 +8635,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             bits.append("density: %s" % state.detected_density)
         found = state.mining_signals()
         if found:
-            bits.append("DSS: %d mining location(s)" % found)
+            bits.append("DSS: %d mining signal(s)" % found)
         temp = state.body_temperature()
         if temp:
             bits.append("%.0f K" % temp)
@@ -6993,16 +8796,21 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
 
     def board_merits(self, note):
         """Merits the game paid for selling mined cargo go on the
-        leaderboard beside the commander's Power (1.10036). Not for a
-        commander who pressed Leave. Never raises."""
+        leaderboard beside the commander's Power (1.10036), with the
+        Powerplay switch on (1.204). Not for a commander who pressed Leave.
+        Never raises."""
         try:
             settings = attr(self, "settings", None) or {}
             community = attr(self, "community")
-            if community is None or not settings.get("leaderboard_optin", True):
+            if community is None or not settings.get("leaderboard_optin", True) \
+                    or not settings.get("leaderboard_powerplay", False):
                 return False
             report = LB.merits_report(note, getattr(attr(self, "watcher"), "power", ""),
                                       self.board_cmdr())
-            return bool(report) and bool(community.report_merits(report, tag=LB_MERITS_TAG))
+            if not report or not community.report_merits(report, tag=LB_MERITS_TAG):
+                return False
+            self.note_powerplay_shown(report["cmdr"])
+            return True
         except Exception:
             return False
 
@@ -7036,17 +8844,25 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         survey = attr(plan, "survey", None)
         trail = attr(plan, "trail", None) or (survey.get("trail")
                                               if isinstance(survey, dict) else None)
+        # 1.204 (row 816): a picture follows the map's own switches - no
+        # driven line when "Draw the line I have driven" is off, no golden
+        # circles when those are off.
+        settings = attr(self, "settings", None) or {}
+        if not settings.get("map_trail", True):
+            trail = None
         system, body = self.here()
         return {"rows": rows, "system": system, "body": body,
                 "signal": str(attr(plan, "signal", "") or ""),
                 "anchor": attr(plan, "signal_at", None), "survey": survey,
-                "rigs": rigs, "trail": trail}
+                "rigs": rigs, "trail": trail,
+                "golden": bool(settings.get("map_golden", True))}
 
-    def picture_now(self, when=None, save=True, path=None):
+    def picture_now(self, when=None, save=True, path=None, zoomed=False):
         """Draw the map as it is now and, with `save`, keep it in the
         pictures folder (or at `path`). Always answers with a dict: image,
         scene, path, name, why - why says in a sentence when there is no
-        picture. Never raises."""
+        picture. With `zoomed`, a map the commander has zoomed is drawn at
+        that zoom, with the gap between deposits written on it. Never raises."""
         out = {"image": None, "scene": None, "path": "", "name": "", "why": ""}
         ok, why = MI.pillow_status()
         if not ok:
@@ -7060,12 +8876,15 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         cmdr = ""
         if settings.get("community_share_cmdr_name", True):
             cmdr = str(getattr(attr(self, "watcher"), "cmdr", "") or "")
+        zoom = attr(attr(self, "plan", None), "_extent", None) if zoomed else None
         try:
             image, scene = MI.render_map(
                 inputs["rows"], system=inputs["system"], body=inputs["body"],
                 signal=inputs["signal"], anchor=inputs["anchor"],
                 survey=inputs["survey"], rigs=inputs["rigs"], trail=inputs["trail"],
-                cmdr=cmdr, when=when if when is not None else time.time(),
+                golden=inputs.get("golden", True), cmdr=cmdr, when=when if when is not None else time.time(),
+                extent_m=zoom or None, distances=bool(zoom),
+                ground=attr(attr(self, "plan", None), "ground", "") or "",
                 version=SHOWN_VERSION, colour=colour_for, golden_m=self.golden_radius())
             out.update(image=image, scene=scene, name=MI.picture_name(
                 inputs["system"], inputs["body"], inputs["signal"], when))
@@ -7112,9 +8931,12 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             self.say(out["why"], AMBER)
             return out
         try:
-            image, _scene = MI.render_map(rows, system=system, body=body, signal=spot or "",
-                                          cmdr="", when=time.time(), version=SHOWN_VERSION,
-                                          colour=colour_for, note=out["note"])
+            # >>> 1.204 Y row 445: the site card in the one look
+            image, _texts = SCD.render_site(rows, system=system, body=body, spot=spot or "",
+                                            when=time.time(), version=SHOWN_VERSION,
+                                            colour=colour_for, note=out["note"],
+                                            badge=SC.load_badge(os.path.join(IMAGES_DIR, LG.BADGE_SMALL)))
+            # <<< 1.204 Y row 445
             folder = MI.pictures_dir(DATA_DIR)
             out["path"] = MI.save_picture(image, os.path.join(folder, SCD.picture_name(system, body, spot)))
             MI.tidy_pictures(folder)
@@ -7154,7 +8976,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
 
     def save_map_picture(self):
         """Save map... : the picture, where the commander says."""
-        result = self.picture_now(save=False)
+        result = self.picture_now(save=False, zoomed=True)
         if result["image"] is None:
             return self.say(result["why"], AMBER)
         path = ""
@@ -7176,7 +8998,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
 
     def copy_map_picture(self):
         """Copy map: the picture on the Windows clipboard, and saved too."""
-        result = self.picture_now()
+        result = self.picture_now(zoomed=True)
         if result["image"] is None:
             return self.say(result["why"], AMBER)
         ok, why = MI.copy_to_clipboard(result["image"])
@@ -7473,6 +9295,12 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         try:
             name = note.get("event")
             merits = attr(self, "merits")
+            if name == "MarketSell":
+                # 1.204: a sale the Powerplay record is sure earns nothing
+                # is said so, and is left out of what is learnt.
+                record = attr(self, "powerbook")
+                if record is not None and record.sale_earns_nothing(note):
+                    note = dict(note, no_merits=True)
             if merits is not None and merits.observe(note):
                 merits.save()
                 self.say_sale_worked_out(merits.last_pair)
@@ -7537,6 +9365,26 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 out[name] = count
         return out
 
+    def mining_missions(self):
+        """(a line a material wanted, the words under them) for the mining
+        missions still running (miningmissions.py, 1.204). Never raises."""
+        try:
+            book, watcher = attr(self, "mission_book", None), attr(self, "watcher")
+            if book is None:
+                return [], ""
+            live = getattr(watcher, "missions", None)
+            if live is not None:
+                mark = (id(live), live.version)
+                if mark != self._missions_taken:
+                    self._missions_taken = mark
+                    if book.take(live):
+                        book.save()
+            rows, unknown = book.running(getattr(watcher, "cmdr", "") or "")
+            return MMS.lines(rows, self.hold_now()), MMS.unknown_words(unknown)
+        except Exception as exc:
+            self.trouble("Mining missions", exc)
+            return [], ""
+
     def jump_range(self):
         """Light years a jump: the setting if one is set, else what the
         ship's newest Loadout said. None when neither is known."""
@@ -7559,6 +9407,72 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             return sum(int(v or 0) for v in dict(holds.get(name) or {}).values()
                        if str(v).lstrip("-").isdigit() and int(v) > 0)
         return total("Ship"), total("SRV")
+
+    # -- the mining run (1.204): Profit or Merits, and where to sell ----------
+
+    def mining_run_goal(self):
+        """Profit, Merits, or "" while it has not been asked."""
+        return RUN.goal_of((attr(self, "settings", None) or {}).get(RUN.SETTING))
+
+    def mining_run(self, now=None):
+        """What This session's Mining run section says (RUN.recommend), for
+        what is aboard, from the prices and the Powerplay record in hand.
+        Worked out again when what it rests on changes, or every
+        MINING_RUN_EVERY_S. Never raises."""
+        goal = self.mining_run_goal()
+        picked = attr(self, "_run_picked", None)
+        watcher = attr(self, "watcher")
+        here = str(getattr(watcher, "system", "") or "")
+        book = attr(self, "powerbook")
+        now = time.time() if now is None else float(now)
+        try:
+            key = (goal, picked, here, self.sell_signature(),
+                   getattr(book, "revision", None), getattr(book, "power", ""))
+        except Exception:
+            key = None
+        cached = attr(self, "_run_cache", None)
+        if cached and key is not None and cached[0] == key \
+                and now - cached[1] < MINING_RUN_EVERY_S:
+            return cached[2]
+        try:
+            hold = self.aboard_for_sale()
+            origin = (book.hold_origin(hold) if book is not None and hold else "") or here
+            stations = SP.whole_hold(hold, self.sell_rows_for, top=0,
+                                     trends=attr(self, "trends", None)) \
+                if hold and goal else []
+            choices = RUN.options(goal, stations, book, attr(self, "merits"), hold,
+                                  here, origin)
+            plan = RUN.recommend(goal, choices, picked, book, origin,
+                                 self.star_position(), aboard=bool(hold))
+        except Exception as exc:
+            plan = {"goal": goal, "pick": None, "chosen": False, "options": [],
+                    "lines": ["Where to sell could not be worked out (%s)." % exc]}
+        self._run_cache = (key, now, plan)
+        return plan
+
+    def mining_run_pick(self):
+        """The station this run sells at - the suggestion, or the one chosen
+        - which Est. value and Est. merits use; None when not asked yet."""
+        if not self.mining_run_goal():
+            return None
+        return (self.mining_run() or {}).get("pick")
+
+    def pick_run_station(self, key=None):
+        """Choose the station to sell at ((system, station), folded), or
+        None for the suggestion again."""
+        self._run_picked = tuple(key) if key else None
+        self._run_cache = None
+
+    def set_mining_goal(self, goal):
+        """Remember what this run is for. A station chosen for the other
+        goal is let go."""
+        goal = RUN.goal_of(goal)
+        settings = attr(self, "settings", None)
+        if not isinstance(settings, dict) or settings.get(RUN.SETTING) == goal:
+            return
+        settings[RUN.SETTING] = goal
+        save_settings(settings)
+        self.pick_run_station(None)
 
     def one_stop(self, within_ly=None, top=3):
         """The stations that take the most of what is aboard, best first
@@ -7629,6 +9543,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         learnt off this commander's own sales, or None. Never raises."""
         out = {"hours": 0.0, "tonnes": 0, "t_hr": 0.0, "earned": 0.0,
                "value": 0.0, "cr_hr": 0.0, "merits_hr": None, "merits_unsold": None,
+               "trip_hours": 0.0, "trip_cr_hr": 0.0, "trip_merits_hr": None,
                "lines": [], "kinds": set()}
         if not run:
             return out
@@ -7638,9 +9553,18 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             hours = SV.session_hours(run)
             earned = float(SV.earned(run) or 0)
             value = earned
+            # 1.204: the station this run sells at, where one is in force:
+            # what it pays, not the best price seen anywhere.
+            picker = getattr(self, "mining_run_pick", None)
+            try:
+                pick = picker() if picker is not None else None
+            except Exception:
+                pick = None
+            out["run_pick"] = pick
             for name, tonnes in sorted(mined.items(), key=lambda kv: -kv[1]):
                 left = max(0, int(tonnes) - int(sold.get(SV.fold(name), 0)))
-                price, row, how = self.best_price(name)
+                there = RUN.price_for(pick, name)
+                price, row, how = (there, None, "run") if there else self.best_price(name)
                 if left and how:
                     out["kinds"].add(how)
                 value += left * price
@@ -7651,13 +9575,25 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             out.update(hours=hours, tonnes=sum(mined.values()), earned=earned,
                        value=value, t_hr=SV.tonnes_per_hour(run),
                        cr_hr=value / hours if hours > 0 else 0.0)
+            # 1.204 (row 798): the whole trip - search and flight included.
+            trip = SV.trip_hours(run)
+            out.update(trip_hours=trip,
+                       trip_cr_hr=value / trip if trip > 0 else 0.0)
             merits = attr(self, "merits")
             if merits is not None and hours > 0:
                 # Each commodity at its own learnt rate (1.10035).
-                earnt = session_merits(merits, out["lines"], sold, earned)
+                # 1.204: nothing unsold counts where this run sells for none.
+                counted = out["lines"] if (pick or {}).get("counts") is not False \
+                    else [dict(line, worth=0) for line in out["lines"]]
+                earnt = session_merits(merits, counted, sold, earned)
                 out["merits_hr"] = earnt / hours if earnt else None
+                out["trip_merits_hr"] = earnt / trip if earnt and trip > 0 else None
             # 1.202: what the tonnes not yet sold should earn, for Est. merits.
-            out["merits_unsold"] = unsold_merits(merits, out["lines"], sold)
+            # 1.204: at the station this run sells at, when it is known
+            # whether a sale there counts.
+            at_run = RUN.unsold_merits(merits, out["lines"], sold, pick)
+            out["merits_unsold"] = at_run if at_run is not None \
+                else unsold_merits(merits, out["lines"], sold)
         except Exception:
             return out
         return out
@@ -8066,6 +10002,12 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         system, body = self.here()
         world = self.planet_class()
         moved = (system, body) != self._known_body
+        # 1.204: the DSS counting this body's mining locations redraws the
+        # signals list, which says how many there are.
+        counted = self.mining_count(body)
+        if not moved and counted != attr(self, "_known_count", 0):
+            self.refresh_locations()
+        self._known_count = counted
         if not moved and world == attr(self, "_known_world"):
             return False
         self._known_body = (system, body)
@@ -8111,16 +10053,13 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         live = state is not None and state.has_position and bool(system and body)
 
         if live:
-            radius = state.radius_m or 1e6
+            known = state.radius_m
+            radius = known or 1e6
             centre = (state.lat, state.lon)
             heading = state.heading or 0.0
             caption = "%s   signal %s" % (body, self.signal())
             world = state.body_profile()
-            extra = [bit for bit in (world["planet_class"],
-                                     "%sg" % world["gravity"] if world["gravity"] else "",
-                                     "%sK" % int(float(world["temperature_k"]))
-                                     if world["temperature_k"] else "",
-                                     world["volcanism"]) if bit]
+            extra = caption_world(world)
             if extra:
                 caption += "   " + "  ".join(extra)
         else:
@@ -8128,12 +10067,14 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             # deposits instead of drawing nothing, so a find can still be
             # found and corrected.
             centre = self.centre_of_record(system, body)
+            self.plan.ground = self.ground_here()
             if centre is None:
                 self.plan.show([], caption="waiting for a surface position")
                 self.draw_overlay([], 0.0)
                 self.refresh_location_note()
                 return
-            radius = 1e6
+            known = STR.body_radius(self.store, system, body)
+            radius = known or 1e6
             heading = 0.0
             caption = "%s   signal %s   (not in an SRV - showing what is " \
                       "recorded here)" % (body, self.signal())
@@ -8148,15 +10089,37 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         if live:
             self.track_survey(state)
         rigs = self.watch_rigs(state) if live else None
+        self.offer_rig_gone(rigs)
         rigs = self.rig_radar(state, rigs)
         survey = self.survey_view(system, body, centre, radius)
         self.plan.map_prefs = self.map_prefs(prices=True)
         self.plan.guidance = self.guidance_view(state, centre, radius) if live else None
+        # With the body's size unknown, 1e6 only spaces the marks out: no
+        # position and no distance is read off it.
+        self.plan.fix = (centre, radius) if known else None
+        self.plan.radius_known = bool(known)
+        # 1.204: what the pointer's distance and bearing are measured from.
+        logged = None if live else self.store.location(system, body, self.signal())
+        self.plan.measured_from = "you" if live else (
+            "the signal" if (logged or {}).get("lat") not in (None, "")
+            else "the middle of the finds")
+        self.plan.cursor_on = bool(self.settings.get("map_cursor_readout", True))
+        self.plan.ground = self.ground_here()
         # The map's title, as streamer mode lets a stream see it.
         caption = self.hide_names(caption)
         # Where the map is drawn from, for a planning circle put down on it.
         self._map_here = (system, body, centre, radius) if live else None
         self.plan.planning_ring = self.planning_offset(system, body, centre, radius) if live else None
+        self.plan.drop_marks = self.drop_offsets(self._map_here)
+        marks = FM.offsets(self.settings.get("free_marks"), system, body, centre[0],
+                           centre[1], radius) if live else []
+        self.plan.free_marks = marks
+        self.plan.fixed_centre = bool(self.settings.get("map_fixed_centre"))
+        self.plan.heading_up = bool(self.settings.get("map_heading_up")) and live
+        self.plan.craft = self.craft_now(state) if live else ""
+        self.plan.altitude_m = attr(state, "altitude", None) if live else None
+        if isinstance(attr(self, "overlay", None), OV.Overlay):
+            self.overlay.free_marks = marks
         self.plan.show(rows, heading=heading, caption=caption, survey=survey,
                        rigs=rigs, signal=self.signal(),
                        anchor=self.site_offset(system, body, self.signal(),
@@ -8169,6 +10132,13 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                           survey=survey if live else None,
                           rigs=rigs)
         self.refresh_location_note()
+
+    def ground_here(self):
+        """Which ground texture the map wears, "" with the switch off. The
+        body's class is the one follow_body() keeps in step."""
+        if not (attr(self, "settings", None) or {}).get("map_ground", True):
+            return ""
+        return GTX.kind_of(attr(self, "_known_world", None))
 
     def centre_of_record(self, system, body):
         """The middle of what is recorded on this body, or None if nothing is.
@@ -8216,6 +10186,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             for name in self.store.offered(row):
                 if name not in offered:
                     offered.append(name)
+        # 1.204: and what other commanders have seen on it.
+        for found in self.seen_on(system, body).values():
+            offered += [name for name, _n in found if name not in offered]
         # What has actually been dug up here counts as much as what the game
         # said would be. A signal can list Magnesite and then hand you
         # Periclase dunite, Samarium and Copper - and if the box only ever
@@ -8235,7 +10208,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         # body offers stays whatever the ticks.
         others = MT.offered([c for c in SV.KNOWN_COMMODITIES if c not in offered],
                             attr(self, "settings", None) or {})
-        possible, elsewhere = SV.for_body(others, self.planet_class())
+        possible, elsewhere = SV.for_body(others, self.planet_class(),
+                                          self.volcanism_here())
         names = (offered
                  + SV.by_value(possible, self.prices)
                  + SV.by_value(elsewhere, self.prices))
@@ -8263,6 +10237,23 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         for row in reversed(self.store.at(system, body)):
             if row.get("planet_class"):
                 return row["planet_class"]
+        return ""
+
+    def volcanism_here(self):
+        """The journal's Volcanism for the body under us, "None" for a body
+        described with none, "" when it has not been described."""
+        state = self.game
+        if state is not None:
+            try:
+                profile = state.body_profile() or {}
+            except Exception:
+                profile = {}
+            if profile.get("volcanism"):
+                return profile["volcanism"]
+        system, body = self.here()
+        for row in reversed(self.store.at(system, body)):
+            if row.get("volcanism"):
+                return row["volcanism"]
         return ""
 
     def commodity_typed(self, _event=None):
@@ -8302,6 +10293,78 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         if chosen:
             self.location_box.set(chosen)
 
+    def expected_sites(self, body, rows):
+        """The line over the signals list, or "" when the game has not
+        counted this body's mining locations."""
+        return SV.expected_line(len({SV.fold(r.get("location")) for r in rows}),
+                                self.mining_count(body))
+
+    def mining_count(self, body):
+        """How many mining locations the game counted on a body of this
+        system, or 0 when it has not said. Never raises."""
+        try:
+            return int(self.watcher.mining_signals(body) or 0) if body else 0
+        except Exception:
+            return 0
+
+    def _card_room(self):
+        """The height the stat cards may take: what is left once the map has
+        MAP_LEAST_H. None before the window has a size."""
+        try:
+            height = self.plan.master.winfo_height()
+            if height <= 1:
+                return None
+            scale = ctk.ScalingTracker.get_widget_scaling(self.map_band.cards[MAP_CARDS[0]][0])
+            return int(height - (MAP_LEAST_H + 26) * scale)
+        except Exception:
+            return None
+
+    def _fit_rail(self, _event=None):
+        """The pad is pinned under the rail's lists while there is height for
+        both. Where there is not, it goes into the scrolled page, first, so
+        MARK DEPOSIT is there without scrolling and the lists follow: pinned,
+        it cut its own top off and left the lists nothing."""
+        try:
+            pinned, rail = self._pinned, self._rail_scroll
+            room = self.rail_frame.winfo_height()
+            if room <= 1:
+                return
+            scale = ctk.ScalingTracker.get_widget_scaling(self.rail_frame)
+            short = room - pinned.winfo_reqheight() < RAIL_LEAST_H * scale
+            if short == self._pad_scrolls:
+                return
+            self._pad_scrolls = short
+            pinned.pack_forget()
+            if short:
+                pinned.pack(in_=rail, fill="x", before=self._rail_under_pad)
+                rail._parent_canvas.yview_moveto(0)
+                # Over the rail's canvas, which it now sits inside.
+                pinned.tk.call("raise", pinned._w)
+            else:
+                pinned.pack(side="bottom", fill="x", before=rail._parent_frame)
+                rail._parent_canvas.yview_moveto(0)
+        except Exception as exc:
+            self.trouble("Fitting the left rail", exc)
+
+    def _wrap_status(self, _event=None):
+        """A long line on the status strip goes onto a second line (1.204).
+        It never takes more than STATUS_LINES of them from the map: the rest
+        of a longer one is in its tip."""
+        try:
+            width = FIT.wrap_width(self.status.winfo_width(),
+                                  ctk.ScalingTracker.get_widget_scaling(self.status), 8, least=80)
+            if int(self.status.cget("wraplength")) != width:
+                self.status.configure(wraplength=width)
+            whole = attr(self, "_status_whole")
+            if whole:
+                shown = FIT.fit_lines(whole, chrome_font(F_READOUT, self.status)[1].measure,
+                                      self.status.winfo_width() - grown(12), STATUS_LINES)
+                self._status_note.text = whole if shown != whole else ""
+                if self.status.cget("text") != shown:
+                    self.status.configure(text=shown)
+        except Exception:
+            pass
+
     def refresh_locations(self):
         self.refresh_signal_box()
         for widget in self.location_box_list.winfo_children():
@@ -8312,6 +10375,17 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                          font=F_SMALL, text_color=DIM).pack(pady=8)
             return
         rows = self.store.locations_on(system, body)
+        # 1.204: how many the game counted on this body, beside yours.
+        expected = self.expected_sites(body, rows)
+        if expected:
+            ctk.CTkLabel(self.location_box_list, text=expected, font=F_SMALL,
+                         text_color=TEXT, anchor="w").pack(fill="x", padx=6, pady=(2, 2))
+        # 1.204: locations only other commanders have noted something at.
+        seen = SNT.elsewhere_line(self.seen_on(system, body), [r["location"] for r in rows])
+        if seen:
+            ctk.CTkLabel(self.location_box_list, text=seen, font=F_SMALL, text_color=TEXT,
+                         anchor="w", justify="left", wraplength=300).pack(
+                             fill="x", padx=6, pady=(2, 2))
         if not rows:
             ctk.CTkLabel(self.location_box_list,
                          text="No signals logged on this body yet.\n"
@@ -8347,6 +10421,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             else:
                 listed = "no list recorded"
             text = "Signal %s   %s   %s" % (number, marked, listed)
+            if not SAD.placed(row):
+                text = "Signal %s   %s   %s" % (number, SAD.NO_POSITION, listed)
 
             line = ctk.CTkFrame(self.location_box_list, fg_color="transparent")
             line.pack(fill="x", pady=1)
@@ -8366,11 +10442,13 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 **BTN_GHOST,
                 command=lambda r=row: self.edit_location(r)
             ).pack(side="right", padx=(4, 0))
-            ctk.CTkButton(
+            pick = ctk.CTkButton(
                 line, text=text, anchor="w", height=28, font=F_SMALL,
                 **(BTN_PRIMARY if live else BTN_ROW),
                 command=lambda n=number: self.choose_signal(n)
-            ).pack(side="left", fill="x", expand=True)
+            )
+            pick.pack(side="left", fill="x", expand=True)
+            shorten_to_fit(pick, text, F_SMALL)
 
     def edit_location(self, row):
         """Correct or remove a mining location signal."""
@@ -8420,11 +10498,12 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         box = self.deposit_list
         if box is None:
             return
-        for widget in box.winfo_children():
-            widget.destroy()
         system, body = self.here()
         signal = self.signal()
         rows = self.store.at(system, body, signal) if system and body else []
+        # 1.204: the same order as the Sites window - top patch first, most
+        # rigs first, worked out last - so every list of deposits agrees.
+        rows = self.in_patch_order(rows, system, body, signal)
         strays = self.stray_deposits(system, body, signal)
         # 1.10038: what other commanders found in this signal, under yours.
         # On a body where you have marked nothing yet, this is what the
@@ -8435,6 +10514,11 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 theirs = self.zone_finds(system, body, signal)[1]
             except Exception as exc:
                 self.trouble("Shared finds in this signal", exc)
+        # 1.204: the same rows as are on screen, and only the pick differs.
+        if self._deposits_as_built(box, (system, body, signal, rows, strays, theirs)):
+            return
+        for widget in box.winfo_children():
+            widget.destroy()
         header = self.deposit_header
         if header is not None:
             header.configure(text="SIGNAL %s  (%d)%s" % (
@@ -8447,6 +10531,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                          justify="left").pack(pady=8, padx=6, anchor="w")
             self._show_strays(box, strays, signal)
             self._show_shared(box, theirs)
+            self._deposit_list_done()
             return
         chosen = (self.selected or {}).get("id")
         for row in rows:
@@ -8462,25 +10547,90 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             if spent:
                 # 1.201: "depleted 21 Nov", in the amount's place.
                 bits.append(RG.tag(row).replace("DEPLETED", "depleted"))
+            if SV.own_note(row.get("notes")):
+                # 1.204: your own note is on this one - edit shows it.
+                bits.append("note")
             live = row.get("id") == chosen
 
             line = ctk.CTkFrame(box, fg_color="transparent")
             line.pack(fill="x", pady=1)
             # Fixed-width button packed FIRST, so a long label cannot push it
             # off the edge - the same trap the signal rows fell into.
-            ctk.CTkButton(
+            edit = ctk.CTkButton(
                 line, text="edit", width=48, height=28, font=F_SMALL,
                 **BTN_GHOST,
                 command=lambda r=row: self.edit_deposit(r)
-            ).pack(side="right", padx=(4, 0))
-            ctk.CTkButton(
+            )
+            edit.pack(side="right", padx=(4, 0))
+            name = tip(ctk.CTkButton(
                 line, text="  ".join(bits), anchor="w", height=28,
                 font=F_SMALL,
                 **(BTN_PRIMARY if live else BTN_ROW),
                 command=lambda r=row: self.pick_deposit(r)
-            ).pack(side="left", fill="x", expand=True)
+            ), "Right-click to set how the terrain drives.")
+            name.pack(side="left", fill="x", expand=True)
+            self._deposit_row_built(row, name)
+            for button in (name, edit):
+                button.bind("<Button-3>", lambda event, r=row: self.terrain_menu(
+                    self, r).tk_popup(event.x_root, event.y_root))
         self._show_strays(box, strays, signal)
         self._show_shared(box, theirs)
+        self._deposit_list_done()
+
+    def _deposits_as_built(self, box, shown):
+        """True when the list on screen was built from exactly `shown` and
+        only which row is picked has changed (1.204): the row that was lit
+        and the row that is now are recoloured, and nothing is built again.
+        Driving onto another deposit of yours picks it, and every row of
+        the list was destroyed and made again each time. False - after
+        noting what the list is about to be built from - whenever anything
+        it shows differs, so it is built as it always was. Never raises.
+
+        The rows have to be the very same records, in the same order, and
+        to read the same but for when they were last checked or changed:
+        arriving at a deposit writes those two times into it, and no row
+        shows either."""
+        chosen = (attr(self, "selected") or {}).get("id")
+        try:
+            records = [row for part in shown[3:] for row in part]
+            reads = [[(key, value) for key, value in row.items()
+                      if key not in ("checked_at", "updated")] for row in records]
+            made_from = repr((shown[:3], [len(part) for part in shown[3:]], reads,
+                              self.key("deposit", "MARK DEPOSIT"),
+                              BTN_PRIMARY, BTN_ROW,
+                              [(text, lit) for text, _c, lit in
+                               self.mark_buttons(shown[0], shown[1], shown[2])]
+                              if shown[5] and shown[0] and shown[1] else None))
+            kept = attr(self, "_deposit_rows")
+            if kept and kept["done"] and kept["from"] == made_from and kept["box"] is box \
+                    and len(kept["records"]) == len(records) \
+                    and all(a is b for a, b in zip(kept["records"], records)) \
+                    and box.winfo_children() \
+                    and all(button.winfo_exists() for _id, button in kept["buttons"]):
+                for row_id, button in kept["buttons"]:
+                    lit = row_id == chosen
+                    if lit != (row_id == kept["chosen"]):
+                        button.configure(**(BTN_PRIMARY if lit else BTN_ROW))
+                kept["chosen"] = chosen
+                return True
+            self._deposit_rows = {"from": made_from, "box": box, "buttons": [],
+                                  "chosen": chosen, "records": records, "done": False}
+        except Exception:
+            self._deposit_rows = None
+        return False
+
+    def _deposit_row_built(self, row, button):
+        """A row's button, kept so a new pick can recolour it (1.204)."""
+        kept = attr(self, "_deposit_rows")
+        if kept:
+            kept["buttons"].append((row.get("id"), button))
+
+    def _deposit_list_done(self):
+        """Every row is up (1.204). Until then a list that failed part of
+        the way is built again next time, not kept."""
+        kept = attr(self, "_deposit_rows")
+        if kept:
+            kept["done"] = True
 
     def _show_shared(self, box, theirs):
         """Other commanders' finds in this signal, one row each: pick one
@@ -8497,7 +10647,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         if system and body:
             line = tk.Frame(box, bg=PANEL, bd=0)
             line.pack(fill="x", padx=6, pady=(0, 2))
-            tk.Label(line, text="This site:", font=F_SMALL, fg=DIM, bg=PANEL,
+            tk.Label(line, text="This site:", font=tk_font(F_SMALL, line), fg=DIM, bg=PANEL,
                      bd=0).pack(side="left", padx=(0, 4))
             for text, command, lit in self.mark_buttons(system, body, self.signal()):
                 mini_button(line, text, command, lit).pack(side="left", padx=2)
@@ -8510,12 +10660,14 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             bits.append("- %s" % (row.get("cmdr") or ANONYMOUS))
             line = ctk.CTkFrame(box, fg_color="transparent")
             line.pack(fill="x", pady=1)
-            ctk.CTkButton(
+            button = ctk.CTkButton(
                 line, text="  ".join(bits), anchor="w", height=28,
                 font=F_SMALL,
                 **(BTN_PRIMARY if row.get("id") == chosen else BTN_ROW),
                 command=lambda r=row: self.pick_deposit(r)
-            ).pack(side="left", fill="x", expand=True)
+            )
+            button.pack(side="left", fill="x", expand=True)
+            self._deposit_row_built(row, button)
 
     def stray_deposits(self, system, body, signal):
         """Finds right here, filed under some other signal's number.
@@ -8771,6 +10923,459 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             self.trouble("Live status", exc)
             return False
 
+    # -- 1.204: Twitch (twitchlink.py) ------------------------------------
+
+    def twitch_hub(self):
+        """The Twitch link for the application id now in Settings; a new one
+        when the id has been changed. Nothing is sent from here."""
+        settings = attr(self, "settings", None) or {}
+        cid = str(settings.get("twitch_client_id") or "").strip() or TW.CLIENT_ID
+        hub = attr(self, "_twitch", None)
+        if hub is None or hub.client.client_id != cid:
+            if hub is not None:
+                hub.stop_listening()
+            client = TW.Client(cid, TW.TokenStore(DATA_DIR), TW.HttpTransport())
+            hub = self._twitch = TW.Hub(lambda: self.settings, client,
+                                        ledger=TW.SubLedger(DATA_DIR),
+                                        book=TW.RewardBook(DATA_DIR))
+        return hub
+
+    def twitch_find(self, record):
+        """A find was marked: a stream marker and a clip, if switched on.
+        A job for the worker; never raises."""
+        try:
+            settings = attr(self, "settings", None) or {}
+            if not (TW.feature_on(settings, "markers") or TW.feature_on(settings, "clips")):
+                return False
+            hub = self.twitch_hub()
+            fields = {key: (record or {}).get(key) for key in ("commodity", "amount", "rigs")}
+            self.worker.submit(TW.TAG, lambda: json.dumps(hub.on_find(fields)))
+            return True
+        except Exception as exc:
+            self.trouble("Twitch", exc)
+            return False
+
+    def twitch_sign_in(self):
+        """The Sign in button: ask Twitch for a code for the features that
+        are switched on, and say where to enter it."""
+        try:
+            hub = self.twitch_hub()
+            scopes = TW.scopes_for(attr(self, "settings", None) or {})
+            if not hub.client.configured:
+                self.say(TW.NOT_SET_UP, AMBER)
+                return False
+            if not scopes:
+                self.say("Switch on a Twitch feature first; EDSMT asks Twitch only for what those need.", AMBER)
+                return False
+            self.worker.submit(TW.TAG, lambda: json.dumps(
+                {"device": hub.client.device_start(scopes)}))
+            return True
+        except Exception as exc:
+            self.trouble("Twitch", exc)
+            return False
+
+    def twitch_sign_out(self):
+        """Forget the Twitch sign-in held here."""
+        try:
+            hub = self.twitch_hub()
+            self._twitch_device = None
+
+            def job():
+                hub.sign_out()
+                return json.dumps({"signed_out": True})
+            # Off the window's thread: the rewards come off the channel first.
+            self.worker.submit(TW.TAG, job)
+            self.say("Signing out of Twitch.", MUTED)
+        except Exception as exc:
+            self.trouble("Twitch", exc)
+
+    def twitch_set_title(self):
+        """The Set stream title button: the title made from what a stream
+        may see now, and the category, whichever is switched on, sent once.
+        Never raises."""
+        try:
+            settings = attr(self, "settings", None) or {}
+            title, category = TW.feature_on(settings, "title"), TW.feature_on(settings, "category")
+            if not (title or category):
+                self.say("Switch on the stream title in Settings > Streamer > Twitch first, then sign in.", AMBER)
+                return False
+            hub = self.twitch_hub()
+            text = TW.title_text(settings.get("twitch_title_pattern"), self.stream_now())
+
+            def job():
+                out = []
+                if title:
+                    out.append(hub.set_title(text))
+                if category:
+                    out.append(hub.set_category())
+                return json.dumps([item for item in out if item] or [{
+                    "ok": False, "what": "Stream title", "detail": "sign in to Twitch first"}])
+            self.worker.submit(TW.TAG, job)
+            return True
+        except Exception as exc:
+            self.trouble("Twitch", exc)
+            return False
+
+    # What is worth finding again on the video, and what is put to viewers.
+
+    def twitch_moment(self, kinds, text, records=()):
+        """A record, a lost rig or the end of a session: a job for the
+        worker when a switch wants it (TW.Hub.on_moment). Never raises."""
+        try:
+            settings = attr(self, "settings", None) or {}
+            wanted = [kind for kind in kinds if TW.feature_on(settings, "mark_" + kind)]
+            if not wanted and not (records and (TW.feature_on(settings, "clip_record")
+                                                or TW.feature_on(settings, "announce"))):
+                return False
+            hub = self.twitch_hub()
+            cmdr = str(getattr(attr(self, "watcher"), "cmdr", "") or "")
+            self.worker.submit(TW.TAG, lambda: json.dumps(hub.on_moment(kinds, text, cmdr, records)))
+            return True
+        except Exception as exc:
+            self.trouble("Twitch", exc)
+            return False
+
+    def follow_moments(self, now=None):
+        """Every few seconds, with a switch that wants it on or a question
+        out to viewers: has this session passed a record, or ended? Never
+        raises."""
+        try:
+            now = time.time() if now is None else now
+            if now - attr(self, "_moments_at", 0.0) < 5.0:
+                return False
+            self._moments_at = now
+            settings = attr(self, "settings", None) or {}
+            asked = attr(self, "_twitch_asked", None)
+            if asked is not None:
+                session, have, _rate = self.twitch_session(now)
+                TW.answer_now(asked, session, have, now)     # keeps "reached"
+            if not any(TW.feature_on(settings, key)
+                       for key in ("mark_record", "mark_end", "clip_record", "announce")):
+                self._moments = None
+                return False
+            watch = attr(self, "_moments", None)
+            if watch is None:
+                watch = self._moments = REC.Watch()
+            row, running = self.card_session(now)
+            records, ended = watch.step(self.earnings.recent(), row, running)
+            if not records and not ended:
+                return False
+            kinds = (("record",) if records else ()) + (("end",) if ended else ())
+            words = []
+            if ended:
+                words.append("Session ended, {:,} t mined".format(
+                    int(sum(SV.unpack_counts(row.get("mined")).values()))))
+            if records:
+                words.append("Record: " + "; ".join(records))
+            return self.twitch_moment(kinds, ". ".join(words), records)
+        except Exception as exc:
+            self.trouble("Twitch", exc)
+            return False
+
+    def twitch_session(self, now):
+        """(session, tonnes mined, tonnes an hour) for a question to viewers:
+        the session in progress, or the last one while it is being settled.
+        The rate is 0 until there are ten minutes to go by."""
+        row, running = self.card_session(now)
+        if row is None:
+            return "", 0, 0.0
+        have = sum(SV.unpack_counts(row.get("mined")).values())
+        hours = SV.session_hours(row)
+        rate = have / hours if running and hours * 3600.0 >= REC.LEAST_S else 0.0
+        return str(row.get("started") or ""), int(have), rate
+
+    def twitch_ask(self, kind, now=None):
+        """Put the session's question to viewers, as a prediction or a poll.
+        Only ever from a press. True when it went to Twitch. Never raises."""
+        try:
+            now = time.time() if now is None else now
+            settings = attr(self, "settings", None) or {}
+            poll = kind == "polls"
+            if not TW.feature_on(settings, kind):
+                self.say("Switch on polls in Settings > Streamer > Twitch first, then sign in." if poll else
+                         "Switch on predictions in Settings > Streamer > Twitch first, then sign in.", AMBER)
+                return False
+            session, have, rate = self.twitch_session(now)
+            if not session or not self.card_session(now)[1]:
+                self.say("Nothing to ask viewers yet: start mining first.", AMBER)
+                return False
+            target = TW.ask_target(SO.parse_goal(settings.get("stream_goal_t")), have, rate)
+            if not target:
+                self.say("Nothing to ask viewers yet: set a session goal in Settings > Streamer, "
+                         "or mine for ten minutes.", AMBER)
+                return False
+            hub = self.twitch_hub()
+            words = TW.question(target)
+            asked = {"session": session, "target": target, "until": now + TW.ASK_WITHIN_S}
+
+            def job():
+                start = hub.start_poll if poll else hub.start_prediction
+                result = start(words, (TW.YES, TW.NO))
+                if result and result.get("ok"):
+                    if poll:
+                        self._twitch_poll_until = now + TW.ASK_WINDOW_S
+                    else:
+                        self._twitch_asked = asked
+                return json.dumps([result or {"ok": False, "what": "Poll" if poll else "Prediction",
+                                              "detail": "sign in to Twitch first"}])
+            self.worker.submit(TW.TAG, job)
+            return True
+        except Exception as exc:
+            self.trouble("Twitch", exc)
+            return False
+
+    def twitch_settle(self, answer):
+        """Settle the prediction as TW.YES or TW.NO, or cancel it with None.
+        Only ever from a press. Never raises."""
+        try:
+            if not TW.feature_on(attr(self, "settings", None) or {}, "predictions"):
+                self.say("Switch on predictions in Settings > Streamer > Twitch first, then sign in.", AMBER)
+                return False
+            hub = self.twitch_hub()
+
+            def job():
+                result = hub.end_prediction(answer)
+                if hub.prediction is None:
+                    self._twitch_asked = None
+                return json.dumps([result or {"ok": False, "what": "Prediction",
+                                              "detail": "sign in to Twitch first"}])
+            self.worker.submit(TW.TAG, job)
+            return True
+        except Exception as exc:
+            self.trouble("Twitch", exc)
+            return False
+
+    def twitch_end_poll(self):
+        """End the poll early. Only ever from a press. Never raises."""
+        try:
+            if not TW.feature_on(attr(self, "settings", None) or {}, "polls"):
+                self.say("Switch on polls in Settings > Streamer > Twitch first, then sign in.", AMBER)
+                return False
+            hub = self.twitch_hub()
+            self._twitch_poll_until = 0.0
+            self.worker.submit(TW.TAG, lambda: json.dumps([hub.end_poll() or {
+                "ok": False, "what": "Poll", "detail": "sign in to Twitch first"}]))
+            return True
+        except Exception as exc:
+            self.trouble("Twitch", exc)
+            return False
+
+    def twitch_prediction_key(self, now=None):
+        """The prediction key: the first press starts one; the next settles
+        it by the session once the answer is known, and until then says how
+        it stands."""
+        now = time.time() if now is None else now
+        asked = attr(self, "_twitch_asked", None)
+        if asked is None:
+            return self.twitch_ask("predictions", now)
+        session, have, _rate = self.twitch_session(now)
+        answer = TW.answer_now(asked, session, have, now)
+        if answer is not None:
+            return self.twitch_settle(answer)
+        if asked["session"] != session:
+            self.say("The prediction was about a session that is over. Settle or cancel it in "
+                     "Settings > Streamer > Twitch.", AMBER)
+            return False
+        self.say("The prediction is still open: {:,} of {:,} t, {} minutes left. To settle or cancel it now, "
+                 "use Settings > Streamer > Twitch.".format(
+                     have, asked["target"], max(1, int((asked["until"] - now + 59) // 60))), AMBER)
+        return False
+
+    def twitch_poll_key(self, now=None):
+        """The poll key: start one, or end the one that is running."""
+        now = time.time() if now is None else now
+        if now < attr(self, "_twitch_poll_until", 0.0):
+            return self.twitch_end_poll()
+        return self.twitch_ask("polls", now)
+
+    def follow_twitch(self, now=None):
+        """About every three seconds, with a Twitch feature switched on (or a
+        sign-in waiting for its code): check the sign-in hourly, read chat,
+        answer commands, post "live and mining". One job at a time. Never
+        raises."""
+        now = time.time() if now is None else now
+        settings = attr(self, "settings", None) or {}
+        device = attr(self, "_twitch_device", None)
+        crew_on = bool(settings.get(CC.SETTING))
+        if not TW.anything_on(settings) and device is None and not self.twitch_hub().busy():
+            self._crew_live = False
+            return False
+        if now - attr(self, "_twitch_at", 0.0) < 3.0 or attr(self, "_twitch_busy", False):
+            return False
+        self._twitch_at = now
+        hub = self.twitch_hub()
+        if not hub.client.configured:
+            hub.ready(TW.features_on(settings)[0] if TW.features_on(settings) else "markers")
+            self.take_twitch(True, json.dumps([]))
+            return False
+        cmdr = str(getattr(attr(self, "watcher"), "cmdr", "") or "")
+        stream = self.stream_now(now) if TW.feature_on(settings, "announce") or \
+            TW.feature_on(settings, "chat_commands") else {}
+        status = {}
+        if TW.feature_on(settings, "chat_commands"):
+            status = NS.build(stream or self.stream_now(now),
+                              ship_type=UC.ship_shown(self.journal_value("ship_label"), self.journal_value("ship_type")),
+                              ship_name=self.journal_value("ship_name"),
+                              ranks=NS.rank_names(self.journal_value("ranks", None)),
+                              version=APP_VERSION)
+        mining = bool(((stream or {}).get("session") or {}).get("running"))
+        self._twitch_busy = True
+
+        def job():
+            out = []
+            try:
+                dev = attr(self, "_twitch_device", None)
+                if dev is not None and now - dev.get("polled", 0.0) >= float(dev.get("interval") or 5):
+                    dev["polled"] = now
+                    state, why = hub.client.device_poll(dev)
+                    if state == "ok":
+                        self._twitch_device = None
+                        out.append({"ok": True, "what": "Twitch",
+                                    "detail": "signed in as %s" % (hub.client.login or "you")})
+                    elif state == "failed":
+                        self._twitch_device = None
+                        out.append({"ok": False, "what": "Twitch sign-in", "detail": why})
+                if hub.client.signed_in:
+                    if TW.feature_on(settings, "announce"):
+                        result = hub.announce_live(cmdr, mining)
+                        if result:
+                            out.append(result)
+                    out.extend(hub.tick(lambda: status, APP_VERSION))
+                else:
+                    hub.stop_listening()
+                # Crew credit counts only while the channel is live: asked
+                # here, off the window's thread, at most once a minute.
+                self._crew_live = bool(crew_on and hub.client.signed_in and hub.is_live())
+                return json.dumps(out)
+            finally:
+                self._twitch_busy = False
+        self.worker.submit(TW.TAG, job)
+        return True
+
+    # -- 1.204: crew credit (crewcredit.py) ---------------------------------
+
+    def crew(self):
+        """The crew credit counts and their sending, made on first use."""
+        crew = attr(self, "_crew", None)
+        if crew is None:
+            def send(cmdr, figures):
+                community = attr(self, "community")
+                return bool(community is not None and community.send_crew(cmdr, figures))
+            crew = self._crew = CC.Crew(DATA_DIR, send=send)
+        return crew
+
+    def follow_crew(self, now=None):
+        """Every few seconds: with crew credit on, count this session once
+        while live and mining and send the week's counts now and then;
+        switched off, forget them and take them down once. Nothing is sent
+        while the switch is off. Never raises."""
+        try:
+            now = time.time() if now is None else now
+            if now - attr(self, "_crew_at", 0.0) < 5.0:
+                return ""
+            self._crew_at = now
+            settings = attr(self, "settings", None) or {}
+            on = bool(settings.get(CC.SETTING))
+            if not on and attr(self, "_crew", None) is None \
+                    and not os.path.exists(os.path.join(DATA_DIR, CC.FILE)):
+                return ""
+            cmdr = str(getattr(attr(self, "watcher"), "cmdr", "") or "")
+            row, running = self.card_session(now) if on else (None, False)
+            session = str((row or {}).get("started") or (row or {}).get("id") or "") if running else ""
+            hub = attr(self, "_twitch", None)
+            login = hub.client.login if (on and hub is not None) else ""
+            return self.crew().step(settings, cmdr, login, attr(self, "_crew_live", False),
+                                    bool(running and session), session, now)
+        except Exception as exc:
+            self.trouble("Crew credit", exc)
+            return ""
+
+    def take_crew(self, ok, message):
+        """What came back from sending crew credit: nothing to show, but for
+        one plain line when the map has no place for it yet."""
+        try:
+            said = self.crew().answer(ok, message)
+            if said:
+                self.say(said, MUTED)
+        except Exception:
+            pass
+
+    def take_twitch(self, ok, message):
+        """What the worker's Twitch job found: one plain line for each thing
+        that failed or was done. The sign-in code is shown here. Never
+        raises."""
+        try:
+            hub = attr(self, "_twitch", None)
+            note = hub.take_note() if hub is not None else ""
+            if note:
+                self.say(note, MUTED)
+            if not ok:
+                self.say("Twitch: %s" % message, AMBER)
+                return
+            data = json.loads(message or "[]")
+            if isinstance(data, dict) and "device" in data:
+                dev = data["device"]
+                if not dev:
+                    self.say("Twitch did not answer the sign-in. Check your connection and press Sign in again.", AMBER)
+                    return
+                dev["polled"] = time.time()
+                self._twitch_device = dev
+                # Twitch's own page, with the code already in it: nothing to
+                # type, and no code on a status line that may be on stream.
+                opened = open_link(TW.approve_page(dev))
+                self.say(TW.sign_in_words(dev, opened), GREEN if opened else AMBER)
+                return
+            if isinstance(data, dict) and data.get("signed_out"):
+                self.say("Signed out of Twitch here. To end it on Twitch's side as well, "
+                         "disconnect EDSMT in your Twitch connection settings.", GREEN)
+                return
+            for item in data if isinstance(data, list) else []:
+                if item.get("alert"):
+                    # To its page, never the status line: that is logged.
+                    self.twitch_alert(*item["alert"])
+                    continue
+                if item.get("quiet"):
+                    continue        # not live: nothing went wrong
+                line = "Twitch: %s - %s" % (item.get("what", ""), item.get("detail", ""))
+                self.say(line, GREEN if item.get("ok") else AMBER)
+                if item.get("ok") and item.get("reward"):
+                    self.play_reward(item["reward"])
+        except Exception as exc:
+            self.trouble("Twitch", exc)
+
+    def play_reward(self, key):
+        """What a redeemed reward does here: a line Celestia already has, or
+        a sound EDSMT already makes. Never anything a viewer typed, and
+        never anything sent to the game. True when something was played.
+        Never raises."""
+        try:
+            if key == "hello":
+                return bool(self.speak("online", force=True, theme="celestia"))
+            if key == "sonar":
+                sonar = attr(self, "sonar", None)
+                return bool(sonar is not None and sonar.ping())
+            if key == "horn":
+                return self.reward_horn()
+        except Exception as exc:
+            self.trouble("Twitch", exc)
+        return False
+
+    def reward_horn(self):
+        """The Rhino horn reward: EDSMT's own horn (rhinohorn.py), through
+        the audio device in Settings when one is chosen. Windows only."""
+        path = RHN.horn_file(DATA_DIR)
+        if not path:
+            return False
+        speaker = attr(self, "voice", None)
+        if speaker is not None and self.point_audio(speaker) and speaker.say_file(path):
+            return True
+        try:
+            import winsound
+        except ImportError:
+            return False
+        winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+        return True
+
     # -- 1.2: the new Basic lines (basiccues.py) --------------------------
 
     def say_once(self, line_id, kind, key):
@@ -8865,6 +11470,23 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         except Exception as exc:
             self.trouble("Deposit lines", exc)
         return said
+
+    def in_patch_order(self, rows, system, body, location):
+        """`rows` (deposits of one location) in the Sites window's order: top
+        patch first, most rigs first, worked out last (1.204). A row the
+        Sites window does not list keeps its place at the end. Never raises:
+        on any fault the rows come back as they were."""
+        try:
+            rows = list(rows or [])
+            if len(rows) < 2:
+                return rows
+            listed = STR.deposits(self.store, system, body, location,
+                                  radius_m=self.golden_radius())
+            place = {str(row.get("id")): at for at, row in enumerate(listed)}
+            return sorted(rows, key=lambda row: place.get(str(row.get("id")), len(place)))
+        except Exception as exc:
+            self.trouble("Deposit order", exc)
+            return list(rows or [])
 
     def patch_rows(self, deposit):
         """The deposit's location, as the Sites window lists it: top patch first."""
@@ -9084,16 +11706,46 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                     or self.deposit_in_use(deposit):
                 self._asking = None
                 return False
+            if not self.asks_still_there():
+                # 1.204: nothing is asked. Being there is seeing it.
+                self._asking = None
+                self.seen_quietly(deposit)
+                return False
             self._asking = {"id": str(deposit.get("id")),
                             "commodity": deposit.get("commodity") or ""}
             self.flash(RC.ASK, str(deposit.get("commodity") or "")[:30], AMBER)
             # 1.202: the line says which key answers it.
             self.say(RC.ask_words(self.key("update", "UPDATE")), AMBER)
-            self.speak("still_there")
+            if PL.may(self, "still_there", str(deposit.get("id"))):
+                self.speak("still_there")
             return True
         except Exception as exc:
             self.trouble("Still there?", exc)
             return False
+
+    def asks_still_there(self):
+        """Whether "Still there?" is asked at all (1.204): off unless the
+        commander switched it on. Never raises."""
+        try:
+            return bool(self.settings.get("ask_still_there", False))
+        except Exception:
+            return False
+
+    def seen_quietly(self, deposit):
+        """Driving onto a deposit of yours with the question off (1.204): it
+        is stamped as seen today on your own record - no flash, no voice, no
+        window, nothing sent to the community map (a rig on it or tonnes off
+        it say more, and those are shared as before). Returns the row, or
+        None. Never raises."""
+        try:
+            row = self.store.update_deposit(deposit["id"], **RC.checked_changes()) or deposit
+            if str(deposit.get("id")) in self.visits.ids():
+                self.visits.clear(deposit.get("id"))
+                self.save_visits()
+            return row
+        except Exception as exc:
+            self.trouble("Stamping a deposit as seen", exc)
+            return None
 
     def other_deposit_here(self):
         """(row, metres): another commander's find from the community map
@@ -9124,14 +11776,16 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         goes on the community map for everyone. Not one worked out, nor one
         somebody reported today. Never raises."""
         try:
-            if SV.is_depleted(row.get("amount")) or RC.seen_lately(row, time.time()):
+            if SV.is_depleted(row.get("amount")) or RC.seen_lately(row, time.time()) \
+                    or not self.asks_still_there():
                 self._asking = None
                 return False
             self._asking = {"id": str(row.get("id")), "commodity": row.get("commodity") or "",
                             "theirs": row}
             self.flash(RC.ASK, str(row.get("commodity") or "")[:30], AMBER)
             self.say(RC.theirs_line(row), AMBER)
-            self.speak("still_there")
+            if PL.may(self, "still_there", str(row.get("id"))):
+                self.speak("still_there")
             return True
         except Exception as exc:
             self.trouble("Still there?", exc)
@@ -9146,6 +11800,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         if not row:
             return False
         self._asking = None
+        PL.did(self, "still_there")
         system, body = row.get("system") or "", row.get("body") or ""
         spot = str(row.get("location") or "1")
         cmdr = str(getattr(attr(self, "watcher"), "cmdr", "") or "")
@@ -9233,6 +11888,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
     def answered(self, deposit_id):
         """UPDATE, MINED OUT or a click on the list answered for a deposit:
         the question is closed and it is off the list."""
+        PL.did(self, "still_there")
         asking = attr(self, "_asking", None)
         if asking and asking.get("id") == str(deposit_id):
             self._asking = None
@@ -9251,10 +11907,35 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         shown and closed is not put up again; Help has it). A small window
         beside the main one; nothing waits on it."""
         try:
-            if not self.visits.unseen(attr(self.store, "deposits", None), time.time()):
-                self.save_visits()
+            # 1.204 (row 842): said once a start while the switch is on.
+            still_on = TB.reminder(attr(self, "settings", None))
+            if still_on:
+                self.say(still_on)
+        except Exception as exc:
+            self.trouble("The Help fix EDSMT reminder", exc)
+        # 1.204: once, at the start after a run that died without a word.
+        last = startmark.line(attr(self, "ended_badly", None))
+        if last:
+            self.ended_badly = None
+            self.say(last, AMBER)
+        # 1.204: once, at the start after a headset start that never came
+        # back. After the line above, so the one that says what to do stays.
+        headset_off = attr(self, "vr_switched_off", None)
+        if headset_off:
+            self.vr_switched_off = ""
+            self.say(headset_off, AMBER)
+        try:
+            waiting = self.visits.unseen(attr(self.store, "deposits", None), time.time())
+            self.save_visits()
+            if not waiting or not self.asks_still_there():
                 return None
-            return self.show_visited_list()
+            # 1.204: never a window put up by itself - it opened behind the
+            # main one and could not be clicked. One line, in the app.
+            self.visits.mark_shown([str(row.get("id")) for row in waiting])
+            self.save_visits()
+            self.say("%d deposit%s left without an answer: Help > Visited, not updated."
+                     % (len(waiting), "" if len(waiting) == 1 else "s"), AMBER)
+            return None
         except Exception as exc:
             self.trouble("The list to check", exc)
             return None
@@ -9371,6 +12052,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         if not touched or touched == attr(self, "_touchdown_applied", ""):
             return
         self._touchdown_applied = touched
+        self.say_touchdown(state, touched)
         if str(getattr(state, "target_signal", "") or "").strip():
             return
         try:
@@ -9385,6 +12067,38 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                          DIM)
         except Exception as exc:
             self.trouble("Signal from the touchdown", exc)
+
+    def say_touchdown(self, state, touched):
+        """1.204: the nearest mining location and, once for each body, how
+        many there are - spoken. A number is said by the Windows voice,
+        and by a recorded voice that has a recording of it: one without
+        leaves out the nearest, which is nothing without its number.
+        Never raises."""
+        try:
+            system, body = self.here()
+            told = attr(self, "_count_told", None)
+            if not isinstance(told, set):
+                told = self._count_told = set()
+            key = (str(system).lower(), str(body).lower())
+            try:
+                count = state.mining_signals()
+            except Exception:
+                count = 0
+            speaker = attr(self, "voice", None)
+            theme = VO.clean_theme((attr(self, "settings", None) or {}).get("voice_theme"))
+            steps = VM.touchdown_voice(touched, count, key in told,
+                                       lambda n: speaker is not None and speaker.can_say_number(n, theme))
+            if any(step[1] == "locations_on_body" for step in steps):
+                told.add(key)
+            for kind, what in steps:
+                if kind == "line":
+                    self.speak(what)
+                elif (attr(self, "settings", None) or {}).get("voice_mode"):
+                    speaker.say_number(what, theme, place=VO.place_from(attr(self, "game", None)),
+                                       detail=self.voice_detail_now())
+        except Exception:
+            return False
+        return True
 
     def follow_deploy(self, state):
         """Low enough to deploy the Rhino (1.202): said once on coming down
@@ -9406,6 +12120,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             if not attr(self, "_deploy_armed", False):
                 return False
             self._deploy_armed = False
+            if not PL.may(self, "deploy_clear", str(getattr(state, "body", "") or "")):
+                return False
             return bool(self.speak("deploy_clear"))
         except Exception:
             return False
@@ -9540,12 +12256,16 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
     def refresh_location_note(self):
         system, body = self.here()
         row = self.store.location(system, body, self.signal())
+        # 1.204: what other commanders have seen at this signal.
+        seen = SNT.others_line(self.seen_on(system, body).get(
+            str(self.signal()).strip().lower()))
+        seen = "\n" + seen if seen else ""
         if row is None:
             self.location_note.configure(
                 text="Signal %s not logged yet. Drive into it and press %s - "
                      "it logs the signal and sets the centre. No commodities "
                      "needed." % (self.signal(),
-                                  self.key("location", "LOG SIGNAL")),
+                                  self.key("location", "LOG SIGNAL")) + seen,
                 text_color=DIM)
             return
         offered = self.store.offered(row)
@@ -9553,7 +12273,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         if not offered:
             self.location_note.configure(
                 text="Signal %s logged. What it holds fills in as you mark "
-                     "its deposits." % self.signal(), text_color=DIM)
+                     "its deposits." % self.signal() + seen, text_color=DIM)
             return
         parts = []
         for name in offered:
@@ -9563,7 +12283,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         summary = self.signal_state(system, body, self.signal())
         if summary:
             text += "\n" + summary
-        self.location_note.configure(text=text, text_color=TEXT)
+        self.location_note.configure(text=text + seen, text_color=TEXT)
 
     def signal_state(self, system, body, signal):
         """How much is left in this signal, in one line.
@@ -9597,6 +12317,13 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         state = self.game
         if not (state and state.has_position):
             self.say("No surface position from the game yet.", AMBER)
+            return
+        # 1.204: a position that only comes in coarse steps is not a place
+        # to mark a deposit by.
+        coarse = IM.coarse_words(state)
+        if coarse:
+            self.say(coarse, AMBER)
+            self.flash("NOT MARKED", "mark it from the Rhino", AMBER)
             return
         system, body = self.here()
         # Remember it here as well as in the telemetry: the body you last
@@ -9721,7 +12448,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             atmosphere=world["atmosphere"],
             volcanism=world["volcanism"],
             status=SV.STATUS_REPORTED,
-            cmdr=state.cmdr or "")
+            cmdr=state.cmdr or "",
+            # 1.204: the game's own numbers, so the body is matched by them.
+            system_address=SV.id_text(getattr(state, "system_address", None)),
+            body_id=SV.id_text(getattr(state, "body_id", None)))
 
         # a signal row so the body remembers this one exists, even if F9 was
         # never pressed
@@ -9743,6 +12473,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         self.redraw()
         self.share(record)
         self.post_discord_find(record)
+        self.twitch_find(record)
         rigs = record["rigs"]
         # The next deposit is another rock: its rigs, amount and density are
         # read off it, not carried over from this one - carried-over boxes
@@ -9898,14 +12629,46 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             return ""
         return RK.other_words(RK.letter_of(rig.get("srv"), self._rhino_order()))
 
+    def _adopt_rigs(self):
+        """1.204 (row 818): rigs marked before a restart carry the Rhino ID
+        of that game session. When every rig down is one Rhino's, all were
+        marked before this game session began (LoadGame), and that Rhino is
+        not one this session has seen, they are the Rhino's now being driven
+        - the keys work on them again. Two Rhinos' rigs, rigs marked this
+        session, or a Rhino this session knows, are left alone."""
+        rigs = attr(self, "rigs_at", None)
+        rhino = self._rhino_now()
+        if not isinstance(rigs, dict) or rhino is None or not rigs.get("rigs"):
+            return False
+        owners = {rig.get("srv") for rig in rigs["rigs"]}
+        if len(owners) != 1:
+            return False
+        old = owners.pop()
+        state = attr(self, "game", None)
+        began = getattr(state, "game_started", None)
+        if not isinstance(began, (int, float)) or any(
+                float(rig.get("at") or 0) >= began for rig in rigs["rigs"]):
+            return False
+        seen = {str(v) for v in (getattr(state, "rhino_ids", None) or [])}
+        if old is None or str(old) == rhino or str(old) in seen:
+            return False
+        for rig in list(rigs["rigs"]) + list(rigs.get("placed_all") or []):
+            if rig.get("srv") == old:
+                rig["srv"] = rhino
+        rigs["rhinos"] = [rhino if r == old else r for r in rigs.get("rhinos") or []]
+        if rhino not in rigs["rhinos"]:
+            rigs["rhinos"].append(rhino)
+        return True
+
     @staticmethod
     def _same_rhino(rig, rhino):
         """Whether a rig belongs to this Rhino. Not knowing either side
         means yes - one Rhino, as it always was."""
         return rhino is None or rig.get("srv") is None or rig.get("srv") == rhino
 
-    def drop_rigs(self, n=None, which=None):
-        """A rig down, where the SRV is standing now.
+    def drop_rigs(self, n=None, which=None, spot=None):
+        """A rig down, where the SRV is standing now - or at `spot` (lat,
+        lon), a point clicked on the map (1.204).
 
         `which` is "A" or "B" from a Rhino's own key: that Rhino's rig n,
         whichever Rhino is being driven. Without it, the Rhino being driven.
@@ -9922,6 +12685,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         if not (state is not None and state.has_position and system and body):
             return self.say("No surface position from the game yet - press "
                             "a rig key from the SRV as you drop each rig.", AMBER)
+        self._adopt_rigs()
         rigs = self._rigs_here()
         if not rigs:
             self.rigs_at = {"system": system, "body": body, "rigs": [],
@@ -9935,7 +12699,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                                 % which, AMBER)
         radius = state.radius_m or 0
         # Where the rig itself is: behind the cockpit Status.json places.
-        spot_lat, spot_lon = self.rig_spot(state)
+        # >>> 1.204 Y row 453
+        spot_lat, spot_lon = self.rig_spot(state) if spot is None else spot
+        # <<< 1.204 Y row 453
 
         def metres_to(rig):
             if not radius:
@@ -9960,6 +12726,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                     return self.say("Rig %s is already down here."
                                     % self.rig_label(mine), AMBER)
                 moved_from = away
+                self.keep_rig_loads([mine])
                 self.rigs_at["rigs"] = [
                     r for r in self.rigs_at["rigs"]
                     if not (r["n"] == n and self._same_rhino(r, rhino))]
@@ -9977,7 +12744,12 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                                     MAX_RIGS, self.key("allup", "RIGS UP")),
                                 AMBER)
             n = free[0]
-        what = self.rig_commodity(state, system, body)
+        # >>> 1.204 Y row 453
+        # A clicked rig is on what is under the click, not under you.
+        what = self.rig_commodity(state if spot is None else types.SimpleNamespace(
+            lat=spot_lat, lon=spot_lon, radius_m=state.radius_m,
+            detected_type=state.detected_type), system, body)
+        # <<< 1.204 Y row 453
         rig = {"n": n, "lat": spot_lat, "lon": spot_lon, "at": time.time(),
                "commodity": what, "srv": rhino}
         self.rigs_at.setdefault("rhinos", [])
@@ -10005,6 +12777,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         except Exception:
             pass
         self.rig_event("RigDown", n)
+        if moved_from is None:
+            rigs_left_note(self, "down")      # 1.204: one fewer left to place
         # 1.202: a rig on a deposit answers "Still there?" for it.
         self.answer_by_use()
         self.refresh_rigs_note()
@@ -10059,6 +12833,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             n = int(n)
         except (TypeError, ValueError):
             return self.say("No such rig.", AMBER)
+        self._adopt_rigs()
         rigs = self._rigs_here()
         rhino = self._rhino_now()
         if which is not None:
@@ -10083,6 +12858,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                                 "mark it up anyway." % (
                                     label, self._other_note(mine[0]),
                                     RK.CONFIRM_S), AMBER)
+        self.keep_rig_loads([mine[0]])
         self.rigs_at["rigs"] = [r for r in self.rigs_at["rigs"]
                                 if r is not mine[0]]
         left = len(self.rigs_at["rigs"])
@@ -10093,21 +12869,59 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         self._rigs_warned = False
         self._rigs_final = False
         self.clear_rig_alarm()
+        rigs_left_note(self, "up")            # 1.204: back on the count
         self.refresh_rigs_note()
         self.redraw()
         self.flash("RIG %s UP" % label, "%d still down" % left)
         self.speak(VO.rig_line("up", n))
         ordered = RK.pickup_order(self.rigs_at["rigs"], driving)
-        mine_left = [self.rig_label(r) for r in ordered
-                     if not self._other_note(r)]
+        # 1.204: in the order to fetch them, from where the Rhino is.
+        route, metres = self.pickup_route([r for r in ordered if not self._other_note(r)])
+        mine_left = [self.rig_label(r) for r in route]
         other_left = [r for r in ordered if self._other_note(r)]
         tail = ", ".join(mine_left)
         if other_left:
             tail += "%s%s (%s)" % ("; " if tail else "",
                                    ", ".join(self.rig_label(r) for r in other_left),
                                    self._other_note(other_left[0]))
+        if metres is not None and len(route) > 1:
+            return self.say("Rig %s up. %d still down, nearest first: %s. %s to "
+                            "drive." % (label, left, tail, _metres(metres)), GREEN)
         return self.say("Rig %s up. %d still down: %s." % (label, left, tail),
                         GREEN)
+
+    def set_rigs_left(self):
+        """The number typed beside the rigs line becomes the count of rigs
+        left to place (1.204). EDSMT's count: the game does not report it."""
+        entry = attr(self, "rigs_left_entry", None)
+        number = RGC.parse(entry.get() if entry is not None else "")
+        if number is None or not rigs_left_note(self, "set", number):
+            return self.say("Type how many rigs you have left to place, as a "
+                            "number, then press Set.", AMBER)
+        try:
+            entry.delete(0, "end")
+        except Exception:
+            pass
+        return self.say("Rigs left to place set to %d. This is EDSMT's own "
+                        "count: the game does not report it." % number, GREEN)
+
+    def hangar_note_seen(self):
+        """The first-run note on the hangar has been on screen: not again."""
+        settings = attr(self, "settings", None)
+        if settings is None or settings.get("hangar_note_shown"):
+            return False
+        settings["hangar_note_shown"] = True
+        self.save_settings()
+        return True
+
+    def pickup_route(self, rigs):
+        """RP.pickup_route from where the Rhino is; as they came, and None,
+        when you are not in one or the body's size is not known."""
+        state = attr(self, "game", None)
+        here = (getattr(state, "lat", None), getattr(state, "lon", None))
+        if None in here or self._driving_rhino() is None:
+            return list(rigs), None
+        return RP.pickup_route(rigs, here, self.body_radius(*self.here()))
 
     def rig_event(self, what, n=None):
         """A rig going down or the last one coming up, handed to the books:
@@ -10331,7 +13145,32 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 self._wing_survey_beat(beat, state, system, body)
             except Exception as exc:
                 self.trouble("Wing link survey", exc)
+            self._wing_tonnes_beat(beat)
         return beat
+
+    def wing_together(self):
+        """What the wing has mined while the link has been up (1.204)."""
+        book = attr(self, "_wing_together", None)
+        if book is None:
+            book = self._wing_together = WT.Together()
+        return book
+
+    def _wing_tonnes_beat(self, beat):
+        """1.204: your Rhino session's tonnes, only to a server that has said
+        it passes them on and only with the switch on. Never raises."""
+        try:
+            books = attr(self, "earnings", None)
+            if books is None or not self.wing_together().passes \
+                    or not self.settings.get("wing_tonnes", True):
+                return
+            # The session under way, or the last one if it ended on the link.
+            row = books.rhino or next((r for r in books.recent(1) if SV._epoch(
+                r.get("ended")) >= (self.wing_together().since or 0)), None)
+            packed = WT.pack(row)
+            if packed:
+                beat[WT.FIELD] = packed
+        except Exception as exc:
+            self.trouble("Wing totals", exc)
 
     def _wing_survey_beat(self, beat, state, system, body):
         """1.10040 (#171): the shared survey in one beat - the ground your
@@ -10346,6 +13185,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             beat["sweep"] = [list(p) for p in WM.sweep_for_beat(
                 cmap.points, radius or getattr(cmap, "radius_m", 0))]
             beat["scan_m"] = max(100.0, min(10000.0, float(cmap.scan_m)))
+            # 1.204: where the survey is centred and its border.
+            area = WM.area_for_beat(cmap.centre, cmap.border_m)
+            if area:
+                beat["area"] = area
         store = attr(self, "store", None)
         rows = list(store.at(system, body)) if store is not None and system and body else []
         beat["finds"] = WM.finds_for_beat(rows, state.lat if here else None,
@@ -10359,6 +13202,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
     def wing_leave(self):
         code = attr(self, "_wing_joined", "")
         self._wing_joined, self.wing_mates, self._wing_up = "", [], False
+        kept = attr(self, "_wing_ground", None)
+        if isinstance(kept, WG.WingGround):
+            kept.save(force=True)
         community = attr(self, "community")
         if code and community is not None:
             community.wing(code, self.wing_beat(leave=True))
@@ -10380,6 +13226,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             return
         mates = [mate for mate in data.get("members") or []
                  if isinstance(mate, dict)]
+        self.wing_together().hear(data, mates, time.time())
+        self.keep_wing_ground(mates)
         before = {str(mate.get("name") or "") for mate in
                   attr(self, "wing_mates", None) or []}
         if attr(self, "_wing_problem", ""):
@@ -10509,6 +13357,33 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         self._squad_failures = 0
         return True
 
+    # -- a system's security (1.204, syssecurity.py) ----------------------------
+
+    def security_of(self, row_or_system):
+        """"High Criminal" and the like for a system or a price row, or ""."""
+        book = getattr(attr(self, "watcher", None), "security", None)
+        return (book or SY.Book()).of(row_or_system)
+
+    def follow_wanted(self):
+        """Once each time you arrive somewhere wanted with mined cargo
+        aboard: say so on the status line. Never raises."""
+        try:
+            book = getattr(attr(self, "watcher", None), "security", None)
+            at = (book.system, True) if book is not None and book.wanted else None
+            if at is None or at == attr(self, "_wanted_said", None):
+                if at is None:
+                    self._wanted_said = None
+                return False
+            line = SY.wanted_line(book, sum(self.mined_aboard().values()))
+            if not line:
+                return False
+            self._wanted_said = at
+            self.say(line, AMBER)
+            return True
+        except Exception as exc:
+            self.trouble("Wanted line", exc)
+            return False
+
     # -- mining locations to EDDN (1.10040, #159) -------------------------------
 
     def eddn_sweep(self, now=None):
@@ -10561,6 +13436,51 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             self.say("EDDN refused a mining-location message (HTTP %s): %s" % (code, text[:80]), AMBER)
         return said == "sent"
 
+    # -- the flight log to EDSM (1.204, edsmsend.py) ----------------------------
+
+    def edsm_sweep(self, now=None):
+        """Each tick: the reader's lines into the outbox when the switch is on
+        and there is a key - thrown away otherwise - and a batch sent when one
+        is due. True when a request went."""
+        watcher, box = attr(self, "watcher", None), attr(self, "edsm_box", None)
+        if box is None or not hasattr(watcher, "take_edsm"):
+            return False
+        items = watcher.take_edsm()
+        settings = self.settings or {}
+        key = str(settings.get(ES.KEY_SETTING) or "").strip()
+        if not settings.get(ES.SETTING) or not key:
+            box.clear()
+            return False
+        now = now if now is not None else time.time()
+        for item in items:
+            box.add(item)
+        if box.wants_list(now):
+            self.worker.submit(ES.DISCARD_TAG, lambda: ES.ask_discard(APP_VERSION))
+            return True
+        batch = box.take(now)
+        if batch is None:
+            return False
+        body = ES.body_of(batch, key, APP_VERSION)
+        self.worker.submit(ES.TAG, lambda: str(ES.upload(body)))
+        return True
+
+    def take_edsm(self, tag, ok, message):
+        """EDSM's answer. Said only when it stopped the sending."""
+        box = attr(self, "edsm_box", None)
+        if box is None:
+            return None
+        if tag == ES.DISCARD_TAG:
+            return box.take_list(message) if ok else False
+        try:
+            code = int(message) if ok else 0
+        except (TypeError, ValueError):
+            code = 0
+        said = box.result(code, time.time())
+        if said == "stop":
+            self.say("%s. Nothing more goes to EDSM until that is changed or EDSMT "
+                     "is restarted." % box.stopped, AMBER)
+        return said
+
     def take_wing_auto(self, ok, message):
         """The wingmates in your wing in the game who have you in theirs -
         and, whatever the answer says, only commanders in your own wing."""
@@ -10579,6 +13499,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             return
         self._wing_auto_problem = ""
         mates = WM.listed(data.get("members"), self.wing_roster())
+        self.wing_together().hear(data, mates, time.time())
+        self.keep_wing_ground(mates)
         before = {WM.fold(mate.get("name")) for mate in
                   attr(self, "wing_auto_mates", None) or []}
         joined = [str(mate.get("name")) for mate in mates
@@ -10662,12 +13584,68 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 self.say("Wing: %s marked %s%s." % (name, find.get("c") or "a find", where),
                          GREEN)
 
+    # -- 1.204: the wing's swept ground, kept (wingground.py) --------------
+
+    def wing_ground(self):
+        """The book of the wing's kept ground, beside your own swept ground,
+        or None. Another commander's book has its own."""
+        book = attr(self, "survey_book", None)
+        if not isinstance(book, CV.CoverageBook):
+            return None
+        kept = attr(self, "_wing_ground", None)
+        if not isinstance(kept, WG.WingGround) or kept.book is not book:
+            if isinstance(kept, WG.WingGround):
+                kept.save(force=True)
+            kept = self._wing_ground = WG.WingGround(book)
+        return kept
+
+    def keep_wing_ground(self, mates):
+        """What the wing has swept on the body you are on, kept from the
+        link's answer. Never raises."""
+        try:
+            kept, state = self.wing_ground(), attr(self, "game", None)
+            system, body = self.here()
+            radius = getattr(state, "radius_m", None)
+            if kept is None or not radius:
+                return
+            for mate in mates:
+                if _same_place(mate.get("system"), system) and _same_place(mate.get("body"), body):
+                    kept.hear(system, body, radius, mate.get("sweep"), mate.get("scan_m"),
+                              WM.area_of(mate))
+            kept.save()
+        except Exception as exc:
+            self.trouble("The wing's swept ground", exc)
+
+    def wing_ground_here(self):
+        """The wing's kept ground on this body, or None. Never raises."""
+        try:
+            kept = self.wing_ground()
+            system, body = self.here()
+            found = kept and kept.ground(system, body, getattr(attr(self, "game", None),
+                                                               "radius_m", None))
+            return found if found and (found.places or found.areas) else None
+        except Exception:
+            return None
+
+    def wing_ground_marks(self, rel):
+        """The kept ground for the map and the scope: one entry for each
+        scanner reach, and the survey areas. None with nothing to draw."""
+        found = self.wing_ground_here()
+        if found is None:
+            return None
+        return {"ground": [{"scan_m": scan, "sweep": [rel(lat, lon) for lat, lon in places]}
+                           for scan, places in found.shown().items()],
+                "areas": [dict(zip(("east", "north"), rel(area["lat"], area["lon"])),
+                               border_m=area["m"]) for area in found.areas]}
+
     def wing_sweep_here(self):
         """#171: the places the wing's scanners have swept on this body, as
-        (lat, lon) - counted in with yours in the swept figure."""
+        (lat, lon) - counted in with yours in the swept figure. Since 1.204
+        with what they swept before, linked now or not."""
+        found, cmap = self.wing_ground_here(), self._survey_map()
+        out = found.shown(cmap.scan_m if cmap is not None else CV.SCAN_RADIUS_M) if found else []
         if not self.wing_active():
-            return []
-        out = []
+            return out
         for mate in self.wing_here(fresh=False):
             for place in mate.get("sweep") or []:
                 try:
@@ -10817,14 +13795,14 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             return None
 
     def _wing_marks(self):
-        if not self.wing_active():
-            return None
         state = attr(self, "game")
         if not (state is not None and state.has_position and state.radius_m):
             return None
-        mates = self.wing_here()
+        kept = self.wing_ground_marks(lambda lat, lon: SV.local_offset(
+            state.lat, state.lon, lat, lon, state.radius_m))
+        mates = self.wing_here() if self.wing_active() else []
         if not mates:
-            return None
+            return {"mates": [], "kept": kept} if kept else None
         # 1.10042: a rig a wingmate has picked up is kept, marked collected,
         # until you leave the body - the game keeps showing it that long.
         self._wing_kept, mates = WM.keep_collected(attr(self, "_wing_kept", None),
@@ -10866,13 +13844,26 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 scan = float(mate.get("scan_m") or CV.SCAN_RADIUS_M)
             except (TypeError, ValueError):
                 scan = CV.SCAN_RADIUS_M
-            marks.append({"name": name, "east": east, "north": north,
+            area = WM.area_of(mate)
+            if area:
+                ce, cn = rel(area["lat"], area["lon"])
+                area = {"east": ce, "north": cn, "border_m": area["m"]}
+            marks.append({"name": name, "east": east, "north": north, "area": area,
                           "heading": mate.get("heading"),
                           "in_srv": bool(mate.get("in_srv")), "rigs": rigs,
                           "collected": collected,
                           "colour": colours.get(WM.fold(name)) or OV.WING_COLOUR,
                           "sweep": sweep, "scan_m": scan, "finds": finds})
-        return {"mates": marks} if marks else None
+        if not marks and not kept:
+            return None
+        if not kept:
+            return {"mates": marks}
+        # An area a wingmate on the link has set now is drawn as theirs.
+        live = [mate["area"] for mate in marks if mate.get("area")]
+        kept["areas"] = [old for old in kept["areas"] if not any(
+            math.hypot(old["east"] - now["east"], old["north"] - now["north"]) <= WG.SAME_AREA_M
+            for now in live)]
+        return {"mates": marks, "kept": kept}
 
     def rig_offset(self):
         """How far behind the cockpit a rig lands, in metres (a setting)."""
@@ -10957,9 +13948,54 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                     "colour": AMBER, "kind": "close"}
         return None
 
+    def rig_warning_allowed(self, mark, which):
+        """Whether a rig warning, far or final, is still to be heard: three
+        times at most for one rig, however often you drive across the line.
+        Never raises."""
+        try:
+            label = mark.get("label")
+            placed = next((r.get("at") for r in (self.rigs_at or {}).get("rigs", [])
+                           if self.rig_label(r) == label), None)
+            return PL.may(self, "rig_limit_warning", (which, label, placed))
+        except Exception as exc:
+            self.trouble("Rig warning", exc)
+            return True
+
+    def rig_minutes_tick(self, now=None):
+        """The rigs line written again when a rig's minutes have moved on."""
+        now = time.time() if now is None else now
+        minutes = [RCH.down_minutes(rig, now) for rig in self._rigs_here()]
+        if minutes != attr(self, "_rig_minutes", []):
+            self._rig_minutes = minutes
+            self.refresh_rigs_note()
+
+    def rig_recharge_check(self, rigs, now=None):
+        """Say, once for each rig, that it has probably filled and needs
+        recharging, once it has been down for the minutes set (rigcharge.py).
+        Shown, and spoken by the Windows voice only for now: a recorded
+        voice has no recording of it. The rigs said. Never raises."""
+        try:
+            settings = attr(self, "settings", None) or {}
+            if settings.get("rig_recharge_say", True) is False:
+                return []
+            now = time.time() if now is None else now
+            told = self.__dict__.setdefault("_rig_recharged", set())
+            ready = RCH.due(rigs, now, settings.get("rig_recharge_min"), told)
+            if not ready:
+                return []
+            told.update(RCH.key(r) for r in ready)
+            text = RCH.words([self.rig_label(r) for r in ready])
+            self.say(text, AMBER)
+            self.flash("RECHARGE", text, AMBER)
+            self.speak("rig_recharge")
+            return ready
+        except Exception as exc:
+            self.trouble("Rig recharge", exc)
+            return []
+
     def rig_fill(self, note):
         """A refined tonne put against the rig it came from (rigfill.py),
-        counted from the journal: a rig reaching 12 is flashed full. The rig
+        counted from the journal: a rig reaching 11 is flashed emptied. The rig
         credited, or None. Never raises."""
         try:
             rigs_at = attr(self, "rigs_at", None)
@@ -10972,10 +14008,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             if rig is None:
                 return None
             self.refresh_rigs_note()
-            if RF.count(rig) == RF.RIG_HOLDS_T:
+            if RF.count(rig) == RF.RIG_GIVES_T:
                 label = self.rig_label(rig)
-                self.flash("RIG %s FULL" % label, "%s t %s" % (RF.text(rig), rig.get("commodity") or ""))
-                self.say("Rig %s full: %s t of %s refined since it went down (counted from the "
+                self.flash("RIG %s EMPTIED" % label, "%s t %s" % (RF.text(rig), rig.get("commodity") or ""))
+                self.say("Rig %s emptied: %s t of %s refined from it (counted from the "
                          "journal%s)." % (label, RF.text(rig), rig.get("commodity") or "its commodity",
                                          "; an estimate, with more than one rig on it"
                                          if rig.get("guess") else ""), GREEN)
@@ -10983,6 +14019,50 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         except Exception as exc:
             self.trouble("Rig counts", exc)
             return None
+
+    def keep_rig_loads(self, gone, now=None):
+        """The rigs that have just come up, kept with what each gave
+        (rigloads.py). When none is left down on that commodity and the
+        deposit's last three rounds each gave less, a hint is put by for the
+        tick to show. The loads kept. Never raises."""
+        try:
+            place = attr(self, "rigs_at", None) or {}
+            now = time.time() if now is None else now
+            gone = list(gone or ())
+            new = [load for rig in gone
+                   for load in RLD.loads_of(rig, place.get("system"), place.get("body"), now)]
+            if not new:
+                return []
+            path = os.path.join(DATA_DIR, RIG_LOADS_FILE_NAME)
+            loads = attr(self, "_rig_loads", None)
+            if loads is None:
+                loads = RLD.load(path)
+            self._rig_loads = loads = (loads + new)[-RLD.KEEP:]
+            RLD.save(path, loads, _atomic_write)
+            if (attr(self, "settings", None) or {}).get("rig_less_say", True) is False:
+                return new
+            last = new[-1]
+            if any(SV.fold(r.get("commodity")) == SV.fold(last["commodity"])
+                   for r in place.get("rigs") or [] if not any(r is g for g in gone)):
+                return new
+            got = RLD.falling(loads, last, getattr(attr(self, "game", None), "radius_m", None))
+            if got:
+                self._rigs_less = (now + RIGS_LESS_AFTER_S, RLD.words(last["commodity"], got))
+            return new
+        except Exception as exc:
+            self.trouble("Rig loads", exc)
+            return []
+
+    def say_rigs_less(self, now=None):
+        """Show the hint put by, a few seconds after the line about the rigs
+        coming up. The words shown, or ""."""
+        put_by = attr(self, "_rigs_less", None)
+        if not put_by or (time.time() if now is None else now) < put_by[0]:
+            return ""
+        self._rigs_less = None
+        self.say(put_by[1], AMBER)
+        self.flash("GIVING LESS EACH TIME", put_by[1], AMBER)
+        return put_by[1]
 
     def persist_rigs(self):
         """Write the rigs to disk when they have changed. Never raises."""
@@ -11013,13 +14093,19 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         if not gone:
             return False
         if len(gone) == len(rigs):
-            self.rigs_up()
+            self._rigs_unmarked = True      # 1.204: not collected by hand
+            try:
+                self.rigs_up()
+            finally:
+                self._rigs_unmarked = False
         else:
             self.share_rig_layout(
                 [r for r in self.rigs_at.get("placed_all") or []
                  if vid is None or r.get("srv") in (vid, None)] or gone)
+            self.keep_rig_loads(gone)
             keep = [r for r in self.rigs_at["rigs"] if not any(r is g for g in gone)]
             self.rigs_at["rigs"] = keep
+            rigs_left_note(self, "unmarked", len(gone))
             self.refresh_rigs_note()
             self.redraw()
         self.say("Rhino docked - its %d rig(s) taken off the scope. Settings > "
@@ -11221,8 +14307,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             if mine and not again:
                 self._rigs_all_at = now
                 letter = self.rig_label(mine[0])[:1]
+                self.keep_rig_loads(mine)
                 self.rigs_at["rigs"] = [r for r in rigs
                                         if r.get("srv") != rhino]
+                rigs_left_note(self, "up", len(mine))
                 self._rigs_warned = False
                 self._rigs_final = False
                 self.refresh_rigs_note()
@@ -11239,20 +14327,33 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                                     RIGS_ALL_CONFIRM_S), GREEN)
             self._rigs_all_at = 0
         count = len(self.rigs_at["rigs"]) if self.rigs_at else 0
+        relog_clear = picked is None and VM.from_last_session(
+            list(self.rigs_at["rigs"]) if self.rigs_at else [],
+            getattr(attr(self, "game", None), "game_started", None))
         if picked is not None:
             count = 1
+        # 1.204: marked up by hand they are back on the count; cleared any
+        # other way, whether you still have them is not known.
+        rigs_left_note(self, "unmarked" if relog_clear or attr(self, "_rigs_unmarked", False)
+                       else "up", count)
         # How the deposit was rigged goes to the community map before the
         # rigs are forgotten (#218).
         if self.rigs_at:
+            if not relog_clear:
+                self.keep_rig_loads(self.rigs_at["rigs"])
             self.share_rig_layout(list(self.rigs_at.get("placed_all")
                                        or self.rigs_at["rigs"]))
         self.rigs_at = None
         self._rigs_warned = False
         self._rigs_final = False
         self.rig_event("RigsUp")
+        PL.did(self, "rig_limit_warning")
         self.refresh_rigs_note()
         self.redraw()
-        self.speak("rigs_all_up")
+        if relog_clear:
+            self.speak("rigs_cleared_relog")     # 1.204: the old session's rigs
+        else:
+            self.speak("rigs_all_up")
         if picked is not None:
             self.flash("RIG %s UP" % picked, "all rigs up - warning stood down")
             return self.say("Rig %s up - that was the last. Distance warning "
@@ -11260,6 +14361,55 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         self.flash("%d RIG%s UP" % (count, "" if count == 1 else "S"),
                    "distance warning stood down")
         return self.say("%d rig(s) up. Distance warning stood down." % count, GREEN)
+
+    def offer_rig_gone(self, rigs):
+        """1.204 (row 820): the Rig gone button beside the status line, up
+        only while a rig is past the warning distance and naming that rig.
+        The game writes nothing when a rig is destroyed, so the commander
+        says so with one press. Never raises."""
+        try:
+            warned = isinstance(rigs, dict) and (rigs.get("far") or rigs.get("final"))
+            label = str(rigs.get("label") or "") if warned else ""
+            if label == attr(self, "_rig_gone_label", ""):
+                return bool(label)
+            self._rig_gone_label = label
+            button = attr(self, "rig_gone_button", None)
+            if button is None:
+                return bool(label)
+            if label:
+                button.configure(text="Rig %s gone" % label)
+                button.pack(side="left", padx=(6, 0))
+            else:
+                button.pack_forget()
+            return bool(label)
+        except Exception as exc:
+            self.trouble("Rig gone button", exc)
+            return False
+
+    def rig_gone(self, label=None):
+        """A rig that is not coming back, destroyed or left on purpose: off
+        the map and out of every warning, for good. Not a pick-up: nothing it
+        gave is kept as a load, and no session ends on it - the same as a rig
+        EDSMT drops itself past RIG_LOST_M. True when a rig was taken off."""
+        label = label or attr(self, "_rig_gone_label", "")
+        rig = self.rig_for(label) if label else None
+        if rig is None:
+            self.offer_rig_gone(None)
+            self.say("That rig is not marked down any more.", AMBER)
+            return False
+        self.rigs_at["rigs"] = [r for r in self.rigs_at["rigs"] if r is not rig]
+        if not self.rigs_at["rigs"]:
+            self.rigs_at = None
+        # The next rig past the limit is a warning of its own.
+        self._rigs_warned = False
+        self._rigs_final = False
+        self.clear_rig_alarm()
+        self.offer_rig_gone(None)
+        self.persist_rigs()
+        self.refresh_rigs_note()
+        self.say("Rig %s taken off the map. No more warnings about it." % label, GREEN)
+        self.redraw()
+        return True
 
     def watch_rigs(self, state):
         """Where every rig is from here; warn once per excursion.
@@ -11295,6 +14445,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             # them, so only the rigs of the Rhino being driven are watched.
             rhino = self._rhino_now()
             marks = []
+            clock = time.time()
             for rig in rigs:
                 metres = SV.surface_range_m(state.lat, state.lon, rig["lat"],
                                             rig["lon"], state.radius_m)
@@ -11304,10 +14455,12 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                               "label": self.rig_label(rig),
                               "watched": self._same_rhino(rig, rhino),
                               "rig": rig,
+                              "down_min": RCH.down_minutes(rig, clock),
                               "commodity": rig.get("commodity") or "",
                               "east": east, "north": north,
                               "bearing": SV.bearing_deg(state.lat, state.lon,
                                                         rig["lat"], rig["lon"])})
+            self.warn_before_boarding(state, marks)
             # Past RIG_LOST_M from the Rhino a rig is destroyed. It is not
             # coming back, so it stops being watched - and a warning about a
             # rig that no longer exists is noise that hides the next real one.
@@ -11332,6 +14485,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                     self.flash("RIG %s LOST" % names, "past %s - warning cleared"
                                % _metres(RIG_LOST_M), RED)
                     self.speak("rig_lost")
+                    self.twitch_moment(("rig",), "Rig %s lost" % names)
                     self._rigs_final = False
                     self.clear_rig_alarm()
                     self.refresh_rigs_note()
@@ -11377,16 +14531,21 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             far = bool(limit) and farthest["range_m"] > limit
             if far and not attr(self, "_rigs_warned", False):
                 self._rigs_warned = True
-                self.say("TOO FAR FROM RIG %s - %s back to it, bearing %03d."
-                         % (farthest["label"], _metres(farthest["range_m"]),
-                            round(farthest["bearing"]) % 360), RED)
-                if self.settings.get("rig_warn_sound", True):
+                self.say(too_far_words(
+                    farthest["label"], farthest["range_m"], farthest["bearing"],
+                    rig_up_key(self, farthest)), RED)
+                if not self.rig_warning_allowed(farthest, "far"):
+                    pass        # heard three times for this rig already
+                elif self.settings.get("rig_warn_sound", True):
                     self.sound_alarm()
+                    PL.sounded(self, "rig_limit_warning")
                 else:
                     # The warning sound is itself spoken; the voice says it
                     # only when that is off, so the two never talk at once.
                     self.speak("rig_limit_warning")
             elif limit and farthest["range_m"] < limit * 0.9:
+                if attr(self, "_rigs_warned", False):
+                    PL.did(self, "rig_limit_warning")
                 self._rigs_warned = False
             # The last warning. The game's own comes at 4 km and the rig is
             # gone at 5, so 200 m short of that it takes the middle of the
@@ -11398,12 +14557,17 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 if not attr(self, "_rigs_final", False):
                     self._rigs_final = True
                     self.say("LAST WARNING - RIG %s IS %s AWAY. It is destroyed "
-                             "at %s. Turn back: bearing %03d." % (
+                             "at %s. Turn back: bearing %03d. Already destroyed? "
+                             "%s stops this." % (
                                  farthest["label"], _metres(farthest["range_m"]),
                                  _metres(RIG_LOST_M),
-                                 round(farthest["bearing"]) % 360), RED)
-                    if self.settings.get("rig_warn_sound", True):
+                                 round(farthest["bearing"]) % 360,
+                                 rig_up_key(self, farthest)), RED)
+                    if not self.rig_warning_allowed(farthest, "final"):
+                        pass
+                    elif self.settings.get("rig_warn_sound", True):
                         self.sound_alarm()
+                        PL.sounded(self, "rig_limit_warning")
                     else:
                         self.speak("rig_limit_warning")
                 self.show_rig_alarm(farthest, state)
@@ -11421,6 +14585,52 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         except Exception:
             return None
 
+    def warn_before_boarding(self, state, marks):
+        """The Rhino coming up to the ship with rigs still down (1.204):
+        boarding takes every rig off the ground and the game does not say
+        so. Said once on each approach. Returns True when it spoke; never
+        raises."""
+        try:
+            ship = getattr(state, "ship_down", None)
+            if not getattr(state, "in_rhino", getattr(state, "in_srv", False)) \
+                    or not isinstance(ship, dict):
+                self._board_warned = False
+                return False
+            down = [m for m in marks if m.get("watched")]
+            metres = SV.surface_range_m(state.lat, state.lon, float(ship["lat"]),
+                                        float(ship["lon"]), state.radius_m)
+            self._board_warned, speak = RP.board_warning(
+                attr(self, "_board_warned", False), metres, len(down))
+            if not speak:
+                return False
+            names = ", ".join(str(m["label"]) for m in down)
+            self.flash("RIGS STILL DOWN", "%d rig%s - boarding removes %s"
+                       % (len(down), "" if len(down) == 1 else "s",
+                          "it" if len(down) == 1 else "them"), AMBER)
+            self.say("Rig(s) %s still down. Boarding the ship removes every rig - "
+                     "pick them up first, or carry on if you mean to leave them." % names,
+                     AMBER)
+            return True
+        except Exception as exc:
+            self.trouble("Rigs down by the ship", exc)
+            return False
+
+    # >>> 1.204 K row 501
+    def rigs_up_line(self, rigs, picked=None):
+        """Which line says every rig is off the board: the old rigs cleared
+        after a relog, or all rigs recovered. Never raises."""
+        try:
+            started = getattr(attr(self, "game", None), "game_started", None)
+            asked = attr(self, "_relog_asked_at", None) \
+                if started and attr(self, "_relog_asked", None) == started else None
+            older = [r for r in rigs
+                     if started and float(r.get("at") or 0) < float(started) - 5]
+            return VO.rigs_up_line(asked, time.time(), len(older), len(rigs),
+                                   picked=picked is not None)
+        except Exception:
+            return "rigs_all_up"
+    # <<<
+
     def rigs_after_relog(self, state, rigs):
         """Rigs marked before the game was logged into again may not have
         survived it - commanders report rigs gone after a disconnect. There
@@ -11434,6 +14644,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         if not older or attr(self, "_relog_asked", None) == started:
             return False
         self._relog_asked = started
+        self._relog_asked_at = time.time()      # 1.204 K row 501
         names = ", ".join(self.rig_label(r) for r in older)
         self.flash("RIGS FROM BEFORE THE RELOG", "%s - still there? %s clears"
                    % (names, self.key("allup", "RIGS UP")), AMBER)
@@ -11456,7 +14667,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                                           _metres(farthest["range_m"])),
                           "LOST AT %s - TURN BACK %s %03d" % (
                               _metres(RIG_LOST_M), OV.turn_arrow(offset),
-                              round(farthest["bearing"]) % 360))
+                              round(farthest["bearing"]) % 360),
+                          "Already destroyed? %s clears it" % rig_up_key(self, farthest))
         except Exception:
             return False
 
@@ -11473,6 +14685,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         note = attr(self, "rigs_note", None)
         if note is None:
             return
+        # 1.204: rigs that left the list any other way than a rig key.
+        held = attr(self, "rigs_at", None)
+        rigs_left_note(self, "seen", len(held.get("rigs") or []) if held else 0)
         try:
             rigs = self._rigs_here()
             if rigs:
@@ -11480,13 +14695,16 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 # In a Rhino, its own rigs first, and the other's marked as
                 # ones it cannot collect (1.202).
                 rigs = RK.pickup_order(rigs, self._driving_rhino())
+                clock = time.time()
+                down = [RCH.down_text(RCH.down_minutes(r, clock)) for r in rigs]
                 note.configure(text="%d of %d rigs down on %s: %s." % (
                     len(rigs), MAX_RIGS * rhinos, self.rigs_at["body"],
-                    ", ".join(("%s %s %s%s" % (
+                    ", ".join(("%s %s %s%s%s" % (
                         self.rig_label(r), r.get("commodity") or "", RF.text(r),
+                        (" down %s" % ago) if ago else "",
                         (" (%s)" % self._other_note(r))
                         if self._other_note(r) else "")).strip()
-                              for r in rigs)),
+                              for r, ago in zip(rigs, down))),
                     text_color=GREEN)
             else:
                 note.configure(text=self.rigs_hint(), text_color=DIM)
@@ -11526,7 +14744,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
 
     # -- 1.10040: Voice Mode, spoken directions and the proximity sonar ------
 
-    def speak(self, line_id, force=False, theme=None, rate=None):
+    def speak(self, line_id, force=False, theme=None, rate=None, volume=None):
         """One line of the Basic voice line pack, with Voice Mode on - or
         `force`d, for Test voice. True when it went to the speaker. Never
         raises: a voice that cannot speak is never a fault in the window."""
@@ -11543,16 +14761,83 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                              if rate is None else rate)
             speaker.comms = settings.get("voice_comms", True) is not False
             self.point_audio(speaker)
+            if volume is not None and hasattr(speaker, "set_volume"):
+                speaker.set_volume(volume)      # 1.204: Test voice, before Save
             said = bool(speaker.say_line(line_id, settings.get("voice_theme")
                                          if theme is None else theme,
                                          place=VO.place_from(attr(self, "game", None)),
-                                         detail=settings.get("voice_detail")))
+                                         detail=self.voice_detail_now()))
         except Exception:
             return False
         cues = attr(self, "cues", None)
         if said and cues is not None:
             cues.spoke(time.time())
+        if said and not force:
+            try:
+                attr(self, "spoken_count").note(line_id)
+            except Exception:
+                pass
+            book = attr(self, "prompts", None)
+            if book is not None:
+                book.note_said(line_id)
         return said
+
+    # -- 1.204: Twitch alerts (streamalerts.py) ------------------------------
+
+    def alert_queue(self):
+        """The alerts waiting for the page and the voice, made on first use."""
+        queue = attr(self, "_alerts", None)
+        if queue is None:
+            queue = self._alerts = SA.AlertQueue(
+                switched_on=lambda key: bool((attr(self, "settings", None) or {}).get(key)),
+                hide=self.hide_names)
+        return queue
+
+    def twitch_alert(self, subscription_type, event, now=None):
+        """One notification from Twitch, on the window's thread. True when
+        it went on the alerts page. Never raises."""
+        try:
+            found = SA.from_event(subscription_type, event)
+            if found is None:
+                return False
+            # Crew credit counts the kind and the number, never the name.
+            crew = attr(self, "_crew", None)
+            if crew is not None:
+                crew.event(found[0], found[2], time.time() if now is None else now)
+            if not EDSMT.alert_queue(self).add(*found):
+                return False
+            self.say_alerts()
+            return True
+        except Exception:
+            return False
+
+    def say_alerts(self):
+        """Say each alert as its card's turn comes, if asked to. The words
+        hold a name, so there is no recording of them: they go the way any
+        words do, which only the Windows voice speaks. Never raises."""
+        try:
+            queue = attr(self, "_alerts", None)
+            settings = attr(self, "settings", None) or {}
+            for words in (queue.due_to_speak() if queue is not None else []):
+                if not (settings.get("stream_alerts_aloud") and settings.get("voice_mode")) \
+                        or attr(self, "_voice_unasked", False):
+                    continue
+                speaker = attr(self, "voice")
+                speaker.set_rate(settings.get("voice_rate", VO.DEFAULT_RATE))
+                self.point_audio(speaker)
+                speaker.say_words(words, settings.get("voice_theme"))
+        except Exception:
+            pass
+
+    def follow_alerts(self, server):
+        """Once a tick: hand the OBS page's server the alerts while any
+        switch is on, forget them while none is, and say what is due."""
+        if SA.any_on(attr(self, "settings", None)):
+            server.alerts = EDSMT.alert_queue(self)
+            server.alerts.colours = self.stream_colours()
+            self.say_alerts()
+        else:
+            server.alerts = self._alerts = None
 
     def point_audio(self, speaker=None):
         """Point the speaker at the audio device in Settings - the default
@@ -11564,6 +14849,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             devices = listing.items() if listing is not None else None
             device, _note = AD.choose((attr(self, "settings", None) or {}).get("audio_device"), devices)
             speaker.set_device(device)
+            try:
+                speaker.set_volume((attr(self, "settings", None) or {}).get("voice_volume"))
+            except AttributeError:
+                pass             # a speaker with no volume of its own
             return device
         except Exception:
             return ""
@@ -11590,11 +14879,31 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             self.pack_hints_found = False
         return self.pack_hints_found
 
+    def count_rig_synth(self):
+        """1.204: rigs synthesised go on the count of rigs left to place.
+        Never raises."""
+        try:
+            take_synth = getattr(attr(self, "watcher", None), "take_rig_synth", None)
+            for stamp in (take_synth() if take_synth else []):
+                rigs_left_note(self, "synth", stamp)
+        except Exception:
+            pass
+
     def follow_cues(self, now=None, busy=False):
         """Once a tick (1.10040, #334, #335): the journal's events and
         Status.json's flags into Celestia's cues, and the one line of her own
         that is due, said. Only her lines, only with Voice Mode on. Never
         raises; the line said, or ""."""
+        # 1.204 (row 797): a raw material at its cap - the Rhino throws the
+        # next away without a word, so the commander is told once.
+        try:
+            take_full = getattr(attr(self, "watcher", None), "take_raw_full", None)
+            full = take_full() if take_full else []
+            if full:
+                self.say(RS.full_words(full), AMBER)
+        except Exception:
+            pass
+        EDSMT.count_rig_synth(self)
         cues = attr(self, "cues", None)
         if cues is None:
             return ""
@@ -11603,11 +14912,43 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         try:
             watcher = attr(self, "watcher", None)
             take = getattr(watcher, "take_voice_events", None)
+            book = attr(self, "prompts", None)
             for event in (take() if take else []):
                 if VC.fresh(event, now):
+                    if book is not None:
+                        book.saw_event(event, now)
+                    if event.get("event") == "Liftoff":
+                        self.tell_ship_left(event)
                     cues.see(event, now)
+                    UF.see(attr(self, "under_fire", None), event, watcher,
+                           cues.srv_out)
             if watcher is not None:
                 cues.status(getattr(watcher, "flags", 0), now)
+                if book is not None:
+                    book.saw_flags(getattr(watcher, "flags", 0), now)
+                    book.tick(now)
+            # 1.204: back on a body where you were shot at: said once.
+            line = UF.back(attr(self, "under_fire", None), watcher)
+            if line:
+                self.say(line, AMBER)
+            if cues.pips_reminder(now):
+                self.tell_ship_pips()
+            # 1.204: the ship waiting by the Rhino is being shot at. For every
+            # commander, whatever the voice: the warning, the alarm, and the
+            # "dismiss the ship" line where the voice has it.
+            if cues.attack_warning(now):
+                self.say("YOUR SHIP IS UNDER ATTACK - dismiss it now. Recall it once "
+                         "the danger has passed.", RED)
+                # Heard three times for one attack at most; the words above
+                # are shown every time.
+                heard = PL.may(self, "hint_dismiss_ship", "attack",
+                               why="your ship is under attack")
+                if heard and settings.get("rig_warn_sound", True):
+                    self.sound_alarm()
+                # A supporter's extra, like every hint: only where the voice
+                # has extras and supporter voices are allowed.
+                if heard and VO.has_extras(settings.get("voice_theme")) and self.packs_allowed():
+                    self.speak("hint_dismiss_ship")
             # 1.201: hints, reactions and asides are a supporter's extras -
             # Celestia's, and since 1.203 every recorded voice's own (a line a
             # voice has no recording of is not said); never the Windows voice.
@@ -11626,6 +14967,42 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             return line
         except Exception:
             return ""
+
+    def tell_ship_pips(self):
+        """The first Rhino out in this run (1.204): advice about the ship's
+        pips, on screen and over the game. Never spoken."""
+        self.say("Before you drive off: four pips to SYS on the ship keeps its "
+                 "shields strongest while it waits.", AMBER)
+        self.flash("BEFORE YOU DRIVE OFF",
+                   "Four pips to SYS on the ship keeps its shields strongest", AMBER)
+
+    def tell_ship_left(self, event):
+        """The ship lifting off with nobody at the controls while you drive
+        the Rhino (1.204): said once, on screen, with how far away it was
+        when that is known. True when said; never raises."""
+        try:
+            state = attr(self, "watcher", None)
+            if event.get("event") != "Liftoff" or event.get("PlayerControlled") is not False \
+                    or not getattr(state, "in_rhino", getattr(state, "in_srv", False)):
+                return False
+            spot = {"lat": event.get("Latitude"), "lon": event.get("Longitude")}
+            if spot["lat"] is None or spot["lon"] is None:
+                spot = getattr(state, "ship_was", None) or {}
+                if str(spot.get("body", "")).lower() != str(state.body).lower():
+                    spot = {}
+            far = ""
+            if spot and state.lat is not None and state.radius_m:
+                far = GD.distance_text(SV.surface_range_m(
+                    state.lat, state.lon, float(spot["lat"]), float(spot["lon"]),
+                    state.radius_m))
+            self.flash("SHIP HAS LEFT", "It was %s from you" % far if far
+                       else "Recall it when you want it back", AMBER)
+            self.say("Your ship has lifted off.%s Recall it when you want it back."
+                     % (" It was %s from you." % far if far else ""), AMBER)
+            return True
+        except Exception as exc:
+            self.trouble("Ship leaving", exc)
+            return False
 
     def follow_voice(self, now=None):
         """Once a tick: the session's clock said as it starts, pauses and
@@ -11669,6 +15046,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 cues = attr(self, "cues", None)
                 if cues is not None:
                     cues.app("pin_reached", now)
+            elif VM.next_pin_due(attr(self, "_pin_said", None), pin["key"],
+                                 attr(self, "_pin_next_said", None)):
+                self._pin_next_said = pin["key"]      # 1.204: on to the next pin
+                self.speak("next_pin")
         self.follow_cues(now, busy=bool(view.get("rhino") and (settings.get("voice_directions")
                                                               or settings.get("sonar"))))
         return self.say_directions(view, now)
@@ -11757,6 +15138,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 view["pin"] = {"key": "pin:%s" % pin["n"], "name": "Pin %s" % pin["n"],
                                "range_m": float(pin["range_m"]), "offset": float(pin["offset"]),
                                "reach": float(self.pin_reach(plan)) if plan else 0.0}
+                view["pin"]["plan"] = VO.plan_token(marks.get("plan"))   # 1.204 K row 501
             guidance = self.guidance_view(state, (lat, lon), radius) or {}
             point = guidance.get("wp")
             if point and not point.get("complete") and not point.get("paused"):
@@ -11820,7 +15202,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 said = speaker.say_direction(
                     "nearest", target["range_m"], target["bearing"], theme,
                     place=VO.place_from(attr(self, "game", None)),
-                    detail=settings.get("voice_detail"), text=words)
+                    detail=self.voice_detail_now(), text=words)
             else:
                 # 1.202: a pin, a waypoint or a rig is a distance and a clock
                 # position. A voice with recordings of the parts says them as
@@ -11830,7 +15212,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 said = speaker.say_clock(
                     target["range_m"], target["offset"], theme,
                     place=VO.place_from(attr(self, "game", None)),
-                    detail=settings.get("voice_detail"), text=words)
+                    detail=self.voice_detail_now(), text=words)
         except Exception:
             return ""
         # Marked either way: a voice with nothing to say for this target is
@@ -11857,6 +15239,30 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                      "make it again." % (_join_words(['"%s"' % m for m in missing]),
                                          "that is" if len(missing) == 1 else "those are",
                                          "it" if len(missing) == 1 else "them")
+        return path, words
+
+    def make_stream_deck_profile(self, size, cockpit, folder=None, binds=None):
+        """1.204: the Stream Deck profile, written to the data folder. (path,
+        what to say) - path "" when it was not made."""
+        settings = self.settings
+        key = str(settings.get("deck_key") or "")
+        if not settings.get("deck_buttons") or not key:
+            return "", "Switch the Stream Deck buttons on and Save first."
+        port = SO.parse_port(settings.get("stream_port"))
+        if port is None:
+            return "", STREAM_PORT_WRONG
+        folder = folder or DATA_DIR
+        path = os.path.join(folder, DP.FILE_NAME)
+        try:
+            made = DP.write(path, port, key, size, folder=binds, keys_too=cockpit)
+        except (OSError, ImportError, ValueError) as exc:
+            return "", "Could not make the Stream Deck profile: %s" % exc
+        words = ("%s saved in %s. Double-click it to add it to Stream Deck."
+                 % (DP.FILE_NAME, folder))
+        if made["left"]:
+            words += " Left off: %s. Give it a key in the game's controls that " \
+                     "Stream Deck can send, then make the profile again." \
+                     % "; ".join("%s (%s)" % pair for pair in made["left"])
         return path, words
 
     # -- the survey area ----------------------------------------------------
@@ -11896,7 +15302,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             cmap = book.map_for(system, body, state.lat, state.lon, state.radius_m)
             self._configure_survey(cmap)
             self.cmap = cmap
-        if getattr(state, "in_srv", False) and cmap.add_fix(state.lat, state.lon):
+        if getattr(state, "in_srv", False) and IM.scan_counts(self) \
+                and cmap.add_fix(state.lat, state.lon):
             if time.time() - (attr(self, "_cmap_saved", 0.0) or 0.0) > 20:
                 book.save(cmap)
                 self._cmap_saved = time.time()
@@ -12071,8 +15478,11 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             cover = kept["cover"] if quick else self.survey_cover(cmap)
             if not quick:
                 self._survey_sums = {"map": cmap, "cover": cover, "gaps": None}
-            view = {"scan_m": cmap.scan_m,
-                    "points": [rel(lat, lon) for lat, lon in cmap.points],
+            # What is drawn is the few discs that show it all; the fast loop
+            # works out no others (1.204).
+            paint = [rel(lat, lon) for lat, lon in cmap.paint_points()]
+            view = {"scan_m": cmap.scan_m, "paint": paint,
+                    "points": paint if quick else [rel(lat, lon) for lat, lon in cmap.points],
                     "centre": rel(*cmap.centre) if cmap.centre else None,
                     "border_m": cmap.border_m,
                     "rings": cmap.rings() if cmap.centre else [],
@@ -12130,21 +15540,25 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         return PV.golden_radius((attr(self, "settings", None) or {}).get(
             "golden_radius_m", PV.GOLDEN_RADIUS_M))
 
-    def last_marked_commodity(self, system=None, body=None):
-        """The commodity of the deposit you marked last on this body, or "".
-        The map's lines are drawn for it when nothing is being driven to."""
+    def last_marked(self, system=None, body=None):
+        """The deposit you marked last on this body, or {}."""
         store = attr(self, "store", None)
+        if store is None:
+            return {}
         if system is None or body is None:
             system, body = self.here()
-        if store is None or not (system and body):
-            return ""
+        if not (system and body):
+            return {}
         try:
             rows = [r for r in store.at(system, body) if str(r.get("commodity") or "").strip()]
         except (TypeError, ValueError, AttributeError):
-            return ""
-        if not rows:
-            return ""
-        return str(max(rows, key=lambda r: str(r.get("recorded") or ""))["commodity"]).strip()
+            return {}
+        return max(rows, key=lambda r: str(r.get("recorded") or ""), default={})
+
+    def last_marked_commodity(self, system=None, body=None):
+        """The commodity of the deposit you marked last on this body, or "".
+        The map's lines are drawn for it when nothing is being driven to."""
+        return str(self.last_marked(system, body).get("commodity") or "").strip()
 
     def map_prefs(self, prices=False):
         """What the map and the scope draw on top of the finds, from
@@ -12155,10 +15569,13 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                  "lines": bool(settings.get("map_lines", True)),
                  "golden": bool(settings.get("map_golden", True)),
                  "golden_radius_m": self.golden_radius(),
+                 "colour_by": MCL.mode_of(settings.get("map_colour_by")),
                  "radar": bool(settings.get("rig_radar", True)),
                  "trail_paint": bool(settings.get("overlay_trail_paint", False)),
+                 "scanner_ring": bool(settings.get("scanner_ring", True)),
                  "target": attr(self, "_guide_to", None) or "",
                  "last": self.last_marked_commodity(),
+                 "last_id": EDSMT.last_marked(self).get("id") or "",
                  "filter": MF.from_settings(settings),
                  # 1.10042: which layers are drawn, and how big you are.
                  "layers": MK.layers(settings),
@@ -12315,6 +15732,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             if (force or not fresh) and not waiting:
                 self._land_asked[key] = now
                 asked = bool(community.system_sites(system)) or asked
+            asked = self.want_seen(system, force) or asked
         return asked
 
     def take_grounds(self, ok, message):
@@ -12508,6 +15926,26 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         return PW.assess(book, attr(self, "merits"), hold, here, sell,
                          self.sell_prices_at(sell, list(hold)), origin)
 
+    def ask_power_server(self, now=None):
+        """1.204: ask the community map for Powerplay systems near here, at
+        most once every quarter of an hour. Never raises."""
+        try:
+            near = self.star_position() or str(getattr(
+                attr(self, "watcher"), "system", "") or "").strip()
+            call = getattr(attr(self, "community"), "powerplay_systems", None)
+            self._power_asked_at = PW.ask_server(
+                call, near, attr(self, "_power_asked_at", 0.0) or 0.0, now)
+        except Exception:
+            pass
+
+    def take_power_server(self, ok, message):
+        """The map's answer: merged into the record by PW.merge_server's
+        rules - never over a newer reading of the commander's own."""
+        try:
+            PW.take_server_answer(attr(self, "powerbook"), ok, message)
+        except Exception:
+            pass
+
     def sell_side(self, by="price", origin=None):
         """Per commodity aboard: the five best payers and the five nearest
         buyers, from the prices already in hand, never Demand 0, each with
@@ -12600,6 +16038,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         crowd = attr(self, "crowd", None)
         if crowd is None:
             crowd = self.crowd = CR.Crowd()
+            # 1.204: your own deposits, for what they say about regrowth.
+            crowd.own = lambda: getattr(attr(self, "store"), "deposits", None)
         return crowd
 
     def follow_crowd(self, now=None):
@@ -12613,6 +16053,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         asked = community.crowd("regrowth", tag=CR.REGROWTH_TAG)
         community.crowd("rig-spacing", tag=CR.SPACING_TAG)
         community.crowd("tonnes", tag=CR.TONNES_TAG)
+        community.ask_testers()
         return bool(asked)
 
     def take_crowd(self, tag, ok, message):
@@ -12676,11 +16117,15 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
     def keep_standing(self):
         """Once a tick, and cheap: the commander's Powerplay standing as the
         game reports it (Power, rank, total merits), for the board's
-        Powerplay overall view. Sent when it changes, not every tick (1.10038)."""
+        Powerplay overall view. Sent when it changes, not every tick (1.10038),
+        and only with the Powerplay switch on (1.204)."""
         community = attr(self, "community")
         settings = attr(self, "settings", None)
-        if community is None or not isinstance(settings, dict) \
-                or not settings.get("leaderboard_optin", True):
+        if community is None or not isinstance(settings, dict):
+            return False
+        if not settings.get("leaderboard_powerplay", False):
+            return self.hide_standing()
+        if not settings.get("leaderboard_optin", True):
             return False
         report = LB.standing_report(attr(self, "watcher"), self.board_cmdr())
         if not report or report == attr(self, "_standing_sent", None):
@@ -12688,10 +16133,38 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         try:
             if community.report_standing(report, tag=LB_STANDING_TAG):
                 self._standing_sent = report
+                self._standing_hidden = set()
+                self.note_powerplay_shown(report["cmdr"])
                 return True
         except Exception:
             pass
         return False
+
+    def note_powerplay_shown(self, cmdr):
+        """Keep that the board may be showing this commander's Powerplay."""
+        settings = self.settings
+        names = SHR.shown(settings.get("powerplay_shown"), cmdr)
+        if names != settings.get("powerplay_shown"):
+            settings["powerplay_shown"] = names
+            save_settings(settings)
+
+    def hide_standing(self):
+        """The Powerplay switch is off: ask the board, once a session for
+        each commander it may still be showing, to stop. The name is taken
+        off the list when the board has answered."""
+        settings = self.settings
+        self._standing_sent = None
+        asked = attr(self, "_standing_hidden", None)
+        if asked is None:
+            asked = self._standing_hidden = set()
+        went = False
+        for cmdr in SHR.to_hide(settings.get("powerplay_shown"), self.board_cmdr()):
+            if cmdr.lower() in asked:
+                continue
+            if self.community.hide_standing(cmdr, tag=LB_HIDE_TAG):
+                asked.add(cmdr.lower())
+                went = True
+        return went
 
     def keep_board(self):
         """Once a tick, and cheap: put the commander in the journal on the
@@ -12729,6 +16202,13 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         return True
 
     def take_board(self, tag, ok, message):
+        if tag == LB_HIDE_TAG:
+            data = LB.parse(message) if ok else None
+            if data and data.get("ok"):
+                self.settings["powerplay_shown"] = SHR.hidden(
+                    self.settings.get("powerplay_shown"), data.get("cmdr"))
+                save_settings(self.settings)
+            return
         if tag == LB_OPTIN_TAG:
             data = LB.parse(message) if ok else None
             if data is None:
@@ -12780,6 +16260,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         book = attr(self, "bodybook")
         if not folder or book is None:
             return False
+        ready = getattr(watcher, "folder_ready", None)
+        if callable(ready) and not ready():
+            return False
 
         def progress(done, total):
             self._backfill_progress = (done, total)
@@ -12806,6 +16289,14 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                     holds.learn_folder(folder, stop=self._backfill_stop)
                 except Exception as exc:
                     self._backfill_fault("ship holds", exc)
+            # And the mining missions still running, taken on an earlier
+            # evening (1.204).
+            missions = attr(self, "mission_book", None)
+            if missions is not None:
+                try:
+                    missions.learn_folder(folder, stop=self._backfill_stop)
+                except Exception as exc:
+                    self._backfill_fault("mining missions", exc)
             # And for the Powerplay record: the pledge, and every system's
             # state, from every journal on disk (1.10035).
             power = attr(self, "powerbook")
@@ -12814,6 +16305,16 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                     power.learn_folder(folder, stop=self._backfill_stop)
                 except Exception as exc:
                     self._backfill_fault("Powerplay record", exc)
+            # And the Rhino sessions the app missed, once (1.204): handed to
+            # the window's thread to be booked.
+            if not SR.done(DATA_DIR):
+                try:
+                    rows = SR.recover(folder, stop=self._backfill_stop)
+                    # A folder gone part way through is read again next start.
+                    if os.path.isdir(folder):
+                        self._recovered_rows = rows
+                except Exception as exc:
+                    self._backfill_fault("missed sessions", exc)
 
         self._backfill = threading.Thread(target=run, name="EDSMT older journals",
                                           daemon=True)
@@ -12844,6 +16345,99 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         done, total = progress
         return "reading your older journals for bodies (%d of %d)" % (done, total)
 
+    def book_recovered(self):
+        """Book the sessions the older journals showed (1.204), once, on this
+        thread. Never raises."""
+        rows = attr(self, "_recovered_rows", None)
+        books = attr(self, "earnings", None)
+        if rows is None or books is None:
+            return 0
+        self._recovered_rows = None
+        try:
+            # 1.204: each commander's sessions go to that commander's book.
+            mine = str(attr(self, "_book_cmdr", "") or "")
+            theirs = {}
+            for row in rows:
+                who = str(row.get("cmdr") or "").strip()
+                if who and not SV._same(who, mine):
+                    theirs.setdefault(who, []).append(row)
+            if not mine and len(theirs) > 1:
+                # Nobody has logged in yet to say whose book is open.
+                self._recovered_rows = rows
+                return 0
+            if mine:
+                for who, found in theirs.items():
+                    SR.merge(SV.Earnings(CB.folder_for(DATA_DIR, who)), found)
+                if theirs:
+                    # Making a book can take that commander's rows out of
+                    # the first one, which may be the one open.
+                    self.store.load()
+                    books.load()
+                    rows = [r for r in rows if not any(r in found for found in theirs.values())]
+            added = SR.merge(books, rows)
+            SR.mark(DATA_DIR)
+            if added:
+                self.say("Found %d earlier session%s in your older journals and added %s to Earnings."
+                         % (added, "" if added == 1 else "s", "it" if added == 1 else "them"))
+            return added
+        except Exception as exc:
+            self.trouble("Missed sessions", exc)
+            return 0
+
+    def book_for_cmdr(self, cmdr):
+        """Open `cmdr`'s own book (1.204): finds, sessions and swept ground.
+        The journal names the commander; nothing is typed. The same
+        commander again changes nothing. True when the books changed. Never
+        raises: a book that cannot be made is said, and the one open stays."""
+        name = str(cmdr or "").strip()
+        had = str(attr(self, "_book_cmdr", "") or "")
+        if not name or SV._same(name, had):
+            return False
+        # Set before the work, so a full disk is said once and not every tick.
+        self._book_cmdr = name
+        try:
+            self.save_refined(force=True)
+            cmap = self._survey_map()
+            if cmap is not None and cmap.points:
+                self.survey_book.save(cmap)
+            old = self.earnings
+            run = old.current
+            if run is not None and run.get("cmdr") and not SV._same(run.get("cmdr"), name):
+                old.finish(run.get("ended"), "closed - %s logged in" % name, by="cmdr")
+            folder = CB.folder_for(DATA_DIR, name)
+            if folder == self.store.folder:
+                return False
+            books = SV.Earnings(folder)
+            books.multi, books.on_closed = old.multi, old.on_closed
+            self.store = SV.Survey(folder, root=DATA_DIR)
+            self.earnings = books
+            self.survey_book = CV.CoverageBook(folder)
+            # What was read from the last commander's folder is read again.
+            self.cmap = self._site_book = self._site_marks = self._seen_book = None
+            self._book_changed = True
+            if had:
+                self.say("CMDR %s: your own finds and sessions are open." % name)
+            return True
+        except Exception as exc:
+            self.trouble("Commander's book", exc)
+            return False
+
+    def show_book(self):
+        """Redraw what shows finds after the books changed. Never raises."""
+        if not attr(self, "_book_changed", False):
+            return
+        self._book_changed = False
+        try:
+            self.refresh_locations()
+            self.refresh_deposits()
+            self.refresh_commodities()
+            self.redraw()
+            sites = attr(self, "sites_window")
+            if sites is not None and sites.winfo_exists():
+                sites.refresh()
+        except Exception as exc:
+            self.trouble("Commander's book", exc)
+
     def follow_bodies(self, now=None):
         """Remember the bodies of the system you are in, and put back what
         is remembered about it. Never raises."""
@@ -12854,6 +16448,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         now = time.time() if now is None else now
         try:
             self._start_backfill()
+            self.book_recovered()
             system = str(getattr(watcher, "system", "") or "").strip()
             if not system:
                 return
@@ -13079,12 +16674,24 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         settings = attr(self, "settings", None) or {}
         return WH.wanted(settings.get("discord_webhooks"), kind, EDO.discord_hook_ok)
 
-    def discord_send_job(self, hook, payload, name):
+    def discord_send_job(self, hook, payload, name, picture=None):
         """A job for the worker: one plain post to one webhook. It answers
         with the webhook's name, and a refusal comes back with that name in
-        front - never the address."""
+        front - never the address. With `picture` (file name, bytes) the
+        post carries it (1.204: a find's card)."""
         def job():
             try:
+                # >>> 1.204 Y row 480: the card goes with the post; a picture
+                # Discord will not take must not cost the post itself.
+                if picture:
+                    try:
+                        return json.dumps({"name": name, "message": EDO.discord_post_file(
+                            hook, payload, picture[0], picture[1])})
+                    except Exception:
+                        bare = json.loads(json.dumps(payload))
+                        bare["embeds"][0].pop("image", None)
+                        return json.dumps({"name": name, "message": EDO.discord_post(hook, bare)})
+                # <<< 1.204 Y row 480
                 return json.dumps({"name": name, "message": EDO.discord_post(hook, payload)})
             except Exception as exc:
                 raise RuntimeError("%s - %s" % (name, exc)) from None
@@ -13226,19 +16833,97 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         try:
             settings = attr(self, "settings", None) or {}
             server = self.stream_server()
-            said = server.follow(bool(settings.get("stream_enabled")),
-                                 SO.parse_port(settings.get("stream_port")), now=now)
+            self.follow_deck(server)
+            said = server.follow(bool(settings.get("stream_enabled") or settings.get("deck_buttons")),
+                                 SO.parse_port(settings.get("stream_port")), now=now,
+                                 lan=bool(settings.get("stream_enabled")
+                                          and settings.get("stream_lan")),
+                                 two_pc=bool(settings.get("stream_enabled")
+                                             and settings.get("stream_two_pc")))
             if said:
                 trouble = "could not" in said or "needs" in said
                 self.say(said, AMBER if trouble else GREEN)
+            self.follow_alerts(server)      # 1.204: Twitch alerts
             if server.running and server.due(now):
                 server.publish(self.stream_now(now), now=now)
                 server.films = attr(self, "holo_films", None) or {}   # 1.202: for the hologram page
                 server.read_film = self.hologram_read
+                self.follow_second_screen(server, now)
             return server.running
         except Exception as exc:
             self.trouble("OBS browser source", exc)
             return False
+
+    def follow_deck(self, server):
+        """1.204: the Stream Deck buttons as Settings has them. Switched on,
+        the server is given their key (made the first time) and each press
+        goes where a key press goes; switched off, it has no key and
+        answers none. The number of presses passed on."""
+        settings = attr(self, "settings", None) or {}
+        if not settings.get("deck_buttons"):
+            server.deck_key = ""
+            server.take_presses()
+            return 0
+        key = str(settings.get("deck_key") or "")
+        if not key:
+            key = settings["deck_key"] = DK.new_key()
+            save_settings(settings)
+        server.deck_key = key
+        hotkeys = attr(self, "hotkeys", None)
+        count = 0
+        for action in server.take_presses():
+            if hotkeys is not None:
+                hotkeys.events.put(action)
+                count += 1
+        return count
+
+    def follow_orders(self):
+        """1.204: spoken orders as Settings has them. Each one heard goes
+        where a key press goes. The number passed on. Never raises."""
+        try:
+            on = bool((attr(self, "settings", None) or {}).get("spoken_orders"))
+            ears = attr(self, "_ears", None)
+            if ears is None:
+                if not on:
+                    return 0
+                ears = self._ears = VOR.Listener(VOR.windows_spawn(VO.powershell_command))
+                if ears.spawn is None:
+                    self.say("Spoken orders need Windows.", AMBER)
+            ears.follow(on, LANG.current())
+            count, hotkeys = 0, attr(self, "hotkeys", None)
+            for kind, detail, words in ears.take():
+                if kind != "order":
+                    text, trouble = VOR.said(kind, detail)
+                    self.say(text, AMBER if trouble else GREEN)
+                elif hotkeys is not None:
+                    self.say("Heard: %s." % words, GREEN)
+                    hotkeys.events.put(detail)
+                    count += 1
+            return count
+        except Exception as exc:
+            self.trouble("Spoken orders", exc)
+            return 0
+
+    def follow_second_screen(self, server, now=None):
+        """While the second screen is on: the newest map picture handed to
+        the server, for the phone to show. Not while streamer mode is hiding
+        names - the picture carries them. Never raises."""
+        try:
+            if not server.lan or self.streamer_names(now):
+                server.publish_map(b"")
+                self._screen_map = None
+                return
+            newest = (attr(self, "_pictures", None) or [(0, "")])[-1][1]
+            if not newest or not os.path.isfile(newest):
+                return
+            stamp = (newest, os.path.getmtime(newest))
+            if stamp == attr(self, "_screen_map", None):
+                return
+            with open(newest, "rb") as handle:
+                server.publish_map(handle.read())
+            self._screen_map = stamp
+        except Exception as exc:
+            self.trouble("Second screen", exc)
 
     def stop_stream(self):
         """Let the OBS page's port go. Never raises."""
@@ -13352,7 +17037,14 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 near=self.stream_near(),
                 find=SO.last_find(getattr(store, "deposits", None) or [], hide=hide, now=now),
                 colours=self.stream_colours(), hide=hide, now=now, version=SHOWN_VERSION,
-                cards=cards, cards_label=card_label)
+                cards=cards, cards_label=card_label,
+                goal_t=SO.parse_goal((attr(self, "settings", None) or {}).get("stream_goal_t")),
+                goal_merits=SO.parse_goal((attr(self, "settings", None) or {}).get("stream_goal_merits")),  # 1.204 Y row 453
+                # >>> 1.204 Y row 479: the way you face, for the scope page
+                heading=(getattr(attr(self, "game", None), "heading", None)
+                         if getattr(attr(self, "game", None), "has_position", False) else None),
+                over=SO.scope_over(self, now))      # the rest of the overlay's scope
+                # <<< 1.204 Y row 479
         except Exception:
             return SO.stream_state(now=now, version=SHOWN_VERSION)
 
@@ -13433,6 +17125,41 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             out["why"] = "The session card could not be made: %s" % exc
         return out
 
+    def session_report(self, row=None, now=None):
+        """The session as one web page (sessionpage.py), saved in the
+        reports folder. Answers a dict: path, name and why, a sentence when
+        there is none. Names there are as streamer mode lets a stream see
+        them. Never raises."""
+        out = {"path": "", "name": "", "why": ""}
+        try:
+            if row is None:
+                row, _running = self.card_session(now)
+            if not row:
+                out["why"] = "There is no Rhino session to make a page of yet."
+                return out
+            est = self.session_estimate(row)
+            merits = session_merits_earned(self, row) or None
+            estimated = False
+            if not merits and est["merits_hr"]:
+                merits, estimated = est["merits_hr"] * est["hours"], True
+            cmdr = str(row.get("cmdr") or getattr(attr(self, "watcher"), "cmdr", "") or "")
+            facts = SC.card_facts(row, cmdr, estimate=est, merits=merits,
+                                  merits_estimated=estimated, hide=self.hide_names)
+            folder = os.path.join(DATA_DIR, "reports")
+            os.makedirs(folder, exist_ok=True)
+            out["name"] = SPG.page_name(row)
+            out["path"] = os.path.join(folder, out["name"])
+            with open(out["path"], "w", encoding="utf-8") as handle:
+                handle.write(SPG.report_html(facts, SHOWN_VERSION, self.stream_colours()))
+        except OSError as problem:
+            out["path"] = ""
+            out["why"] = "The session page could not be saved: %s" % problem
+        except Exception as exc:
+            out["path"] = ""
+            self.trouble("Making the session page", exc)
+            out["why"] = "The session page could not be made: %s" % exc
+        return out
+
     def discord_card(self, row, picture=None):
         """(file name, bytes) of a session's card for its Discord summary,
         or None."""
@@ -13450,12 +17177,75 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         try:
             cmdr = getattr(attr(self, "watcher"), "cmdr", "") or ""
             payload = EDO.discord_find_message(record, cmdr)
+            # >>> 1.204 Y row 480: the find as a card, in the one look
+            picture = self.find_card(record, cmdr)
+            if picture:
+                payload["embeds"][0]["image"] = {"url": "attachment://%s" % picture[0]}
+            # <<< 1.204 Y row 480
+            for hook in targets:
+                self.send_discord(EDO.DISCORD_TAG,
+                                  self.discord_send_job(hook["url"], payload, hook["name"],
+                                                        picture=picture))
+            return True
+        except Exception:
+            return False
+
+    def post_discord_worked_out(self, record, tonnes=None):
+        """A find of yours just marked worked out, to each webhook with
+        Worked out on (1.204) - a job each. Never raises."""
+        targets = self.discord_targets("worked")
+        if not targets or not record:
+            return False
+        try:
+            cmdr = getattr(attr(self, "watcher"), "cmdr", "") or ""
+            payload = EDO.discord_worked_out_message(record, cmdr, tonnes=tonnes)
             for hook in targets:
                 self.send_discord(EDO.DISCORD_TAG,
                                   self.discord_send_job(hook["url"], payload, hook["name"]))
             return True
         except Exception:
             return False
+
+    # >>> 1.204 Y row 480
+    def find_card(self, record, cmdr=""):
+        """(file name, bytes) of a find's picture card (findcard.py) for its
+        post to a Discord channel, or None. Never raises."""
+        try:
+            badge = SC.load_badge(os.path.join(IMAGES_DIR, LG.BADGE_SMALL))
+            return FC.find_png(record, cmdr, colour=colour_for, badge=badge,
+                               version=SHOWN_VERSION)
+        except Exception:
+            return None
+    # <<< 1.204 Y row 480
+
+    def post_discord_daily(self, now=None):
+        """Yesterday's mining, to each webhook with Daily summary on (1.204):
+        once a day, the first look after the day (UTC) is over, and nothing
+        for a day without mining. The day made for; "" when none. Never raises."""
+        try:
+            settings = attr(self, "settings", None) or {}
+            day = DY.due(settings.get(DY.SENT_KEY), now)
+            if not day:
+                return ""
+            targets = self.discord_targets("daily")
+            books = attr(self, "earnings")
+            if not targets or books is None:
+                return ""
+            # Marked before it is sent: a day is summed up once, whatever
+            # the channel answers.
+            settings[DY.SENT_KEY] = day
+            save_settings(settings)
+            totals = DY.totals(books.sessions, day)
+            if not totals:
+                return ""
+            cmdr = getattr(attr(self, "watcher"), "cmdr", "") or ""
+            payload = EDO.discord_daily_message(totals, cmdr)
+            for hook in targets:
+                self.send_discord(EDO.DISCORD_TAG,
+                                  self.discord_send_job(hook["url"], payload, hook["name"]))
+            return day
+        except Exception:
+            return ""
 
     def post_discord_sessions(self):
         """Every Rhino session that has ended since the last look, once.
@@ -13683,14 +17473,20 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         return True
 
     def take_health(self, ok, message):
-        """The community map's /v1/health: the Discord application id for
-        Rich Presence, when it has one."""
+        """The community map's /v1/health: what it offers (1.204), and the
+        Discord application id for Rich Presence, when it has one."""
         if not ok:
             return False
         try:
-            found = str(json.loads(message).get("discord_app_id") or "").strip()
+            data = json.loads(message)
+            found = str(data.get("discord_app_id") or "").strip()
+            offers = data.get("features")
         except (ValueError, AttributeError, TypeError):
             return False
+        self.map_features = {str(name) for name in offers} if isinstance(offers, list) else set()
+        window = attr(self, "settings_window")
+        if window is not None and window.winfo_exists():
+            window.show_discord_link()
         presence = attr(self, "presence", None)
         if presence is not None and found.isdigit() and 15 <= len(found) <= 21:
             presence.client_id = found
@@ -13706,13 +17502,14 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         return bool(community is not None and community.install_key)
 
     def ask_install_key(self, now=None):
-        """Ask the map for a key when there is none - once a run, and not
-        again for a while after it said no. True when it asked."""
+        """Ask the map for a key when there is none, and not again for a
+        while after that brought none. True when it asked."""
         community = attr(self, "community", None)
         if community is None or attr(self, "_install_key_asked", False):
             return False
         now = time.time() if now is None else now
-        if not IK.due(community.install_key, attr(self, "_install_key_refused_at", None), now):
+        if not IK.due(community.install_key, attr(self, "_install_key_refused_at", None), now,
+                      attr(self, "_install_key_wait", IK.RETRY_S)):
             return False
         self._install_key_asked = True
         try:
@@ -13721,17 +17518,74 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             return False
 
     def take_install_key(self, ok, message):
-        """The map's answer: the key kept and used, in silence. A refusal is
-        tried again another time; nothing is ever said about the key."""
+        """The map's answer: the key kept and used, in silence. With none,
+        it is asked for again later (1.204: by itself, not at the next
+        start); nothing is ever said about the key."""
         community = attr(self, "community", None)
         key = IK.from_reply(message) if ok else ""
         if not key or community is None:
             self._install_key_refused_at = time.time()
             self._install_key_asked = False
+            self._install_key_wait = IK.wait_after(message)
+            if community is not None and not community.install_key:
+                self.after(int(self._install_key_wait * 1000) + 1000, self.ask_install_key)
             return False
         IK.save(DATA_DIR, key)
         community.install_key = key
         return True
+
+    def replace_install_key(self):
+        """The map has no record of this copy's key (1.204): ask for another,
+        once a run. The old one stays on disk until the new one is here."""
+        community = attr(self, "community", None)
+        if community is None or attr(self, "_install_key_replaced", False):
+            return False
+        self._install_key_replaced = True
+        self._install_key_asked = False
+        self._install_key_refused_at = None
+        community.install_key = ""
+        return self.ask_install_key()
+
+    def link_discord(self, code):
+        """The code /edsmt link gave in Discord (1.204). False, and nothing
+        sent, for one that cannot be right. One at a time: a code works once,
+        so a second press would be told that it is wrong."""
+        if not PR.looks_right(code):
+            return False
+        if attr(self, "_discord_linking", False):
+            return True
+        if not self.board_cmdr():
+            self.say_link("EDSMT has not seen your commander name in the journal yet - "
+                          "start the game once and try again.", AMBER)
+        elif not self.community.link_discord(self.board_cmdr(), PR.normalise(code)):
+            self.say_link("The community map is off, so there is nothing to link to.", AMBER)
+        else:
+            self._discord_linking = True
+            self.say_link("Linking your Discord...")
+        return True
+
+    def say_link(self, text, colour=None, linked=False):
+        """Said in the main window, and in Settings when it is open: the code
+        was typed there."""
+        self.say(text, colour)
+        window = attr(self, "settings_window", None)
+        if window is not None and window.winfo_exists():
+            window.discord_answered(text, colour, linked)
+
+    def take_discord_link(self, ok, message):
+        """The map's answer: linked, or why not."""
+        self._discord_linking = False
+        if ok:
+            return self.say_link("Linked - Good and Bad on a find in the Radio Raxxla "
+                                 "Discord now count as yours.", GREEN, linked=True)
+        if "HTTP 404" in str(message):
+            return self.say_link("That code is wrong or has run out. Type /edsmt link in "
+                                 "the Radio Raxxla Discord for a new one.", AMBER)
+        if "HTTP 429" in str(message):
+            return self.say_link("That is a lot of codes in an hour. Try again later "
+                                 "with a new one.", AMBER)
+        return self.say_link("Your Discord could not be linked just now. The code is "
+                             "good for ten minutes, so try again.", AMBER)
 
     def take_pairing(self, ok, message):
         """The member page's answer: the token kept and written, or why not
@@ -13751,7 +17605,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             self.say("Paired, but the settings could not be written - it "
                      "lasts until EDSMT closes.", AMBER)
         else:
-            self.say("Paired - this computer is on your member page.", GREEN)
+            self.say("Paired - this computer is on your Radio Raxxla account.", GREEN)
         self._show_pairing_open()
 
     def forget_pairing(self):
@@ -13777,11 +17631,21 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
 
     def packs_allowed(self):
         """Whether this install may have the supporter packs: a supporter's
-        grant from the member page, or a staff key (staff have every voice)."""
-        if self.perks_active("supporter"):
+        or a tester's grant from the member page, or a staff key (staff have
+        every voice)."""
+        if self.perks_active("supporter") or self.perks_active("tester"):
             return True
         settings = attr(self, "settings", None) or {}
         return bool(str(settings.get("community_token") or "").strip())
+
+    def voice_detail_now(self):
+        """The answer length in use (1.204): the one picked, with supporter
+        voices; Short without them. Never raises."""
+        try:
+            settings = attr(self, "settings", None) or {}
+            return VO.allowed_detail(settings.get("voice_detail"), self.packs_allowed())
+        except Exception:
+            return "short"
 
     def pack_vault(self):
         """The key and the sealed files of this PC's packs (packs.Vault)."""
@@ -13808,7 +17672,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             allowed = self.packs_allowed()
             folders = voice_folders(packs=allowed)
             found = {}
-            for theme, _name in VO.THEMES:
+            # 1.204: films are a supporter's, wherever a film may lie.
+            for theme, _name in (VO.THEMES if allowed else ()):
                 book = HOLO.films(folders, theme)
                 if book:
                     found[theme] = book
@@ -13849,6 +17714,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             if holo is None:
                 return False
             now = time.monotonic() if now is None else now
+            # >>> 1.204 K row 833: the sound lag as Settings has it.
+            holo.latency_ms = HOLO.clean_latency(
+                (attr(self, "settings", None) or {}).get("hologram_lag_ms", HOLO.LATENCY_MS))
+            # <<<
             if now >= attr(self, "_holo_look", 0.0):
                 self._holo_look = now + HOLOGRAM_LOOK_S
                 self.hologram_load()
@@ -13868,6 +17737,11 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         the overlay up, or the OBS page."""
         settings = attr(self, "settings", None) or {}
         if settings.get("hologram", True) is False:
+            return False
+        try:
+            if not self.packs_allowed():
+                return False    # 1.204: the hologram comes with supporter voices
+        except Exception:
             return False
         overlay = attr(self, "overlay", None)
         if overlay is not None and getattr(overlay, "holo_panel", None) is not None:
@@ -14002,6 +17876,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         try:
             now = self.perks_clock()
             self.note_perks_change()
+            self.report_supporter()
+            self.report_tester()
+            self.greet_supporter()
             if PK.due(self.settings, attr(self, "_perks_asked", 0), now) \
                     and not attr(self, "_perks_asking", False):
                 self._perks_asked = now
@@ -14012,6 +17889,59 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         except Exception:
             pass
         self.follow_packs(self.perks_clock())
+
+    def report_supporter(self):
+        """1.204: tell the community map, once for each commander and grant,
+        that this commander's supporter voices hold, so the member page can
+        show its supporter chip. Never raises."""
+        try:
+            community = attr(self, "community")
+            cmdr = str(getattr(attr(self, "watcher"), "cmdr", "") or "")
+            todo = PK.supporter_report(self.perks_state(), cmdr, attr(self, "_supporter_sent", None))
+            if todo is None or community is None:
+                return False
+            if community.send_supporter(*todo):
+                self._supporter_sent = todo
+                return True
+        except Exception as exc:
+            self.trouble("Supporter chip", exc)
+        return False
+
+    def report_tester(self):
+        """1.204: the same for a tester, so the thanks in About follow the
+        role. Never raises."""
+        try:
+            community = attr(self, "community")
+            cmdr = str(getattr(attr(self, "watcher"), "cmdr", "") or "")
+            todo = PK.tester_report(self.perks_state(), cmdr, attr(self, "_tester_sent", None))
+            if todo is None or community is None:
+                return False
+            if community.send_tester(*todo):
+                self._tester_sent = todo
+                return True
+        except Exception as exc:
+            self.trouble("Tester credit", exc)
+        return False
+
+    def tester_credits(self):
+        """The testers About thanks: the app's own list, and the ones the
+        community map has named since the start."""
+        return PK.tester_credits(BETA_TESTERS, attr(self, "_tester_names", None))
+
+    def greet_supporter(self):
+        """1.204: "Welcome back, Commander" once a session for a supporter
+        whose voices hold, on the status line. The name is left out while
+        streamer mode is on. Never raises."""
+        try:
+            hide = bool(attr(self, "settings", {}).get("streamer_mode"))
+            cmdr = str(getattr(attr(self, "watcher"), "cmdr", "") or "")
+            told = attr(self, "_supporter_greeted", None)
+            text = PK.welcome(self.perks_state(), cmdr, told or "", hide_name=hide)
+            if text:
+                self._supporter_greeted = cmdr
+                self.say(text, GREEN)
+        except Exception as exc:
+            self.trouble("Supporter greeting", exc)
 
     def note_perks_change(self):
         """Supporter voices that have gone are said once; the packs stay on
@@ -14031,13 +17961,15 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             return
         self.settings = PK.apply(self.settings, message, self.perks_clock())
         save_settings(self.settings)
+        self.send_badges()          # any that were waiting for a grant
         self.note_perks_change()
         self._show_pairing_open()
 
     def _show_pairing_open(self):
         """Any open Settings shows the pairing as it now is."""
-        for child in list(self.winfo_children()):
-            if isinstance(child, SettingsWindow):
+        for child in ((attr(self, "_docked_tools") or {}).get("settings"),
+                      attr(self, "settings_window")):
+            if child is not None:
                 try:
                     child.show_pairing()
                 except Exception:
@@ -14120,7 +18052,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                               attr(self, "prices", None) or {},
                               deposits, locations,
                               self.land_swept(system, sorted(names)),
-                              landable_only=landable_only)
+                              landable_only=landable_only,
+                              seen=self.seen_on_bodies(system))
 
     def best_to_mine(self, system):
         """Where to land's Best to mine (1.10040, #303): the five commodities
@@ -14148,6 +18081,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 tuple((b["body"], b.get("locations"), b.get("mapped"),
                        b.get("landable")) for b in bodies),
                 have["at"] if have else None,
+                (attr(self, "seen_notes", None) or {}).get(SNT.place(system), {}).get("at"),
                 attr(self, "_grounds_at", 0.0),
                 str(attr(self, "_land_error", "") or ""),
                 # Moves every time the live survey map is saved, so Swept
@@ -14180,6 +18114,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         if not force and (fresh or waiting):
             return False
         self._shared_asked[key] = now
+        self.want_seen(system)
         return bool(community.body_deposits(system, body))
 
     def take_shared(self, ok, message):
@@ -14207,11 +18142,15 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 "amount": ("Depleted" if item.get("worked_out")
                            else str(item.get("amount") or "")),
                 "density": str(item.get("density") or ""),
+                # 1.204: how the ground drives, when the map gives it.
+                "terrain": MF.ground_name(item.get("terrain")),
                 "lat": "%.6f" % lat, "lon": "%.6f" % lon,
                 "notes": "",
                 "cmdr": str(item.get("uploader") or ""),
                 "status": str(item.get("status") or ""),
                 "shared": True,
+                # 1.204: the map's estimate of what is left, when it sends one.
+                "tonnes_left": item.get("tonnes_left"),
                 # When anyone last reported it (1.10038): the zone line says
                 # how old what it names is.
                 "when": str(item.get("last_seen") or item.get("created") or ""),
@@ -14220,6 +18159,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 # 1.202: when it was first marked, for one of yours brought back.
                 "created": str(item.get("created") or ""),
             })
+            # 1.204: the rigs figure most commanders give, where the map
+            # sends one (onespot.py).
+            rows[-1].update((name, item[name]) for name in ONE.MAP_FIELDS if name in item)
         if not isinstance(attr(self, "shared", None), dict):
             self.shared = {}
         self.shared[(system.lower(), body.lower())] = {"at": time.time(),
@@ -14336,12 +18278,99 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             back = OF.to_bring_back(rows, store.at(system, body), cmdr,
                                     self.body_radius(system, body),
                                     OF.LetGo(attr(self, "settings", None) or {}))
-            for row in back:
-                self.bring_back_row(row)
+            with SV.one_write(store):
+                for row in back:
+                    self.bring_back_row(row)
             if back:
                 self.refresh_locations()
                 self.refresh_deposits()
                 self.say(OF.brought_line(len(back), body), GREEN)
+            return len(back)
+        except Exception as exc:
+            self.trouble("Bringing your finds back from the map", exc)
+            return 0
+
+    # -- 1.204: every find of yours, on every body, in one go ------------
+
+    def known_radius(self, system, body):
+        """The radius in metres of a body: the game's when you are on it,
+        else the one kept with a signal of yours there, else None."""
+        radius = self.body_radius(system, body)
+        if radius:
+            return radius
+        try:
+            for row in attr(self, "store").locations_on(system, body):
+                kept = float(row.get("radius_m") or 0)
+                # 1,000,000 is what is written when the game had not said.
+                if kept > 0 and kept != 1e6:
+                    return kept
+        except Exception:
+            return None
+        return None
+
+    def want_own_sweep(self, now=None):
+        """Ask the map for every find, once a run for each CMDR name the
+        game gives, so that yours on every body come back together. True
+        when it asked. Never raises."""
+        try:
+            cmdr = OF.name_key(self.my_name())
+            community = attr(self, "community")
+            if not cmdr or community is None or attr(self, "store") is None:
+                return False
+            if not getattr(community, "can_read", False):
+                return False
+            asked = attr(self, "_own_sweep_asked", None)
+            if not isinstance(asked, set):
+                asked = self._own_sweep_asked = set()
+            if cmdr in asked:
+                return False
+            # 1.204: a map that can answer with yours alone is asked for those.
+            # It has a minute to say so; after that, everything is asked for.
+            only = False
+            if hasattr(community, "ask_health"):
+                now = time.time() if now is None else now
+                only = self.map_offers("deposits_uploader", now)
+                since = attr(self, "_own_sweep_since", None)
+                if since is None:
+                    since = self._own_sweep_since = now
+                if only is None and now - since < 60:
+                    return False
+            asked.add(cmdr)
+            return bool(community.every_find(self.my_name()) if only
+                        else community.every_find())
+        except Exception as exc:
+            self.trouble("Asking the map for your finds", exc)
+            return False
+
+    def take_own_sweep(self, ok, message):
+        """The map's answer to want_own_sweep: every find under your CMDR
+        name that this PC's records do not hold is written back into them.
+        How many came back. A failed answer is left; the map's answer for a
+        body you visit still brings that body's back. Never raises."""
+        if not ok:
+            return 0
+        try:
+            data = json.loads(message)
+        except (ValueError, TypeError):
+            return 0
+        if not isinstance(data, dict):
+            return 0
+        try:
+            cmdr = self.my_name()
+            store = attr(self, "store")
+            if not cmdr or store is None:
+                return 0
+            back, left = OF.sweep(data.get("deposits") or [], store.at, cmdr,
+                                  self.known_radius,
+                                  OF.LetGo(attr(self, "settings", None) or {}))
+            with SV.one_write(attr(self, "store")):
+                for row in back:
+                    self.bring_back_row(row)
+            if back:
+                bodies = len({(SV.fold(r["system"]), SV.fold(r["body"])) for r in back})
+                self.refresh_locations()
+                self.refresh_deposits()
+                self.say(OF.swept_line(len(back), bodies, left), GREEN)
             return len(back)
         except Exception as exc:
             self.trouble("Bringing your finds back from the map", exc)
@@ -14400,8 +18429,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         except Exception as exc:
             self.trouble("Remembering a deleted find", exc)
 
-    def own_deposit_here(self, commodity=""):
-        """(deposit, metres): the deposit of yours you are standing on.
+    def own_deposit_here(self, commodity="", live=False):
+        """(deposit, metres): the deposit of yours you are standing on. With
+        `live`, one already worked out does not count.
 
         Within SAME_DEPOSIT_M of where the game says you are, on this body.
         With a commodity named, only a deposit of that commodity counts -
@@ -14416,8 +18446,12 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         radius = state.radius_m or 1e6
         wanted = SV.fold(commodity) if commodity else ""
         close = []
-        for deposit in self.store.at(system, body):
+        for deposit in self.store.at(system, body,
+                                     address=getattr(state, "system_address", None),
+                                     body_id=getattr(state, "body_id", None)):
             if wanted and SV.fold(deposit.get("commodity")) != wanted:
+                continue
+            if live and SV.is_depleted(deposit.get("amount")):
                 continue
             try:
                 metres = SV.surface_range_m(state.lat, state.lon,
@@ -14585,15 +18619,20 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         return str(number), "signal %s is logged %s away" % (boxed,
                                                            _metres(apart))
 
-    def log_location(self):
+    def log_location(self, at=None):
         """Record the mining location signal you are standing in.
 
         No commodities are asked for: they come with the deposits, marked
         one by one. A signal already logged is never moved by pressing the
         key again - its centre stays where it was first logged, and the
         Move the centre key is there for moving it on purpose.
+
+        `at` is (point, words) from signal_from_bearing: the signal is logged
+        at that point as if you stood there.
         """
-        state = self.game
+        # >>> 1.204 Y row 453
+        state, where = at if at else (self.game, "")
+        # <<< 1.204 Y row 453
         if not (state and state.has_position):
             self.say("No surface position from the game yet.", AMBER)
             return
@@ -14627,6 +18666,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         self.redraw()
         border = self.key("border", "BORDER")
         how = (" (%s)" % why) if why else ""
+        # >>> 1.204 Y row 453
+        if where:
+            return self.say_from_bearing(number, how, where, placed, centred, kept)
+        # <<< 1.204 Y row 453
         if placed:
             self.say("Signal %s%s is already logged - its centre stays where it "
                      "is. Hold the mineral scanner down, drive out to the "
@@ -14648,6 +18691,95 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                    ("centre set, border %s" % _metres(kept)) if kept else
                    "hold the scanner - %s at the edge" % border)
         self.speak("signal_logged")
+
+    # >>> 1.204 Y row 453
+    def signal_from_bearing(self, bearing, distance, tell=None):
+        """Log a signal from the bearing and distance to it (bearingcentre.py).
+        `tell(words)` hears why not. True when it was logged."""
+        def refuse(words):
+            if tell is not None:
+                tell(words)
+            self.say(words, AMBER)
+            return False
+        state = self.game
+        if not (state and state.has_position):
+            return refuse("No surface position from the game yet.")
+        if not state.radius_m:
+            return refuse("The game has not given this body's size yet, so the "
+                          "centre cannot be worked out.")
+        try:
+            degrees = BRG.bearing(bearing)
+            metres = BRG.distance(distance, state.radius_m)
+        except ValueError as exc:
+            return refuse(str(exc))
+        where = "bearing %03.0f, %s from here" % (degrees % 360, _metres(metres))
+        self.log_location(at=(BRG.point(state, degrees, metres), where))
+        return True
+
+    def add_site(self, system, body, number, names, position="", tell=None):
+        """A mining location added without being there (siteadd.py, 1.204).
+        `tell(words)` hears why not. The location, or None."""
+        try:
+            asked = SAD.read(system, body, number, names, position, most=MAX_LOCATIONS)
+            held = self.store.offered(self.store.location(
+                asked["system"], asked["body"], asked["number"]))
+            row, what = SAD.record(self.store, asked,
+                                   getattr(attr(self, "game", None), "cmdr", "") or "")
+        except ValueError as exc:
+            if tell is not None:
+                tell(str(exc))
+            return None
+        # Its materials are shared as seen, as a note made there is. Not when
+        # the number was left out: the one it was given here is only the next
+        # free one, and would point others at the wrong signal.
+        if asked["number"]:
+            self.seen_changed(row["system"], row["body"], row["location"],
+                              added=[name for name in asked["names"] if name not in held])
+        self.refresh_locations()
+        self.refresh_deposits()
+        self.redraw()
+        self.say(SAD.words(row, what), GREEN)
+        return row
+
+    def open_add_site(self, on_added=None):
+        """The window for add_site. One at a time."""
+        window = attr(self, "_add_site_window")
+        try:
+            if window is not None and window.winfo_exists():
+                window.destroy()
+            self._add_site_window = AddSiteWindow(self, on_added)
+        except Exception as exc:
+            self.say("Could not open that: %s" % exc, RED)
+        return attr(self, "_add_site_window")
+
+    def say_from_bearing(self, number, how, where, placed, centred, kept):
+        """log_location's line when the signal was given by bearing."""
+        if placed:
+            self.say("Signal %s%s is already logged - its centre stays where it "
+                     "is.%s" % (number, how, " The survey centre is set at %s."
+                                % where if centred else ""), GREEN)
+            return self.flash("SIGNAL %s" % number, "already logged")
+        extra = ""
+        if kept:
+            extra = ", the border you pressed first %s from it" % _metres(kept)
+        self.say("Signal %s logged%s at %s%s%s. Drive there, then to the edge and "
+                 "press %s." % (number, how, where,
+                                ", the survey centre set on it" if centred else "",
+                                extra, self.key("border", "BORDER")), GREEN)
+        self.flash("SIGNAL %s LOGGED" % number, where)
+        self.speak("signal_logged")
+
+    def open_bearing(self):
+        """The dialogue for signal_from_bearing. One at a time."""
+        window = attr(self, "_bearing_window")
+        try:
+            if window is not None and window.winfo_exists():
+                window.destroy()
+            self._bearing_window = BearingWindow(self)
+        except Exception as exc:
+            self.say("Could not open that: %s" % exc, RED)
+        return attr(self, "_bearing_window")
+    # <<< 1.204 Y row 453
 
     def centre_on_signal(self, state):
         """Logging a signal sets the survey centre on it - the signal IS the
@@ -14726,6 +18858,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             lines.append("")
             lines.append(deposit["planet_class"])
         lines.append("density: %s" % (deposit.get("density") or "not recorded"))
+        if deposit.get("terrain"):
+            lines.append("terrain: %s" % deposit["terrain"])
         lines.append("signal %s" % (deposit.get("location") or "-"))
         centre = from_centre(self.store, deposit)
         if centre:
@@ -14737,6 +18871,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         lines.extend(tonnes_lines(deposit, attr(self.store, "deposits", None),
                                   self.crowd_figures().tonnes))
         if deposit.get("shared"):
+            lines = ML.add_line(lines, deposit)
             # Somebody else's. It can be driven to; it cannot be edited or
             # deleted from here, because it is not in your records.
             lines.append("")
@@ -15075,7 +19210,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         if len(rigs) == 1:
             self.rigs_up(picked=self.rig_label(rig))
             return True
+        self.keep_rig_loads([rig])
         self.rigs_at["rigs"] = [r for r in self.rigs_at["rigs"] if r is not rig]
+        rigs_left_note(self, "up")
         self.persist_rigs()
         self.refresh_rigs_note()
         self.redraw()
@@ -15145,6 +19282,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         gave = None
         if cycle:
             changes["cycles"], changes["mined"] = cycle
+            # 1.204: and what had been read of it, for the tonnes table.
+            changes["cycle_reads"] = TT.add_read(self.selected, cycle[0])
             own = gave = SV.cycle_tonnes({"cycles": cycle[0]})[-1]
             changes["notes"] = SV.stamp_note(self.selected.get("notes"),
                                              "Mined out after %dt" % own)
@@ -15161,6 +19300,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         # under your name. Where it was is remembered so it is not brought
         # back into your records as a second deposit.
         was = next((dict(d) for d in self.store.deposits if d["id"] == deposit_id), None)
+        # 1.204: a changed Amount leaves a dated line in the notes.
+        noted = SV.amount_history(was, changes) if was is not None else None
+        if noted is not None:
+            changes = dict(changes, notes=noted)
         row = self.store.update_deposit(deposit_id, **changes)
         if row is None:
             return self.say("That deposit is no longer there.", AMBER)
@@ -15173,11 +19316,15 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         self.refresh_deposits()
         self.redraw()
         self.on_pick(row)
+        if "terrain" in changes:
+            self.ground_filter_changed(redraw=False)
         # And put the correction where everyone else can see it. Only
         # mark_mined ever did this, so fixing a wrong commodity locally
         # left it wrong in the community database for good. share() decides
         # whether anything actually leaves the machine.
         self.share(row, tonnes=tonnes)
+        if newly_worked_out(was, row):
+            self.post_discord_worked_out(row, tonnes)
         self.say("Corrected %s." % (row.get("commodity") or "the deposit"), GREEN)
         self.send_map_removals()
         return row
@@ -15199,6 +19346,27 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         entry = MR.edit_entry(was, row, reshare)
         return bool(entry and queue.add(entry))
 
+    def terrain_menu(self, parent, deposit, done=None):
+        """How a deposit's ground drives, one press each (1.204)."""
+        menu = tk.Menu(parent, tearoff=0, bg=PANEL, fg=TEXT, activebackground=ORANGE,
+                       activeforeground=VOID, font=tk_font(F_SMALL, parent), bd=1)
+        now = str(deposit.get("terrain") or "")
+        for value in list(SV.TERRAIN_TIERS) + [""]:
+            menu.add_command(
+                label=(TICK_MARK + " " if value == now else "   ") + (value or "not recorded"),
+                command=lambda v=value: self.set_terrain(deposit, v, done))
+        return menu
+
+    def set_terrain(self, deposit, value, done=None):
+        row = self.deposit_edited(deposit["id"], {"terrain": value})
+        if not isinstance(row, dict):
+            return None
+        self.say("%s: terrain %s." % (row.get("commodity") or "Deposit",
+                                      value or "not recorded"), GREEN)
+        if done is not None:
+            done()
+        return row
+
     def location_edited(self, row_id, system, body, old, new, offers):
         """Write a signal correction back, deposits included."""
         try:
@@ -15206,7 +19374,19 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         except ValueError as exc:
             self.say(str(exc), RED)
             return False
+        before = next((self.store.offered(row) for row in self.store.locations
+                       if row["id"] == row_id), [])
         self.store.set_offered(row_id, offers)
+        # 1.204: what was ticked or typed is shared as seen; what was taken
+        # off, or moved to another number, is taken back.
+        if str(old) != str(new):
+            mine = self.seen_book().mine(system, body, old)
+            self.seen_changed(system, body, old, gone=mine)
+            self.seen_changed(system, body, new, added=mine)
+        marks = {SV.fold(name) for name in before}, {SV.fold(name) for name in offers}
+        self.seen_changed(system, body, new,
+                          added=[n for n in offers if SV.fold(n) not in marks[0]],
+                          gone=[n for n in before if SV.fold(n) not in marks[1]])
         if str(old) == str(self.signal()):
             self.location_box.set(str(new))
         self.refresh_signal_box()
@@ -15223,9 +19403,13 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
 
     def delete_location(self, row_id):
         """Forget a signal. Its deposits are left alone, and said so."""
+        row = next((r for r in self.store.locations if r["id"] == row_id), None)
         orphans = self.store.remove_location(row_id)
         if orphans is None:
             return self.say("That signal is no longer there.", AMBER)
+        if row is not None:
+            place = row["system"], row["body"], row["location"]
+            self.seen_changed(*place, gone=self.seen_book().mine(*place))
         self.refresh_signal_box()
         self.refresh_locations()
         self.refresh_deposits()
@@ -15463,9 +19647,16 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
 
         best = patches[0]
         names = ", ".join(sorted(best["types"])) or "unknown"
-        self.say("Best patch: %d deposit(s), %d rig(s), %s, within %s."
-                 % (best["deposits"], best["rigs"], names,
-                    _metres(best["spread_km"] * 1000.0)), GREEN)
+        line = "Best patch: %d deposit(s), %d rig(s), %s, within %s." \
+            % (best["deposits"], best["rigs"], names,
+               _metres(best["spread_km"] * 1000.0))
+        # 1.204: and any commodity that is there twice or more close together.
+        twice = PV.doubles(live, radius)
+        if twice:
+            line += " Same commodity close together: %s." % "; ".join(
+                "%d x %s, %s" % (count, name, _metres(metres))
+                for name, count, metres in twice[:3])
+        self.say(line, GREEN)
         chosen = [live[i] for i in best["indices"]]
         if chosen:
             self.plan.select(chosen[0].get("id"))
@@ -15541,6 +19732,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             "lon": float(record["lon"]) if record["lon"] else None,
             "density": record.get("density") or "",
             "amount": record.get("amount") or "",
+            # The ground as you marked it, so that a search can leave rough
+            # ground out for everybody; "" when you have not said.
+            "terrain": MF.ground_name(record.get("terrain")),
             "status": record.get("status") or SV.STATUS_REPORTED,
             "planet_class": record.get("planet_class") or "",
             "gravity": record.get("gravity") or None,
@@ -15558,42 +19752,6 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         }
         row.update(TL.report_fields(tonnes, tonnes_on))
         return row
-
-    def send_tonnes_catchup(self):
-        """Once, on the first start of 1.10042: the tonnes of deposits
-        already worked out go up, each with the day it was worked out. A
-        setting marks it done and it never goes again; with sharing off, or
-        before the game has said who is playing, it waits. How many went."""
-        if self.settings.get("tonnes_catchup_done"):
-            return 0
-        community = attr(self, "community")
-        cmdr = str(getattr(attr(self, "watcher"), "cmdr", "") or "").strip()
-        if community is None or not getattr(community, "ready", False) or not cmdr \
-                or not self.settings.get("community_auto_share", True):
-            return 0
-        rows = []
-        for deposit, tonnes, day in TL.catchup(attr(self.store, "deposits", None)):
-            if CT.is_ranged(deposit):
-                continue
-            try:
-                rows.append(self.share_row(deposit, tonnes, day))
-            except (KeyError, TypeError, ValueError):
-                continue
-        sent = 0
-        for start in range(0, len(rows), IMPORT_SHARE_BATCH):
-            chunk = rows[start:start + IMPORT_SHARE_BATCH]
-            try:
-                if community.upload(cmdr, chunk):
-                    sent += len(chunk)
-            except Exception as exc:
-                self.trouble("Sharing earlier tonnes", exc)
-                return sent
-        self.settings["tonnes_catchup_done"] = True
-        try:
-            save_settings(self.settings)
-        except Exception as exc:
-            self.trouble("Saving settings", exc)
-        return sent
 
     def inara_said(self, ok, message, now=None):
         """An answer from Inara, on the status line (1.202). A send that
@@ -15628,7 +19786,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                      % ("this find" if added == 1 else "%d finds" % added), AMBER)
         return added
 
-    def send_held_finds(self):
+    def send_held_finds(self, now=None):
         """Share the held finds now that the name is known. How many went."""
         community = attr(self, "community")
         cmdr = str(getattr(attr(self, "watcher"), "cmdr", "") or "").strip()
@@ -15637,6 +19795,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         if community is None or not getattr(community, "ready", False):
             return 0
         if not self.settings.get("community_auto_share", True):
+            return 0
+        # 1.204: after a failed send, not again until the wait is over.
+        if (time.time() if now is None else now) < (attr(self, "_held_retry_at", 0) or 0):
             return 0
         rows = self.share_hold.take()
         self.keep_for_removal(rows)
@@ -15652,15 +19813,65 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 self.share_hold.add(rows[start:])
                 break
             sent += len(chunk)
-        if sent:
+        if sent and not attr(self, "_held_said", False):
             self.say("Shared %s that waited for your CMDR name."
                      % ("1 find" if sent == 1 else "%d finds" % sent), GREEN)
         return sent
 
+    def keep_unsent_finds(self, now=None):
+        """1.204: finds the map could not take just now - no connection, or
+        the server busy - are held on disk and go up by themselves later.
+        Said once, not every time it is tried. How many were kept. Never
+        raises."""
+        try:
+            community = attr(self, "community")
+            take = getattr(community, "take_failed", None)
+            rows = take() if take is not None else []
+            if not rows or attr(self, "share_hold") is None:
+                return 0
+            self.share_hold.add(rows)
+            self._held_retry_at = (time.time() if now is None else now) + HELD_RETRY_S
+            if not attr(self, "_held_said", False):
+                self._held_said = True
+                self.say("No link to the map just now: %s kept, and shared by "
+                         "itself when the link is back."
+                         % ("this find is" if len(rows) == 1
+                            else "%d finds are" % len(rows)), AMBER)
+            return len(rows)
+        except Exception as exc:
+            self.trouble("Keeping a find the map could not take", exc)
+            return 0
+
     def held_finds_check(self, state, now=None):
         """On a tick: send what was held, once the journal has the name."""
-        del state, now
+        del state
         self.send_held_finds()
+
+    def map_offers(self, name, now=None):
+        """True or False when the map has said what it offers, None while it
+        has not. Asks, when nobody has, and again after ten minutes."""
+        offers = attr(self, "map_features", None)
+        if offers is not None:
+            return name in offers
+        now = time.time() if now is None else now
+        asked = attr(self, "_features_asked_at", None)
+        ask = getattr(attr(self, "community"), "ask_health", None)
+        if ask is not None and (asked is None or now - asked >= 600):
+            if ask():
+                self._features_asked_at = now
+        return None
+
+    def ask_offers_again(self, now=None):
+        """Settings is opened: ask the map what it offers unless it was asked
+        in the last ten minutes, so something switched on there while EDSMT
+        is open does not wait for a restart. True when it asked."""
+        now = time.time() if now is None else now
+        asked = attr(self, "_features_asked_at", None)
+        ask = getattr(attr(self, "community"), "ask_health", None)
+        if ask is None or (asked is not None and now - asked < 600) or not ask():
+            return False
+        self._features_asked_at = now
+        return True
 
     def verify_own(self, record):
         """A staff commander's own finds go up verified.
@@ -15705,8 +19916,18 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         if state.pending_market:
             market = state.pending_market
             state.pending_market = None
-            if self.settings.get("share_market_prices", True):
+            if self.settings.get("share_market_prices", True) and not self.at_own_carrier(market):
                 self.community.upload_prices(self.watcher.cmdr, market)
+
+    def at_own_carrier(self, market):
+        """Whether these prices are from the commander's own or their
+        squadron's carrier. They say where it is, so they are not shared."""
+        kept = SHR.keep_carriers(self.settings.get("own_carriers"),
+                                 attr(self.watcher, "own_carriers", ()))
+        if kept != self.settings.get("own_carriers"):
+            self.settings["own_carriers"] = kept
+            save_settings(self.settings)
+        return str(market.get("market_id") or "") in kept
 
     def collect_results(self):
         """Hand finished background work to whoever asked for it.
@@ -15740,6 +19961,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 finished = list(finished) + list(made.drain())
         except Exception:
             pass
+        if any(not ok and IK.unknown(message) for _tag, ok, message in finished):
+            self.replace_install_key()
         for tag, ok, message in finished:
             if tag == "body":
                 self.take_shared(ok, message)
@@ -15753,6 +19976,15 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             if tag in (EDO.DISCORD_TAG, EDO.DISCORD_TEST_TAG):
                 self.take_discord(tag, ok, message)
                 continue
+            if tag == EDO.BADGES_TAG:
+                self.take_badges(ok)
+                continue
+            if tag == EDO.DISCORD_LINK_TAG:
+                self.take_discord_link(ok, message)
+                continue
+            if tag == BD.COUNT_TAG:
+                self.take_badge_count(ok, message)
+                continue
             if tag == PR.TAG:
                 # Never the catch-all below: that would show the token.
                 self.take_pairing(ok, message)
@@ -15763,6 +19995,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 continue
             if tag == PX.JOB_TAG:
                 self.take_packs(ok, message)
+                continue
+            if tag == TW.TAG:
+                # Nor the catch-all: an answer may name the signed-in login.
+                self.take_twitch(ok, message)
                 continue
             if tag == IK.TAG:
                 # Nor this: the answer is the key.
@@ -15780,6 +20016,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             if tag == ED.TAG:
                 self.take_eddn(ok, message)
                 continue
+            if tag in (ES.TAG, ES.DISCARD_TAG):
+                self.take_edsm(tag, ok, message)
+                continue
             if tag == EDO.LAYOUTS_TAG:
                 self.take_layouts(ok, message)
                 continue
@@ -15790,6 +20029,13 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 continue
             if tag == EDO.MARK_TAG:
                 self.take_mark(ok, message)
+                continue
+            if tag == EDO.SEEN_TAG:
+                if ok and self.seen_book().answered(message):
+                    self.seen_book().save()
+                continue
+            if tag == EDO.SEEN_READ_TAG:
+                self.take_seen(ok, message)
                 continue
             if tag == "wing":
                 self.take_wing(ok, message)
@@ -15803,14 +20049,27 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 except Exception:
                     pass
                 continue
-            if tag in (LB_TAG, LB_OPTIN_TAG):
+            if tag in (LB_TAG, LB_OPTIN_TAG, LB_HIDE_TAG):
                 self.take_board(tag, ok, message)
                 continue
-            if tag == EDO.NOW_TAG:
-                # The live status for the Twitch bot: nothing to show either way.
+            if tag == EDO.CREW_TAG:
+                self.take_crew(ok, message)
+                continue
+            if tag in (EDO.NOW_TAG, EDO.SUPPORTER_TAG, EDO.TESTER_TAG):
+                # The live status for the Twitch bot, the supporter chip and
+                # a tester's credit (1.204): nothing to show either way.
+                continue
+            if tag == EDO.TESTERS_TAG:
+                # 1.204: an older server has no list; the app's own stands.
+                if ok:
+                    self._tester_names = PK.tester_names(message)
                 continue
             if tag in (TB_MADE_TAG, EDO.SUPPORT_TAG):
                 self.take_tester_bundle(tag, ok, message)
+                continue
+            if tag == EDO.OWN_SWEEP_TAG:
+                # 1.204: every find of yours on the map, in one go.
+                self.take_own_sweep(ok, message)
                 continue
             if tag == EDO.OWN_REMOVE_TAG:
                 # 1.202: the map's answer to a deleted find of yours.
@@ -15838,6 +20097,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                         ledger.system_results(ok, message)
                 except Exception:
                     self.ledger = None
+                continue
+            if tag == PW.SERVER_TAG:
+                # 1.204: the map's Powerplay systems, merged into the record.
+                self.take_power_server(ok, message)
                 continue
             if tag in FIND_TAGS:
                 finder = attr(self, "finder")
@@ -15883,7 +20146,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 # 1.202: a failure is said once, then with since when.
                 self.inara_said(ok, message)
                 continue
+            if tag == "share" and not ok and self.keep_unsent_finds():
+                continue
             if tag == "share" and ok:
+                self._held_said = False
                 self.note_shared(message)
             label = {"inara": "Inara", "inara-verify": "Inara key",
                      "share": "Shared", "prices": "Market",
@@ -16111,7 +20377,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         if self.window_gone():
             return
         try:
+            self._status_whole = str(shown or "")
             self.status.configure(text=shown, text_color=colour)
+            self._wrap_status()
         except tk.TclError:
             return
 
@@ -16120,6 +20388,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         front does its work where the status line cannot be seen. Never
         raises - a confirmation that fails is not worth an error."""
         self._flashed = True
+        # 1.204: the same words to a headset overlay, when switched on.
+        if (attr(self, "settings") or {}).get("headset_notes"):
+            HN.send(self.hide_names(title), self.hide_names(detail))
         overlay = attr(self, "overlay", None)
         if overlay is None:
             return False
@@ -16156,12 +20427,46 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             window = None
         if window is None:
             window = self.settings_window = SettingsWindow(self)
+        self.ask_offers_again()
         if tab in SETTINGS_TABS:
             try:
                 window.tabs.set(tab)
             except Exception:
                 pass
         return window
+
+    def toggle_radio(self, address=None):
+        """Play the Radio Raxxla stream, or stop it (1.204)."""
+        radio = attr(self, "_radio")
+        if radio is None:
+            radio = self._radio = RAD.Radio(RAD.windows_spawn(VO.powershell_command))
+        if radio.playing:
+            radio.stop()
+            return self.say("Radio Raxxla stopped.")
+        if address is None:
+            address = RAD.address(self.settings.get("radio_station"),
+                                  self.settings.get("radio_stream_url", ""))
+        if radio.spawn is None:
+            return self.say("The player uses Windows' own, so there is none here.", AMBER)
+        if not RAD.playable(address):
+            return self.say("That is not a web address: check Settings > Audio.", AMBER)
+        if radio.play(address):
+            return self.say("Radio Raxxla playing. Help > Radio Raxxla stops it.", GREEN)
+        return self.say("The player could not be started.", RED)
+
+    def open_system_page(self):
+        """The current system's page in the browser (1.204), at the address
+        in Settings. Not while streamer mode hides names."""
+        state = getattr(self, "game", None)
+        system = str(getattr(state, "system", "") or "")
+        if state is None or not getattr(state, "running", False) or not system:
+            return self.say("No system from the game yet.", AMBER)
+        if self.streamer_names():
+            return self.say("Streamer mode is hiding the names, so nothing was opened.", AMBER)
+        url = SYL.page_url(self.settings.get("system_page_url", ""), system)
+        if not url or not open_link(url):
+            return self.say("Could not open it: check the address in Settings.", AMBER)
+        return self.say("Opened in your browser.", GREEN)
 
     def open_materials(self):
         """One materials picker (1.10040, #306); asking again brings it
@@ -16293,12 +20598,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 pass
         for other in list(self.docked_tools.values()):
             if other is not tool:
-                try:
-                    other.grid_remove()
-                except Exception:
-                    pass
+                self.tool_area.hide(other)
         try:
-            tool.grid(row=0, column=0, rowspan=2, sticky="nsew", padx=10, pady=10)
+            self.tool_area.grid(row=0, column=0, rowspan=2, sticky="nsew", padx=10, pady=10)
+            self.tool_area.show(tool)
             # Tk's own raise. The tool's tkraise means "show this tab" and
             # came straight back here, a few hundred times a press, until
             # the recursion limit stopped it (1.10038).
@@ -16310,7 +20613,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         try:
             if rail is not None:
                 rail.grid_remove()
-                self.tool_area.grid_configure(column=0, columnspan=2)
+                self.map_place.grid_configure(column=0, columnspan=2)
         except Exception:
             pass
         self.active_tab = key
@@ -16319,10 +20622,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
 
     def show_map(self):
         for tool in list(self.docked_tools.values()):
-            try:
-                tool.grid_remove()
-            except Exception:
-                pass
+            self.tool_area.hide(tool)
+        self.tool_area.grid_remove()
         for shown in (self.plan, attr(self, "map_card_row", None)):
             try:
                 shown.grid()
@@ -16332,7 +20633,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         rail = attr(self, "rail_frame", None)
         try:
             if rail is not None:
-                self.tool_area.grid_configure(column=1, columnspan=1)
+                self.map_place.grid_configure(column=1, columnspan=1)
                 rail.grid()
         except Exception:
             pass
@@ -16345,13 +20646,23 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         strip = attr(self, "tab_strip", None)
         if strip is not None:
             strip.light(attr(self, "active_tab", "map"))
+        # Settings is a tab too, but opens from this button (1.204): lit
+        # while it is on show.
+        button = attr(self, "tour_settings", None)
+        if button is not None:
+            try:
+                button.configure(**(BTN_PRIMARY if attr(self, "active_tab", "map") == "settings"
+                                    else BTN_SECONDARY))
+            except Exception:
+                pass
 
     def pick_tab(self, key):
         """A tab clicked, or its F-key pressed: the map, or that tool."""
         opener = {"map": self.show_map, "find": self.open_find,
                   "sites": self.open_sites, "land": self.open_land,
                   "earnings": self.open_earnings, "powerplay": self.open_powerplay,
-                  "leaderboard": self.open_leaderboard}.get(key)
+                  "leaderboard": self.open_leaderboard,
+                  "settings": self.open_settings}.get(key)
         return opener() if opener is not None else None
 
     # -- 1.10035: sites, the bin, importing, regrowth, the prompts --------
@@ -16362,6 +20673,93 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         if book is None:
             book = self._site_book = SBK.SiteBook(self.store.folder)
         return book
+
+    # -- 1.204: materials seen at a location, shared -----------------------
+
+    def seen_book(self):
+        """What this commander has noted as seen, and what is still to go."""
+        book = attr(self, "_seen_book", None)
+        if book is None:
+            book = self._seen_book = SNT.SeenBook(
+                os.path.join(self.store.folder, SNT.FILE_NAME))
+            book.load()
+        return book
+
+    def seen_changed(self, system, body, number, added=(), gone=()):
+        """A location's list was changed by hand: kept, and sent. Never raises."""
+        try:
+            book = self.seen_book()
+            if book.change(system, body, number, added, gone):
+                book.save()
+                self.send_seen()
+        except Exception as exc:
+            self.trouble("Seen notes", exc)
+
+    def send_seen(self, now=None):
+        """Send each list still waiting. How many went."""
+        community = attr(self, "community")
+        cmdr = str(getattr(attr(self, "watcher"), "cmdr", "") or "").strip()
+        if community is None or not cmdr or not getattr(community, "ready", False):
+            return 0
+        book, sent = self.seen_book(), 0
+        for entry in book.due(now):
+            if community.share_seen(cmdr, entry["system"], entry["planet"],
+                                    entry["spot"], entry["names"]):
+                book.sending(entry, now)
+                sent += 1
+        return sent
+
+    def want_seen(self, system, force=False):
+        """Ask what everybody has seen in this system, if it is time."""
+        community, key = attr(self, "community"), SNT.place(system)
+        if community is None or not key or not getattr(community, "can_read", False):
+            return False
+        if not isinstance(attr(self, "seen_notes", None), dict):
+            self.seen_notes, self._seen_asked = {}, {}
+        now, have = time.time(), self.seen_notes.get(key)
+        fresh = have is not None and now - have["at"] < SHARED_REFRESH_S
+        if now - self._seen_asked.get(key, 0) < SHARED_WAIT_S or (fresh and not force):
+            return False
+        self._seen_asked[key] = now
+        return bool(community.seen_in(system))
+
+    def take_seen(self, ok, message):
+        """The map's answer: kept for the system, and what shows it redrawn."""
+        try:
+            data = json.loads(message) if ok else None
+            system, rows = str(data["system"]), list(data["seen"])
+        except (KeyError, TypeError, ValueError):
+            return
+        if not isinstance(attr(self, "seen_notes", None), dict):
+            self.seen_notes, self._seen_asked = {}, {}
+        rows = [dict(row, system=system) for row in rows if isinstance(row, dict)]
+        before = (self.seen_notes.get(SNT.place(system)) or {}).get("rows")
+        self.seen_notes[SNT.place(system)] = {"at": time.time(), "rows": rows}
+        if rows != (before or []) and SNT.place(self.here()[0]) == SNT.place(system):
+            self.refresh_locations()
+            self.refresh_location_note()
+        self._land_changed()
+
+    def seen_by_others(self, system):
+        """{(body, signal), both lower-cased: [(material, commanders)]}."""
+        have = (attr(self, "seen_notes", None) or {}).get(SNT.place(system))
+        if not have or not have["rows"]:
+            return {}
+        return SNT.others(have["rows"], self.seen_book(),
+                          str(getattr(attr(self, "watcher"), "cmdr", "") or ""))
+
+    def seen_on(self, system, body):
+        """{signal: [(material, commanders)]} on one body."""
+        return {spot: found for (where, spot), found in self.seen_by_others(system).items()
+                if where == SNT.place(body)}
+
+    def seen_on_bodies(self, system):
+        """{body, lower-cased: [material]} for Where to land."""
+        out = {}
+        for (body, _spot), found in self.seen_by_others(system).items():
+            held = out.setdefault(body, [])
+            held += [name for name, _n in found if name not in held]
+        return out
 
     # -- 1.10040 (#302): good and bad marks on shared sites ----------------
 
@@ -16464,6 +20862,30 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             pass
         self.filter_window = MapFilterWindow(self)
         return self.filter_window
+
+    def set_ground_filter(self, value):
+        """The Ground choice, from Find: the map's own setting, remembered
+        and put on the map, the scope and the open windows (1.204)."""
+        settings = self.settings
+        value = MF.ground_choice({"map_filter_ground": value})
+        if value != MF.ground_choice(settings):
+            settings["map_filter_ground"] = value
+            save_settings(settings)
+        self.ground_filter_changed()
+        return value
+
+    def ground_filter_changed(self, redraw=True):
+        """Put the Ground choice, or a Terrain just marked, in front of
+        whatever shows it: Find's list, the filter window, the map."""
+        for name in ("finder", "filter_window"):
+            window = attr(self, name)
+            try:
+                if window is not None and window.winfo_exists():
+                    window.show_ground()
+            except Exception as exc:
+                self.trouble("Showing the Ground filter", exc)
+        if redraw:
+            self.redraw()
 
     def refresh_everything(self):
         """Every view of the records, after something changed them."""
@@ -16591,6 +21013,10 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             return False
         found["at"] = time.time()
         self._refine_prompt = found
+        # >>> 1.204 Y row 453
+        if self.settings.get("refine_auto_mark") and self.mark_refined_by_itself(found):
+            return True
+        # <<< 1.204 Y row 453
         line = SBK.refine_line(found["commodity"], self.key("deposit", "MARK"))
         self.say(line, AMBER)
         self.flash("REFINED %s - NOTHING MARKED" % found["commodity"].upper()[:18],
@@ -16615,6 +21041,34 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             self.clear_refine_prompt()
             return True
         return False
+
+    # >>> 1.204 Y row 453
+    def mark_refined_by_itself(self, found):
+        """With the switch on: what the prompt's button does, at once. True
+        when mark_deposit was asked - marked, or refused in its own words
+        with the button left up. False to ask as usual: not standing where
+        the tonne was refined."""
+        state = attr(self, "game")
+        if not (state is not None and state.has_position
+                and SBK.still_there(found, *self.here(), lat=state.lat,
+                                    lon=state.lon, within_m=SAME_DEPOSIT_M)):
+            return False
+        commodity = found["commodity"]
+        before = self.own_deposit_here(commodity)
+        # A MARK pressed a moment ago is not a second press for this one.
+        self._mark_armed = self._retype_armed = None
+        self.mark_refined_here()
+        if before is None and self.own_deposit_here(commodity) is not None:
+            self.say("Marked %s by itself where it was refined. UPDATE adds or "
+                     "changes its details." % commodity, GREEN)
+        else:
+            self._refine_prompt = found
+            try:
+                self.refine_button.pack(side="left", padx=(6, 0))
+            except Exception:
+                pass
+        return True
+    # <<< 1.204 Y row 453
 
     def mark_refined_here(self):
         """The prompt's button: put the commodity just refined in the box and
@@ -16686,6 +21140,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         try:
             if sites is not None and sites.winfo_exists():
                 sites.refresh()
+                sites.open_here()
                 sites.deiconify()
                 sites.lift()
                 sites.focus_force()
@@ -16693,6 +21148,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         except Exception:
             pass
         self.sites_window = SitesWindow(self)
+        self.sites_window.open_here()
         return self.sites_window
 
     # -- 1.10042: the data window's parts ----------------------------------
@@ -16784,6 +21240,70 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         system, body = self.here()
         return FG.status(self.far_target(), system, body, attr(self, "_guide_to", None))
 
+    def note_seen(self):
+        """1.204: the commodity the scanner reads now goes on this signal's
+        list of what it offers - no deposit saved. True when it was added."""
+        state = attr(self, "game", None)
+        name = SV.canonical(getattr(state, "detected_type", "") or "")
+        if not name:
+            self.say(SNT.NO_READING, AMBER)
+            return False
+        system, body = self.here()
+        number = str(self.signal()).strip()
+        row = self.store.location(system, body, number) if system and body else None
+        if row is None:
+            self.say(SNT.NOT_LOGGED, AMBER)
+            return False
+        offered, added = SNT.add(self.store.offered(row), SV.remember(name))
+        if added:
+            self.store.set_location(system, body, number, commodities=offered)
+            # 1.204: and to the community map, for everybody.
+            self.seen_changed(system, body, number, added=[name])
+            self.refresh_locations()
+            self.redraw()
+            self.flash("SEEN", name[:30])
+        self.say(SNT.line(name, number, added), GREEN if added else DIM)
+        return added
+
+    def deposit_out_key(self):
+        """1.204: the deposit under the Rhino is worked out, by key, joystick
+        button or deck button. The same as DEPOSIT DEPLETED, but always on
+        the deposit you are on and never on one picked somewhere else."""
+        state = attr(self, "game", None)
+        if not (state and getattr(state, "has_position", False)):
+            return self.say("No surface position from the game yet.", AMBER)
+        # A patch can hold two commodities metres apart: the one still being
+        # mined comes before a nearer one already worked out.
+        kind, deposit = RC.stripped_target(
+            self.own_deposit_here("", live=True) or self.own_deposit_here(""),
+            lambda: self.own_from_map_here(""),
+            self.other_deposit_here)
+        if kind == "none":
+            return self.say("There is no deposit within %s of here, yours or on "
+                            "the community map. Nothing was marked."
+                            % _metres(SAME_DEPOSIT_M), AMBER)
+        if kind == "done":
+            return self.say("The %s deposit here is already marked worked out."
+                            % (deposit.get("commodity") or "unnamed"), DIM)
+        if kind == "theirs":
+            self._asking = {"id": str(deposit.get("id")),
+                            "commodity": deposit.get("commodity") or "",
+                            "theirs": deposit}
+            self.answer_theirs(False)
+            return None
+        # A question still open about another commander's find is not what
+        # this press answers.
+        self._asking = None
+        self.selected = deposit
+        return self.mark_mined()
+
+    def stop_guiding_key(self):
+        """1.204: Stop guiding, by key, joystick button or chat word."""
+        if self.far_target() is None:
+            return self.say("Not guiding to a deposit just now.", DIM)
+        self.stop_far_guide()
+        self.say("Guiding stopped.", GREEN)
+
     def stop_far_guide(self):
         """Stop guiding: the target let go, the overlay back to nearest."""
         self.settings.pop(FG.SETTING, None)
@@ -16812,7 +21332,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             image, _scene = MI.render_map(
                 inputs["rows"], system=system, body=body, signal=inputs["signal"],
                 anchor=inputs["anchor"], survey=inputs["survey"], when=time.time(),
-                version=SHOWN_VERSION, colour=colour_for, golden_m=self.golden_radius())
+                version=SHOWN_VERSION, colour=colour_for, golden_m=self.golden_radius(),
+                golden=bool((attr(self, "settings", None) or {}).get("map_golden", True)))
             folder = MI.pictures_dir(DATA_DIR)
             path = MI.save_picture(image, os.path.join(folder, MI.picture_name(
                 system, body, inputs["signal"] + ("-area" if area is not None else ""))))
@@ -16851,10 +21372,18 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         save_settings(data)
         if LB.changed(before, data):
             self.board_settings_changed()
+        if data.get(BD.SWITCH) and not before.get(BD.SWITCH):
+            self.count_badges()     # old journals count from the first press
+        elif before.get(BD.SWITCH) and not data.get(BD.SWITCH):
+            self.send_badges()      # an empty list takes them down
+        self.apply_text_size(data.get(TX.SETTING))
+        self.show_spacing()
         self.inara.configure(data.get("inara_api_key", ""),
                              data.get("inara_enabled", False),
                              data.get("inara_is_being_developed", False))
         self._inara_checked = False
+        if attr(self, "edsm_box") is not None:
+            self.edsm_box.restart()
         self.community.configure(data.get("community_url", ""),
                                  data.get("community_token", ""),
                                  data.get("community_enabled", False),
@@ -16863,6 +21392,8 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         self._last_reported = None
         self.hotkeys.start(self.wanted_hotkeys(data))
         self.overlay.settings = data
+        if attr(self, "vrscope", None) is not None:
+            self.vrscope.settings = data
         self.show_marker_colour()
         if self.overlay_wanted_now():
             self.overlay.show()
@@ -16879,6 +21410,7 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
         self.follow_streamer()
         # The OBS page on, off or moved as soon as Settings is saved.
         self.follow_stream()
+        self.follow_orders()
 
     def show_marker_colour(self):
         """The map draws you in the marker colour (1.10040, #304). Never
@@ -16954,6 +21486,9 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
             cmap = self._survey_map()
             if cmap is not None and cmap.points:
                 self.survey_book.save(cmap)
+            kept = attr(self, "_wing_ground", None)
+            if isinstance(kept, WG.WingGround):
+                kept.save(force=True)
         except Exception:
             pass
         try:
@@ -17020,16 +21555,31 @@ class EDSMT(GD.GuidanceMixin, ctk.CTk):
                 presence.tick(time.time())
             except Exception:
                 pass
+        book = attr(self, "prompts", None)
+        if book is not None:
+            book.tick(closing=True)
         self._save_on_exit()
+        try:
+            attr(self, "spoken_count").save()
+        except Exception:
+            pass
         # 1.10040 (#323): no longer running, as far as a launcher can see.
         HM.withdraw(attr(self, "hub_file", None))
         # 1.10040: the speech process and the sonar go with the window.
+        for player in (attr(self, "_radio"), attr(self, "_ears")):
+            if player is not None:
+                player.stop()
         for player in (attr(self, "voice", None), attr(self, "sonar", None)):
             try:
                 if player is not None:
                     player.close()
             except Exception:
                 pass
+        try:
+            if attr(self, "vrscope", None) is not None:
+                self.vrscope.close()
+        except Exception:
+            pass
         try:
             self.overlay.hide()
             self.hotkeys.stop()
@@ -17079,6 +21629,8 @@ TIPS = {
                "deposit card and guide. Alt+0 does the same from the game.",
     "lock": "Unlock to drag and resize the overlay boxes; lock again and "
             "clicks go through them to the game.",
+    "streamer": "Everything for a stream in one place: streamer mode, Twitch, "
+                "the stream title and the pages for OBS.",
     "settings": "Keys, overlay, rigs, sharing, Discord, Inara, backups and "
                 "the rest.",
     "help": "The welcome window, the tour, the user guide, reporting a bug "
@@ -17144,6 +21696,11 @@ TIPS = {
 # row saves into the list "discord_webhooks", so its notes are kept here
 # rather than by a settings key.
 HOOK_TIPS = {
+    "link_code": "The code from /edsmt link: eight letters and digits, good once, for "
+                 "ten minutes. Capitals, spaces and the dash do not matter.",
+    "link": "Sends the code with your commander name from the journal. The community "
+            "map then keeps your Discord id beside that name. /edsmt unlink in Discord "
+            "deletes it.",
     "name": "What EDSMT calls this channel - in a message saying a post did "
             "not go, for one. Left blank it is Discord 1, Discord 2 and so on.",
     "url": "The webhook of a channel of yours. It is a password for that "
@@ -17155,6 +21712,11 @@ HOOK_TIPS = {
                 "what it is worth and where, rigs, finds, deposits worked, "
                 "Cr/hr.",
     "map": "Send the map picture with the summary.",
+    "worked": "One message when a find of yours is marked worked out, so the "
+              "channel knows it is gone. Off unless you switch it on.",
+    "daily": "One message for each day you mined: sessions, time, the tonnes of "
+             "each commodity and what was sold. Sent once the day (UTC) is over, "
+             "the next time EDSMT is running. Off unless you switch it on.",
     "card": "Send the session card with the summary too: tonnes, credits, Cr/hr, "
             "merits and time mined on one picture, with the map small beside them.",
     "test": "Posts one message to this webhook, with what is in the box now, "
@@ -17201,6 +21763,8 @@ SETTING_TIPS = {
     "long_press_button": "Primary or Secondary fire, as you bound it for the "
                          "SRV in the game's Controls - mouse, key or joystick.",
     "app_theme": "The colours of this window. A new theme shows after a restart.",
+    "language": "The language of the words in the app. Same as the computer "
+                "follows the language Windows is set to. Shows after a restart.",
     "srv_colour": "The colour you are drawn in on the map and the scope, in the "
                   "Rhino or the ship. White to begin with. Theme's own is a cyan "
                   "picked for each theme; pick another, or type any hex such as #ff00aa.",
@@ -17222,9 +21786,18 @@ SETTING_TIPS = {
                     "scope comes up by itself with the body's sites round you, and goes "
                     "as you climb away or land.",
     "overlay_only_over_game": "Hide the boxes when the game is not the window in front.",
+    "overlay_step_aside": "The boxes hide while the galaxy map, the system map, a side panel or "
+                          "a station menu is open in the game, and come back when you close it. "
+                          "The rig warning still shows.",
     "overlay_click_through": "Clicks go through the boxes to the game while they are locked.",
     "overlay_flash": "A few words over the game when a key does something - RIG 2 DOWN.",
     "overlay_key_hints": "The keys you have bound, along the foot of the scope: site, border, deposit and rig, and where there is room the zoom key and the rig planner's. Off leaves the foot to the next deposit and what the patch is worth.",
+    "hotkey_seen": "Note the commodity your scanner reads as seen at this signal, without saving a deposit. My sites lists it under the location and the commodity filter finds it. Also a joystick button, and !rr seen in chat.",
+    "hotkey_stop_guiding": "Stop being guided to a far deposit, the same as the Stop guiding button in the data window. Also a joystick button, and !rr stop in chat.",
+    "hotkey_deposit_out": "Marks the deposit under the Rhino as worked out, the same as the DEPOSIT DEPLETED button but always on the deposit you are on, never on one picked elsewhere. Another commander's find is reported to the community map. Also a joystick button and a deck button.",
+    "hotkey_twitch_prediction": "Starts a Channel Points prediction from the session, with predictions switched on in Settings > Streamer. Pressed again, it settles it once the session has answered it. Also a joystick button and a deck button.",
+    "hotkey_twitch_poll": "Starts a poll from the session, with polls switched on in Settings > Streamer. Pressed again while it runs, it ends it. Also a joystick button and a deck button.",
+    "hotkey_worked_out": "Tells everyone the whole signal here is stripped, the same as the Location depleted button in the data window. Needs community sharing on. Also a joystick button.",
     "hotkey_pin_skip": "In the rig planner: leave out the pin you are being pointed at and go to the next. The pin stays on the plan. Also a joystick button, and skip in chat.",
     "hotkey_sites": "Brings My sites up over the game: your systems, bodies, locations and deposits in one window. Also a joystick button.",
     "overlay_show_strip": "The compass tape across the top.",
@@ -17234,22 +21807,42 @@ SETTING_TIPS = {
     "overlay_status_fuel": "SRV fuel on the STATUS box, in the SRV, with LOW when the game says so. A row of its own in a taller box; one short line in a small one.",
     "overlay_status_tph": "Tonnes an hour on the STATUS box, the figure Earnings shows. A row of its own in a taller box; one short line in a small one.",
     "overlay_status_merits": "Merits this session on the STATUS box, only while a Power is pledged. A row of its own in a taller box; one short line in a small one.",
+    "map_heading_up": "The map turns as you turn, so what is ahead of you is at the top, as on the scope. The N shows where north is. Off: north stays at the top. It does not turn while the map is held still on the signal.",
+    "map_fixed_centre": "The map stays still, centred on the signal, and your marker moves over it - in the ship circling a signal as much as in the Rhino. Off: you stay in the middle and the map moves.",
+    "overlay_centre_line": "A hairline down the middle of the screen over the game. With a deposit you are driving to, or a marker on the map, it says which way to turn, by how many degrees, and how far; green when you are pointing at it. Shown with the overlay on and locked, on Windows.",
+    "centre_line_length": "How long the centre line is, as a share of the screen's height, 10 to 90.",
+    "map_cursor_readout": "A readout under the pointer on the map (top left) and on the My sites picture: how far and which way, what that is measured from, and the latitude and longitude of the point.",
+    "map_ground": "A faint texture under the map for the kind of body you are on: rocky, high metal content, metal rich, icy or rocky ice. A saved map picture carries it too.",
+    "overlay_status_best": "The best commodity to mine in this system and its price on the STATUS box, the first line of Best to mine in the data window. A row of its own in a taller box; one short line in a small one.",
     "overlay_status_fill": "In the Rhino: when the Rhino will be full (72 t), when the ship will be full by its cargo capacity, and how long your Rhino loads take, timed from the first tonne to 72 t. Rows of their own in a taller box; one short line in a small one.",
     "overlay_show_deposit": "The card for the deposit you are at.",
     "overlay_show_guide": "The step-by-step guide. It turns itself off after your first full run.",
+    "overlay_show_card": "One box with your rigs in the order of their numbers, the top patches here, and what each mineral found here sells for at the last market you visited.",
     "hologram": "A box over the game that is there only while a voice speaks, in the overlay's own colours: the voice's face speaking where its pack carries films of it, and otherwise the sign picked below.",
     "hologram_when": "Whenever a voice speaks: in the ship and on foot too, with the overlay's other boxes down. Only while the overlay is up: with the other boxes, and never without them. With the overlay switched off there is no hologram either way.",
     "hologram_sign": "What is shown for a voice that has no film. A target hologram: a turning wireframe as the game's target panel draws one - a body, or a station for Flight controller. The scanner's disc. A comms portrait: a pilot's head and shoulders. Or nothing, so only a voice with films is ever shown.",
     "hologram_frame": "Like the comms panel: square corners and the voice's name in a bar across the top. A card: the overlay's own frame, with the name under the picture. No box: only the hologram itself.",
+    "hologram_lag_ms": "How long after EDSMT starts a recording you hear it, in milliseconds: the face waits that long so lips and sound meet. %d suits most PCs. Lips ahead of the sound: raise it. Lips behind the sound: lower it. From %d to %d; the overlay box and the page for a stream both follow it." % (HOLO.LATENCY_MS, HOLO.LATENCY_MIN_MS, HOLO.LATENCY_MAX_MS),
     "hologram_tint": "On: a voice's film is shown in the overlay's own colour, as the game shows a hologram. Off: in the film's own colours.",
     "overlay_opacity": "How see-through the boxes are, 0.2 to 1.",
+    "vr_scope": "Shows the overlay's boxes inside your headset, in front of the seat. It needs the game to be running through SteamVR, whatever the headset. EDSMT never starts SteamVR and sends nothing to the game.",
+    "vr_follow": "Fixed in the cockpit: the boxes stay where they were placed as you look around. Follows my head: they stay in view wherever you look.",
+    "vr_distance_m": "How far in front of you the boxes hang, in metres (0.3 to 5).",
+    "vr_width_m": "How wide the whole screen of boxes is, in metres (0.3 to 6). Each box keeps its share of it.",
+    "vr_height_m": "Raises (+) or lowers (-) the boxes from eye level, in metres.",
+    "vr_tilt_deg": "Tips the top of the boxes towards you (+) or away (-), in degrees.",
+    "vr_opacity": "How solid the boxes are in the headset, 0.1 to 1.",
+    "vr_sharpness": "How finely the boxes are drawn for the headset, 1 to 3. Higher is easier to read and a little more work.",
+    "vr_refresh_hz": "How many times a second the headset's boxes are brought up to date, 0.5 to 15.",
     "overlay_width": "Width of the old single overlay, in pixels. Blank fits your screen.",
     "overlay_height": "Height of the old single overlay, in pixels. Blank fits your screen.",
     "overlay_span_deg": "How many degrees of compass the tape shows.",
     "overlay_targets": "How many nearest deposits TARGETS lists.",
     "community_share_cmdr_name": "Every find goes up with your CMDR name on it.",
     "tools_as_tabs": "Find, My sites, Where to land, Earnings, Powerplay and Leaderboard open as tabs in this window. Off: each opens in a window of its own. Pop out, at the right of any tab's header, moves just that one out to a window, and Dock brings it back.",
+    "sites_open_here": "On a body where you have sites, or in orbit of it, My sites opens with that body open in its systems list and its site picked in the list. What you fold stays folded. With no sites of yours there, nothing changes.",
     "leaderboard_optin": "Your CMDR name and points on the community leaderboard. Leave in the Leaderboard window takes them off.",
+    "leaderboard_powerplay": "Off unless you switch it on. Your Power, your Powerplay rank and total merits, and the merits your mining sales paid, shown beside your name on the community leaderboard.",
     "squadron_share": SQ.NOTICE,
     "eddn_upload": ED.NOTICE,
     "show_shared_finds": "Other commanders' finds on your map, scope and compass.",
@@ -17258,21 +21851,77 @@ SETTING_TIPS = {
     "inara_enabled": "Send where you are to Inara as you play.",
     "inara_api_key": "Your Inara API key, from your Inara account settings.",
     "inara_is_being_developed": "Marks your Inara events as test data.",
+    "edsm_enabled": ES.NOTICE,
+    "edsm_api_key": "Your EDSM API key, from EDSM > Settings > My API Key.",
     "map_picture_auto": "Save a picture of the map to the pictures folder each time the Rhino docks.",
     "discord_edit_after_sale": "When the cargo is sold, update the same Discord message with the sale, the crew's wages and the merits. Never a second post.",
     "streamer_mode": "System and body names out of what a stream sees, and your own Discord posts held, until you have been in the system for the delay. A STREAMER badge shows while it is on.",
     "streamer_delay_min": "How long you are in a system before its names show, and how long your own Discord posts wait.",
     "streamer_big_text": "The overlay's text two sizes bigger while streamer mode is on, for viewers on a small screen.",
+    "twitch_client_id": "EDSMT's own Twitch application id. It is built in and is not a secret; there is nothing to enter. Your sign-in is kept in a file of its own in the data folder, never in Settings, a log or a support bundle.",
+    "twitch_markers": "Off unless you switch it on. When you mark a find while you are live, EDSMT adds a stream marker saying what it was (commodity, amount, rigs - never where), at most one every 30 seconds.",
+    "twitch_clips": "Off unless you switch it on. When you mark a find while you are live, EDSMT asks Twitch for a 30-second clip of the moment, at most one every 30 seconds.",
+    "twitch_chat_commands": "Off unless you switch it on. Answers !edsmt, !system, !ship, !rank and !session in your own chat from what the app knows now, at most once every 10 seconds each. System and body follow streamer mode. If the Radio Raxxla bot is also in your chat, leave this off so they are not answered twice.",
+    "twitch_announce": "Off unless you switch it on. Posts \"CMDR (you) is live and mining\" in your chat when a mining session starts, and a line for a record. Nothing else is ever posted for you.",
+    "twitch_predictions": "Off unless you switch it on. Lets you ask viewers whether the session will reach your goal within the hour, as a Channel Points prediction, and settle or cancel it yourself with the buttons below or a key. With no goal set, it asks about what your rate so far would bring. Nothing starts or settles by itself. Twitch needs an affiliate or partner channel.",
+    "twitch_polls": "Off unless you switch it on. Lets you ask viewers the same question as a poll, open for two minutes, with the buttons below or a key. Nothing starts by itself. Twitch needs an affiliate or partner channel.",
+    "twitch_mark_record": "Off unless you switch it on. While you are live, adds a stream marker when the session passes your most tonnes, best session or best credits an hour. It says what the record is, never where. At most one marker every 30 seconds.",
+    "twitch_mark_rig": "Off unless you switch it on. While you are live, adds a stream marker when a rig is lost to distance. At most one marker every 30 seconds.",
+    "twitch_mark_end": "Off unless you switch it on. While you are live, adds a stream marker when a mining session ends, with the tonnes mined. At most one marker every 30 seconds.",
+    "twitch_clip_record": "Off unless you switch it on. While you are live, asks Twitch for a 30-second clip when the session passes one of your records. At most one clip every 30 seconds.",
+    "twitch_category": "Off unless you switch it on. The Set stream title now button also sets your Twitch category to Elite Dangerous. Only when you press it.",
+    "twitch_sub_tiers": "Off unless you switch it on. Reads sub notices in your chat to tell a paid sub (tier 1, 2 or 3) from Prime, and keeps who it has seen in a small file here. Twitch only says so in the notice for a new or shared resub.",
+    "twitch_title": "Off unless you switch it on. Adds a button that sets your Twitch stream title from the session, by the pattern below. Only when you press it; nothing changes your title by itself.",
+    "twitch_title_pattern": "The stream title the button sets. The parts in braces are filled in from your session: {doing} (Mining Painite, say), {mining}, {body}, {system}, {cmdr} and {tonnes}. System and body follow streamer mode. Twitch allows 140 characters.",
+    "twitch_crew_credit": "Off unless you switch it on. Credits your channel on the community's weekly page: how many mining sessions you streamed this week and how many people joined the crew while you did (new followers, subscriptions and raids). Counts and your channel's name only - never a viewer's name, nothing anybody typed and never where you were. Counted only while you are live and a session is running. Switched off, the counts are forgotten here and taken down.",
+    "twitch_rewards": "Off unless you switch it on. While it is on and you are signed in, EDSMT makes the rewards you pick below on your channel, listens for them being redeemed, plays them and marks them done. Nothing is sent to your chat, nothing is sent to the game, and what a viewer types is never read. Switching a reward off, or signing out, takes it off your channel again. Twitch only allows rewards on an affiliate or partner channel.",
+    "twitch_reward_hello": "Off unless you switch it on, and only with the rewards switch above. Viewers spend channel points and Celestia says her hello line on your stream, at most once a minute.",
+    "twitch_reward_hello_cost": "What the reward costs in channel points. 500 unless you type another figure.",
+    "twitch_reward_sonar": "Off unless you switch it on, and only with the rewards switch above. Viewers spend channel points for one ping of the sonar, at most once a minute. The ping is played on Windows.",
+    "twitch_reward_sonar_cost": "What the reward costs in channel points. 500 unless you type another figure.",
+    "twitch_reward_horn": "Off unless you switch it on, and only with the rewards switch above. Viewers spend channel points for the Rhino's horn, at most once a minute. The horn is played on Windows.",
+    "twitch_reward_horn_cost": "What the reward costs in channel points. 500 unless you type another figure.",
     "twitch_status": "Off unless you switch it on. While it is on, about every half minute EDSMT tells the community map your system and body (never a position, and not while streamer mode is hiding them), your ship, your ranks and how the session is going, so the Radio Raxxla bot can answer !system, !ship, !rank, !session and !edsmt in your Twitch chat. Switched off, it is taken down at once.",
     "stream_enabled": "A page of your Rhino session for an OBS Browser Source, served on this PC only "
-                      "- nothing on the network can reach it. Streamer mode hides names on it too.",
+                      "- nothing on the network can reach it unless you switch that on below it. Streamer mode hides names on it too.",
+    "deck_buttons": "Gives each EDSMT action an address on this PC that a Stream Deck button can open (its Website action, GET request in background). EDSMT does the action itself: no key is pressed and nothing is sent to the game. Answered on this PC only, on the OBS page's port.",
+    "spoken_orders": "Say Rhino and then an order, such as Rhino, mark deposit. Windows' own speech recogniser listens on your default microphone, on this PC with no connection. No sound is kept or sent, no key is pressed and nothing goes to the game.",
+    "deck_size": "How many keys your Stream Deck has, so the profile is laid out to fit. A Mini, or the free phone app, has 6.",
+    "deck_cockpit": "Adds landing gear, hardpoints, lights, pips and more, from your game binds, as Stream Deck's own Hotkey buttons: one key a tap, pressed by Stream Deck. EDSMT presses nothing.",
     "stream_port": "The port the OBS page is served on, 1024 to 65535. Change it only if another "
                    "program already uses 8765.",
+    "stream_two_pc": "For OBS on a second PC at home. The OBS pages then answer other devices on "
+                     "your home network as well as this PC, and nobody outside it. Off to start with. "
+                     "Windows may ask once whether to let EDSMT through its firewall: press Allow.",
+    "stream_address": "This PC is on more than one network. Pick the number the streaming PC can reach.",
+    "stream_lan": "A second screen for a phone or tablet on your home network: your session's "
+                  "figures and the latest map picture on a page to read, nothing to press. Off to "
+                  "start with, and then the pages are served to this PC only. On, other devices at "
+                  "home can open it; nobody outside can, and they are given nothing but that page.",
+    "stream_goal_merits": "A session goal in Powerplay merits. The same pages then show a second bar "
+                          "of how many of them the session has earned. Leave it blank or 0 for no bar.",
+    "stream_goal_t": "A session goal in tonnes. The strip, panel and bar pages then show a bar "
+                     "of how much of it the session has mined. Leave it blank or 0 for no bar.",
+    "stream_alert_follow": "Off unless you switch it on. A card on the alerts page for OBS when someone follows: the name, never a message.",
+    "stream_alert_sub": "Off unless you switch it on. A card on the alerts page for OBS when someone subscribes: the name, never a message.",
+    "stream_alert_gift": "Off unless you switch it on. A card on the alerts page for OBS when someone gifts subs: the name, never a message.",
+    "stream_alert_resub": "Off unless you switch it on. A card on the alerts page for OBS when someone shares a resub: the name, never a message.",
+    "stream_alert_cheer": "Off unless you switch it on. A card on the alerts page for OBS when someone cheers: the name, never a message.",
+    "stream_alert_raid": "Off unless you switch it on. A card on the alerts page for OBS when your channel is raided: the name, never a message.",
+    "stream_alerts_aloud": "Off unless you switch it on. EDSMT says the words on each alert card. "
+                           "A name cannot be recorded, so only the Windows voice says them; needs Voice Mode.",
     "overlay_text_shadow": "A dark outline behind the overlay's words, so they read on a stream "
                            "over bright ground.",
     "journal_dir": "Where the game writes its journal. Blank finds it.",
-    "rig_warn_m": "Warn this far from a rig. The game destroys a rig at 5 km. 0 is off.",
+    "rig_warn_m": "Warn this far from a rig. The game warns at 4 km and destroys a rig at 5 km. 0 is off.",
+    "ask_still_there": "Off: driving onto a deposit of yours stamps it as seen today, and nothing is asked. On: EDSMT asks 'Still there?' once a visit, over the game and in the voice. Never a window.",
+    # >>> 1.204 Y row 453
+    "refine_auto_mark": "Off: a tonne refined with nothing marked there asks, with a button. On: EDSMT marks the deposit itself, by the same rules as the button - so Rigs, Amount and Density must be filled in, or it says what is missing and leaves the button.",
+    # <<< 1.204 Y row 453
     "rig_warn_sound": "Sound the rig warning as well as showing it.",
+    "rig_recharge_say": "Say once for each rig, as an estimate, that it has probably filled and needs recharging. Worked out from when it went down, so it can be wrong. It is always shown; for now only the Windows voice says it aloud.",
+    "rig_recharge_min": "Minutes after a rig goes down before it is said to probably need recharging, 3 to 15. About 6 for a charged rig, about 8 for one low on charge.",
+    "rig_less_say": "Show a line when the last three rounds of rigs on a deposit each gave less than the one before, so it may be close to worked out. A hint from the tonnes counted on this PC, not something the game says.",
     "rig_sound_profane": "The rude version of the rig warning.",
     "voice_mode": "Says what each key and event just did - signal logged, rig two down, "
                   "update ready - in the voice picked below. Windows only.",
@@ -17289,6 +21938,8 @@ SETTING_TIPS = {
     "voice_comms": "Celestia's and the Flight controller's lines are given the comm sound of where you are - a small, "
                    "medium or large ship (a tight cockpit to a bridge), the Rhino or on foot. "
                    "Off, the recordings play clean.",
+    "voice_volume": "How loud speech is, on its own: the voices and the Windows "
+                    "voice. The rig warning and the sonar are not changed.",
     "voice_rate": "How quickly the Windows voice reads. A recording plays at "
                   "its own speed.",
     "discord_presence": "Rich Presence: your Discord profile says Playing Surface Mining with EDSMT and "
@@ -17320,30 +21971,51 @@ SETTING_TIPS = {
     "rig_offset_m": "How far behind the cockpit a rig lands. 7 m is the measured figure.",
     "rigs_clear_on_dock": "When a Rhino docks in the ship, its rigs come off the scope.",
     "show_shared_layouts": "With no plan of your own, the best layout other commanders used on this deposit shows as pins. Yours is shared when your rigs come up.",
-    "rig_spacing_m": "How far apart rigs have to be. 78 m is the community's figure.",
+    "rig_spacing_m": "How far apart rigs have to be, 30 to 300 m. 78 m is the community's figure.",
+    "rig_inset_m": "The careful count keeps every rig this far in from the deposit's edge, 0 to 50 m.",
+    "rhino_length_m": "The Rhino's length, nose to tail, 5 to 30 m. The planner from a picture takes its scale from it; change it if your plans come out too tight or too loose.",
+    "pictures_dir": "Where the game saves its pictures. Leave empty for the usual folder.",
     "rig_radar": "A band round each rig, 76 to 80 m at the usual spacing: red while you are in it or inside it, green once clear. And NEXT RIG: how far to the nearest spot a rig can go.",
-    "map_trail": "A thin line along where the Rhino has driven, on the map and the scope.",
+    "map_trail": "A thin line along where the Rhino has driven, on the map and the scope. "
+                 "On the map the part since your last mark is orange, and it is dimmer "
+                 "more than 5 km behind you.",
     "survey_guide": "Numbered waypoints over the survey area, one at a time, on the compass, the scope and the map. Reaching one moves on to the next.",
+    "survey_scanner_fire": "What counts as swept ground in a survey. Wherever I drive counts every place the Rhino goes. Primary or Secondary fire counts a place only when that button, as bound for the SRV in the game's Controls, was down since the place before - pick the one your mineral scanner is on. EDSMT only looks at the button. Windows only; elsewhere every place counts.",
     "waypoint_radius_m": "How close counts as having reached a waypoint, 50 to 1,000 m. 250 is the usual.",
     "rhino_pointer": "On foot or in the ship near the ground: where the Rhino was left. In the Rhino: where the ship came down.",
     "orbit_guide": "In the ship on the way down: how far, and which way, to the deposit you are driving to, or the signal.",
+    "scanner_ring": "A dashed ring on the scope at the Rhino's scanner range, 2 km round you. Off keeps the scope clear.",
     "overlay_trail_paint": "Shade the ground the scanner has covered along the trail on the scope even before a border is set. Off keeps the scope clear.",
     "map_lines": "From you to the nearest deposit of the commodity in hand (solid) and to the next cheaper one in view (dotted), with the distance.",
     "map_golden": "Circle the three best patches of intact deposits, with the rigs and Cr/h of each.",
-    "golden_radius_m": "How far apart a top patch's deposits may be, 500 to 2,500 m. 1,250 is the usual.",
+    "map_colour_by": "What colours the dots on the map. By material is one colour for each commodity. By value shades them by what the commodity pays at the last market seen, and by deposit size by how much is left in the deposit.",
+    "golden_radius_m": "How far apart a top patch's deposits may be, 500 to 2,500 m. 1,750 is the usual.",
     "trash_days": "How many days a site you remove from My sites waits in the bin before it is deleted for good. 30 is the usual.",
     "wing_link": "Beta: see your wing's Rhinos and rigs on your scope. A rig a wingmate has collected stays in the game until you leave the planet; here it is marked collected.",
     "wing_code": "Six letters and digits. Everyone in the wing types the same one.",
     "wing_auto": "In a wing in the game, linked with each wingmate who runs EDSMT and has you in their wing too. No code needed. Leaving the wing in the game ends it. A wingmate's collected rigs stay in the game until you leave the planet; EDSMT marks them collected.",
     "srv_marker_size": "How big you are drawn on the map and the scope. Standard is the old size; Larger is the usual.",
     **MK.TIPS,
+    "wing_tonnes": "On to start with. Your Rhino session's tonnes and the credits it sold for go to the commanders on your wing link and nobody else, so Earnings can add up what the wing mined together. Never public. Off, yours are not sent.",
     "wing_split_pins": "A rig plan's pins divided between the wingmates on that deposit, in turn by name. Each of you is guided to your own.",
     "freshness_half_life_days": "How fast an old report counts for less when ranking finds.",
     "high_g_warn": "Warn above this gravity, in g. 0 is off.",
     "jump_range_ly": "Light years a jump, for selling within 1, 2, 4 or 8 jumps. Blank or 0 uses your ship's own range from the game.",
+    "mining_run_goal": "What you are mining for: profit or Powerplay merits. Earnings > This session then suggests where to sell, and Est. value and Est. merits use that station.",
     "auto_download_updates": "Fetch a new version in the background; it installs only when you press the button.",
+    TX.SETTING: "The size of the words, buttons, tables, notes and menus in every tab "
+                "and window of EDSMT.",
+    "ui_spacing": "Comfortable or Compact: how much room the bars and the tables take. The "
+                  "same switch is at the right of the shortcut bar.",
+    "overlay_text_all": "Sets the text size of all seven boxes over the game at once.",
     "show_tips": "These notes, when the mouse rests on a control.",
+    "radio_station": "The Radio Raxxla station the player plays. Nothing plays until you press Play. Windows only.",
+    "radio_stream_url": "Another stream's address, to play in place of the station. Blank: the station above.",
+    "system_page_url": "The web page Help opens for the system you are in. {system} stands for its name.",
+    "badges_send": "The badges your sessions, finds and journals have earned, old journals included, are sent to your paired member page: the badge names only, with your commander name. Show badges below lists them. Switched off, they are taken down again. Off to begin with.",
+    "headset_notes": "What EDSMT flashes over the game is also sent to a VR headset overlay on this PC that takes notes on port 42069. Off to begin with.",
     "tester_bundles": "After each Rhino session, at most once in ten minutes, the support bundle is made and sent to the Radio Raxxla team. Turns trace mode on with it. Off to begin with.",
+    "note_music": "The game names the music it is playing - combat, exploration, supercruise. With this on, each name is written once to the mining event log, which goes in a support bundle. Nothing else changes. Off to begin with.",
     "trace_files": "During a Rhino session, a line for each change the game writes to Status.json and Cargo.json - the time and the game's flags and cargo counts, nothing else - into the support bundle. Leave it off unless support asks for it.",
 }
 BINDING_TIP = ("Click, then press the key you want - like binding a key in "
@@ -17406,9 +22078,9 @@ class Tooltip:
                 win.attributes("-topmost", True)
             except Exception:
                 pass
-            tk.Label(win, text=self.text, justify="left", wraplength=TIP_WIDTH,
-                     bg=PANEL, fg=TEXT, font=F_SMALL, bd=1, relief="solid",
-                     padx=8, pady=5).pack()
+            tk.Label(win, text=self.text, justify="left", wraplength=grown(TIP_WIDTH),
+                     bg=PANEL, fg=TEXT, font=tk_font(F_SMALL, win), bd=1, relief="solid",
+                     padx=grown(8), pady=grown(5)).pack()
             win.update_idletasks()
             x, y = self._where(win)
             right = self.widget.winfo_screenwidth() - win.winfo_reqwidth() - 8
@@ -17492,8 +22164,8 @@ TOUR_STEPS = (
      "The F-keys for the tabs and your rig keys as you have them bound, "
      "with the spacing and the theme on the right."),
     ("tour_settings", "Settings",
-     "Ten tabs: Basics, Theme, Overlay, Hologram, Audio, Keys, Rigs, Sharing, Your "
-     "data and About. Your settings are kept in dated copies - Settings puts any "
+     "Twelve tabs: Basics, Accessibility for the text size, Theme, Overlay, Hologram, Audio, Keys, Rigs, Sharing, "
+     "Streamer, Your data and About. Your settings are kept in dated copies - Settings puts any "
      "of them back."),
     ("btn_help", "Help",
      "The welcome, this tour, the map key, the user guide, the changelog "
@@ -17529,7 +22201,7 @@ def tour_target(app, spec):
         return None
 
 
-class TourWindow(ctk.CTkToplevel):
+class TourWindow(Popup):
     """The first-run tour. Never takes the app down with it."""
 
     def __init__(self, app):
@@ -17670,13 +22342,507 @@ class TourWindow(ctk.CTkToplevel):
                 pass
 
 
+POP_OUT_TIP = ("Opens this tool in a window of its own, as it stands. Dock on "
+               "that window puts it back as a tab.")
+DOCK_TIP = "Puts this window back as a tab of the main window, as it stands."
+
+
+# How far one turn of the wheel moves a tool's page, at Small.
+PAGE_WHEEL_PX = 60
+
+
+class ToolPage(tk.Frame):
+    """Where a tool sits while it is a tab (1.204).
+
+    A tool that fits has the whole room, as it always did. In larger text,
+    or on a short screen, one that needs more height than there is keeps the
+    height it needs and the page scrolls: by its bar, by the wheel anywhere
+    a table is not under the mouse, and by itself to whatever the Tab key
+    has just moved to. Nothing is ever out of reach off the bottom."""
+
+    def __init__(self, master, app):
+        super().__init__(master, bg=PANEL, bd=0, highlightthickness=0,
+                         width=10, height=10)
+        self.app = app
+        self.tool = None
+        self.top = 0
+        self.whole = self.view = 1
+        self.scrolls = False
+        self._put = None
+        self.bar = ctk.CTkScrollbar(self, orientation="vertical", command=self.yview,
+                                    button_color=RULE, button_hover_color=ORANGE)
+        self.bind("<Configure>", lambda _e: self.settle(), add="+")
+        for sequence in WHEEL_EVENTS:
+            if not sequence.startswith("<Shift"):
+                app.bind(sequence, self.wheel, add="+")
+        app.bind("<FocusIn>", self._focused, add="+")
+
+    def show(self, tool):
+        """This tool on the page, from its top; the one before out of sight."""
+        if self.tool is not tool:
+            self.hide(self.tool)
+            self.top, self._put = 0, None
+        self.tool = tool
+        self.settle()
+        self.after_idle(self.settle)
+
+    def hide(self, tool):
+        if tool is None:
+            return
+        try:
+            # Tk's own: the toolkit's place takes no width or height.
+            tool.tk.call("place", "forget", str(tool))
+        except tk.TclError:
+            pass
+        if tool is self.tool:
+            self.tool, self._put = None, None
+
+    def settle(self):
+        """Lay the tool out for the room there is. Only acts on a change."""
+        tool = self.tool
+        if tool is None:
+            return
+        try:
+            width, view = int(self.winfo_width()), int(self.winfo_height())
+            if width <= 10 or view <= 10:
+                width, view = max(width, 10), max(view, 10)
+                wanted = view
+            else:
+                # Settings fills the page: each of its tabs scrolls by itself,
+                # with Save and Close always in view under them.
+                wanted = view if tool.FILLS_PAGE else int(tool.winfo_reqheight())
+            self.view = view
+            self.whole, self.scrolls = TX.page(view, wanted)
+            self.top = TX.offset(self.top, view, self.whole)
+            wide = width
+            if self.scrolls:
+                wide -= int(self.bar.winfo_reqwidth())
+            put = (wide, self.whole, self.top)
+            if put == self._put:
+                return
+            self._put = put
+            tool.tk.call("place", "configure", str(tool), "-in", str(self), "-x", 0,
+                         "-y", -self.top, "-width", max(1, wide), "-height", self.whole)
+            if self.scrolls:
+                self.bar.place(relx=1.0, rely=0.0, anchor="ne", relheight=1.0)
+                self.bar.set(self.top / float(self.whole),
+                             (self.top + view) / float(self.whole))
+            else:
+                self.bar.place_forget()
+        except tk.TclError:
+            self.tool, self._put = None, None
+
+    def yview(self, *args):
+        """The scroll bar's: moveto a share, or so many units or pages."""
+        try:
+            if args[0] == "moveto":
+                self.top = int(float(args[1]) * self.whole)
+            else:
+                step = grown(PAGE_WHEEL_PX) if args[2] == "units" else int(self.view * 0.9)
+                self.top += int(args[1]) * step
+        except (IndexError, ValueError):
+            return
+        self.settle()
+
+    def _inside(self, widget, kinds=()):
+        """Whether a widget is on the page's tool - and, given kinds, inside
+        one of them."""
+        met = False
+        for _ in range(60):
+            if widget is None:
+                return False
+            met = met or not kinds or isinstance(widget, kinds)
+            if widget is self.tool:
+                return met
+            widget = getattr(widget, "master", None)
+        return False
+
+    def takes_wheel(self, event):
+        """Whether a turn of the wheel here moves the page: it scrolls, and
+        what is under the mouse does not scroll by itself."""
+        if not self.scrolls or self.tool is None or not self.winfo_ismapped():
+            return False
+        widget = getattr(event, "widget", None)
+        own = (NativeTable, ScrollTable, ctk.CTkScrollableFrame, ctk.CTkTextbox,
+               tk.Text, tk.Listbox)
+        if not self._inside(widget):
+            return False
+        while widget is not None and widget is not self.tool:
+            if isinstance(widget, own):
+                return False
+            # A scrolling frame is held in a canvas of its own.
+            if isinstance(widget, tk.Canvas) and str(widget.cget("yscrollcommand")):
+                return False
+            widget = getattr(widget, "master", None)
+        return True
+
+    def wheel(self, event):
+        if not self.takes_wheel(event):
+            return
+        up = (getattr(event, "delta", 0) or 0) > 0 or getattr(event, "num", 0) == 4
+        self.yview("scroll", -1 if up else 1, "units")
+
+    def _focused(self, event):
+        """The keyboard moved to a control out of sight: bring it in."""
+        widget = getattr(event, "widget", None)
+        try:
+            if not self.scrolls or not self._inside(widget) or widget is self.tool:
+                return
+            if int(widget.winfo_height()) > self.view:
+                return
+            start = int(widget.winfo_rooty()) - int(self.tool.winfo_rooty())
+            self.top = TX.to_show(self.top, self.view, self.whole, start - grown(8),
+                                  start + int(widget.winfo_height()) + grown(8))
+            self.settle()
+        except (tk.TclError, AttributeError):
+            pass
+
+
+class ToolWindow(ctk.CTkFrame):
+    """Find, My sites, Where to land, Earnings, Powerplay and Leaderboard
+    (1.10036, #147): a tab of the main window, or - with the setting off -
+    a window of its own, the way they all were before.
+
+    The tools were written as windows, so this answers the window calls
+    they make (title, geometry, transient, protocol, deiconify, lift,
+    focus_force, a wheel bound on the window) in both forms: forwarded to
+    the shell window, or turned into "show this tab". The tool code is the
+    same either way."""
+
+    # True for a tool that scrolls inside itself however short the page is.
+    FILLS_PAGE = False
+
+    def __init__(self, app, **kwargs):
+        self._tool_app = app
+        self._gone = False
+        self._on_close = None
+        self._tab_title = ""
+        self._wheels = []
+        self._wheel_funcs = []
+        # The size and minimum the tool asks for as a window, kept while it
+        # is a tab for the day it is popped out.
+        self._asked_geometry = None
+        self._asked_minsize = None
+        docked = False
+        try:
+            docked = bool(app.tools_as_tabs())
+        except Exception:
+            docked = False
+        self._shell = None if docked else ToolShell(app)
+        super().__init__(app.tool_host() if docked else self._shell, fg_color=VOID,
+                         corner_radius=0, **kwargs)
+        # Pop out, at the right of the header (1.10038): this tab out to a
+        # window of its own; on that window it reads Dock. Placed over the
+        # header rather than in it, so every tool gets it without its own
+        # header changing, and lifted again once the tool has built its
+        # header under it. A tool opened as a window (the setting off) has
+        # no tab to go back to, so it shows neither.
+        self.dock_button = tip(ctk.CTkButton(
+            self, text="Pop out", width=72, height=24, font=F_SMALL,
+            **BTN_SECONDARY, command=self.toggle_dock), POP_OUT_TIP)
+        self._paint_dock_button()
+        self.after_idle(self._paint_dock_button)
+        if self._shell is not None:
+            self._shell.tool = self
+            self.pack(fill="both", expand=True)
+        else:
+            app.dock_tool(self)
+
+    @property
+    def docked(self):
+        return self._shell is None
+
+    def words_width(self, spare=60, least=400):
+        """What a long line in this tool wraps to: its width now, less `spare`."""
+        return max(least, int(self.winfo_width() / text_scale()) - spare)
+
+    def text_sized(self, _was=1.0):
+        """Another text size: long lines wrapped afresh, once it is laid out."""
+        rewrap = attr(self, "_rewrap")
+        if rewrap is not None:
+            self.after_idle(rewrap)
+
+    # -- the window calls, in both forms -----------------------------------
+
+    def title(self, text=None):
+        if self._shell is not None:
+            return self._shell.title(text) if text is not None else self._shell.title()
+        if text is None:
+            return self._tab_title
+        self._tab_title = str(text)
+        return None
+
+    def geometry(self, spec=None):
+        if spec is not None and "x" in str(spec):
+            self._asked_geometry = str(spec).split("+")[0].split("-")[0]
+        if self._shell is not None:
+            return self._shell.geometry(spec) if spec is not None else self._shell.geometry()
+        if spec is None:
+            return "%dx%d+0+0" % (self.winfo_width(), self.winfo_height())
+        return ""
+
+    wm_geometry = geometry
+
+    def _shell_call(self, name, *args, **kwargs):
+        if self._shell is None:
+            return None
+        return getattr(self._shell, name)(*args, **kwargs)
+
+    def minsize(self, *args, **kwargs):
+        if len(args) == 2:
+            self._asked_minsize = args
+        return self._shell_call("minsize", *args, **kwargs)
+
+    def maxsize(self, *args, **kwargs):
+        return self._shell_call("maxsize", *args, **kwargs)
+
+    def resizable(self, *args, **kwargs):
+        return self._shell_call("resizable", *args, **kwargs)
+
+    def transient(self, *args, **kwargs):
+        return self._shell_call("transient", *args, **kwargs)
+
+    def attributes(self, *args, **kwargs):
+        return self._shell_call("attributes", *args, **kwargs)
+
+    def protocol(self, name=None, func=None):
+        if name == "WM_DELETE_WINDOW":
+            self._on_close = func
+            return None
+        return self._shell_call("protocol", name, func)
+
+    def wm_deiconify(self):
+        if self._shell is not None:
+            return self._shell.wm_deiconify()
+        return self._tool_app.show_tab(self)
+
+    deiconify = wm_deiconify
+
+    def withdraw(self):
+        if self._shell is not None:
+            return self._shell.withdraw()
+        return self._tool_app.show_map()
+
+    iconify = withdraw
+
+    def lift(self, *args):
+        if self._shell is not None:
+            return self._shell.lift(*args)
+        return self._tool_app.show_tab(self)
+
+    tkraise = lift
+
+    def focus_force(self):
+        if self._shell is not None:
+            return self._shell.focus_force()
+        self._tool_app.show_tab(self)
+        return super().focus_set()
+
+    def state(self, *args):
+        if self._shell is not None:
+            return self._shell.state(*args)
+        return "normal"
+
+    def bind(self, sequence=None, func=None, add=None):
+        # A wheel bound on a window reaches it from every widget inside; a
+        # frame's does not. So the wheel goes on the window holding the tab
+        # - the main window, or the shell. Each table's wheel handler only
+        # acts while its table is on screen.
+        if sequence in WHEEL_EVENTS and func is not None:
+            self._wheel_funcs.append((sequence, func))
+            return self._bind_wheel(sequence, func)
+        return super().bind(sequence, func, add)
+
+    def _bind_wheel(self, sequence, func):
+        if isinstance(self._shell, PoppedShell):
+            # Popped out, the frame is the window: events inside it reach
+            # it, not the main window. Bound on the frame itself - the
+            # toolkit's bind would put it on the frame's canvas.
+            target, ident = self, tk.Misc.bind(self, sequence, func, add="+")
+        else:
+            target = self._shell if self._shell is not None else self._tool_app
+            page = attr(self._tool_app, "tool_area", None)
+            if self._shell is None and page is not None:
+                # The page scrolls when the mouse is not on a table (1.204).
+                table = func
+
+                def func(event):
+                    return None if page.takes_wheel(event) else table(event)
+            ident = target.bind(sequence, func, add="+")
+        self._wheels.append((target, sequence, ident))
+        return ident
+
+    def _rebind_wheels(self):
+        """The wheel handlers onto whichever window the tool is in now."""
+        for target, sequence, ident in self._wheels:
+            unbind_one(target, sequence, ident)
+        self._wheels = []
+        for sequence, func in list(self._wheel_funcs):
+            try:
+                self._bind_wheel(sequence, func)
+            except Exception:
+                pass
+
+    # -- Pop out and Dock (1.10038) -----------------------------------------
+
+    @property
+    def popped(self):
+        return isinstance(self._shell, PoppedShell)
+
+    def toggle_dock(self):
+        return self.dock() if self.popped else self.pop_out()
+
+    def pop_out(self):
+        """This tab out to a window of its own, exactly as it stands. The
+        main window goes back to the map if this was the tab on show."""
+        app = self._tool_app
+        if self._shell is not None or self._gone:
+            return False
+        key = app.tool_key(self)
+        was_active = attr(app, "active_tab", "map") == key
+        shell = PoppedShell(self)
+        try:
+            app.tool_area.hide(self)
+            shell.manage()
+        except Exception:
+            try:
+                app.show_tab(self)
+            except Exception:
+                pass
+            return False
+        self._shell = shell
+        shell.title(self._tab_title or APP_TITLE)
+        size = self._asked_geometry or "%dx%d" % (
+            max(int(self.winfo_width() / text_scale()), 400),
+            max(int(self.winfo_height() / text_scale()), 300))
+        for call in ((shell.geometry, size),
+                     (shell.minsize,) + tuple(self._asked_minsize or ()),
+                     (shell.protocol, "WM_DELETE_WINDOW", shell._close)):
+            try:
+                if len(call) > 1:
+                    call[0](*call[1:])
+            except Exception:
+                pass
+        try:
+            # The app's icon, where the platform lets a window be asked
+            # for the one it wears; the toolkit's default otherwise.
+            icon = app.tk.call("wm", "iconbitmap", app._w)
+            if icon:
+                shell.iconbitmap(icon)
+        except Exception:
+            pass
+        self._rebind_wheels()
+        self._paint_dock_button()
+        if was_active:
+            app.show_map()
+        try:
+            shell.lift()
+        except Exception:
+            pass
+        return True
+
+    def dock(self):
+        """A popped-out window back as the tab on show, as it stands."""
+        if not self.popped or self._gone:
+            return False
+        try:
+            self._shell.forget()
+        except Exception:
+            return False
+        self._shell._dying = True
+        self._shell = None
+        self._rebind_wheels()
+        self._paint_dock_button()
+        self._tool_app.show_tab(self)
+        return True
+
+    def _paint_dock_button(self):
+        """Pop out on a tab, Dock on a popped-out window, nothing on a
+        window opened as one; over the header's right end, above it."""
+        button = attr(self, "dock_button", None)
+        if button is None or self._gone:
+            return
+        try:
+            if self._shell is not None and not self.popped:
+                button.place_forget()
+                return
+            text, note = ("Dock", DOCK_TIP) if self.popped else ("Pop out", POP_OUT_TIP)
+            button.configure(text=text)
+            tooltip = getattr(button, "_edsmt_tooltip", None)
+            if tooltip is not None:
+                tooltip.text = note
+            button.place(relx=1.0, anchor="ne", x=-26, y=22)
+            button.lift()
+        except Exception:
+            pass
+
+    # -- narrow tabs (1.204, wraprow.py) ------------------------------------
+
+    def wrap_rows(self, *rows):
+        """Rows of controls that go onto further lines when narrow."""
+        if attr(self, "_wrapping") is None:
+            self._wrapping = []
+        self._wrapping += [WR.WrapRow(row, self._rows_wrapped) for row in rows]
+
+    def _rows_wrapped(self):
+        """A tab needs another height now: its page at once, not at the next
+        tick."""
+        page = attr(attr(self, "app"), "tool_area")
+        if page is not None and attr(page, "tool") is self:
+            self.after(30, page.settle)
+
+    def unwrap_rows(self):
+        """Call before packing or unpacking anything in a wrapping row."""
+        for row in attr(self, "_wrapping") or []:
+            row.unwrap()
+
+    def destroy(self):
+        if self._gone:
+            return
+        self._gone = True
+        for target, sequence, ident in self._wheels:
+            unbind_one(target, sequence, ident)
+        self._wheels = []
+        shell = self._shell
+        if shell is None or isinstance(shell, PoppedShell):
+            try:
+                self._tool_app.undock_tool(self)
+            except Exception:
+                pass
+        super().destroy()
+        if shell is not None and not shell._dying:
+            try:
+                shell.destroy()
+            except Exception:
+                pass
+
+
 # Said under Settings > Audio anywhere but Windows (1.10040).
 VOICE_ELSEWHERE = ("Voice Mode, the spoken directions and the proximity sonar "
                    "use Windows' own speech and tones, so on this system they "
                    "stay quiet. The switches are kept for when EDSMT runs on "
                    "Windows.")
-# Settings' tabs, in the order they are read (#142).
-SETTINGS_TABS = ("Basics", "Theme", "Overlay", "Hologram", "Audio", "Keys", "Rigs", "Sharing", "Your data", "About")
+# 1.204: whether there is a voice to ask about on this system.
+CAN_SPEAK = os.name == "nt"
+# Settings' tabs, in the order they are read (#142). 1.204: Accessibility is
+# everything that makes EDSMT easier to see, hear or follow.
+SETTINGS_TABS = ("Basics", "Accessibility", "Theme", "Overlay", "Hologram", "Audio", "Keys", "Rigs", "Sharing", "Streamer",
+                 "Your data", "About")
+# 1.204: everything for a stream is on the Streamer tab and nowhere else.
+# A setting is one of them by its name, so a new one lands there too.
+# The least a note beside the Copy and Preview buttons wraps at: the room
+# they leave in Settings at its own width.
+LAYOUT_NOTE_WRAP = 250
+STREAMER_PREFIXES = ("streamer_", "stream_", "twitch_")
+STREAMER_ALSO = ("overlay_text_shadow",)
+
+
+def is_streamer_setting(key):
+    """True for a setting that belongs on Settings' Streamer tab."""
+    key = str(key or "")
+    return key.startswith(STREAMER_PREFIXES) or key in STREAMER_ALSO
+# What the picker for all the boxes shows while they are not one size.
+BOXES_DIFFER = "Each box its own"
 # The colours a theme picker's swatch row shows, in order (1.10039).
 SWATCH_KEYS = ("ORANGE", "AMBER", "TEXT", "MUTED", "GREEN", "RED", "CYAN")
 # 1.10040 (#304): the colours offered for you on the map and the scope. The
@@ -17686,8 +22852,59 @@ MARKER_COLOURS = (("Theme's own", ""), ("Cyan", "#00e5ff"), ("Pale cyan", "#7df9
                   ("Yellow", "#ffe94a"))
 
 
-class SettingsWindow(ctk.CTkToplevel):
-    """Everything that would otherwise mean hand-editing settings.json."""
+class RhinoStrip(tk.Canvas):
+    """The little Rhino's drive (rhinoanim.py), drawn once. It takes itself
+    away when the drive is over, and its timer goes with it."""
+
+    def __init__(self, parent, on_done=None):
+        self.scale_by = chrome_px(100, parent) / 100.0
+        super().__init__(parent, bg=PANEL, highlightthickness=0, bd=0,
+                         height=int(RHA.HEIGHT * self.scale_by))
+        self.on_done = on_done
+        self.inks = {"hull": ORANGE, "trim": AMBER, "glass": CYAN, "horn": TEXT,
+                     "tyre": STEEL, "far": VOID, "metal": MUTED, "rig": AMBER,
+                     "lamp": DIM, "lit": GREEN, "dust": FAINT, "ground": FAINT}
+        self._begun = time.monotonic()
+        self._timer = self.after(RHA.FRAME_MS, self._step)
+        self.bind("<Destroy>", self._gone, add="+")
+
+    def _gone(self, _event=None):
+        timer, self._timer = self._timer, None
+        if timer is not None:
+            self.after_cancel(timer)
+        done, self.on_done = self.on_done, None
+        if done:
+            done()
+
+    def _step(self):
+        self._timer = None
+        now = time.monotonic() - self._begun
+        if now >= RHA.DURATION:
+            self.destroy()
+            return
+        self.draw(now)
+        self._timer = self.after(RHA.FRAME_MS, self._step)
+
+    def draw(self, now):
+        self.delete("all")
+        by = self.scale_by
+        for kind, points, name, wide in RHA.frame(now, self.winfo_width() / by):
+            flat, colour = [p * by for p in points], self.inks[name]
+            if kind == "poly":
+                self.create_polygon(flat, fill=colour, outline="")
+            elif kind == "oval":
+                self.create_oval(*flat, fill=colour, outline=VOID)
+            else:
+                self.create_line(*flat, fill=colour, width=max(1, wide * by), capstyle="round")
+
+
+class SettingsWindow(ToolWindow):
+    """Everything that would otherwise mean hand-editing settings.json.
+
+    A tab of the main window (1.204), like Find and Earnings: ToolWindow
+    answers the window calls below and shows it in the map's place."""
+
+    FILLS_PAGE = True
 
     def __init__(self, app):
         super().__init__(app)
@@ -17697,7 +22914,24 @@ class SettingsWindow(ctk.CTkToplevel):
         self.configure(fg_color=VOID)
         self.transient(app)
 
+        self._init_state()
+        self._build_basics()
+        self._build_hologram()
+        self._build_audio()
+        self._build_theme()
+        self._build_sharing()
+        settings_now = self._build_rigs()
+        self._build_keys()
+        self._build_data()
+        self._build_support()
+        self._build_overlay(settings_now)
+        self._build_streaming()
+        self._build_about()
+
+    def _init_state(self):
+        """What is kept while the window is open, and its tabs."""
         self.fields, self.toggles = {}, {}
+        self.where = {}                 # setting -> the tab its control is on
         self._tester_before = None      # trace mode as it was before "Help fix EDSMT"
         self.secrets, self._hide_timers = {}, {}
         # Address boxes that save into a list rather than a key of their
@@ -17730,6 +22964,9 @@ class SettingsWindow(ctk.CTkToplevel):
             page = ctk.CTkScrollableFrame(self.tabs.add(name), **LIST)
             page.pack(fill="both", expand=True)
             self.pages[name] = page
+
+    def _build_basics(self):
+        """The Basics tab."""
         body = self.pages[SETTINGS_TABS[0]]
 
         # The few things everybody sets, first. Each one lives only here -
@@ -17744,6 +22981,8 @@ class SettingsWindow(ctk.CTkToplevel):
         self._switch(body, "tools_as_tabs",
                      "Open Find, Earnings and the other tools as tabs "
                      "(off: each in its own window)")
+        self._switch(body, "sites_open_here",
+                     "Open My sites on the body I am on")
         self._switch(body, "overlay_enabled", "Show the overlay while I play")
         self._switch(body, "overlay_rhino_only",
                      "Only while I am driving a Rhino")
@@ -17751,6 +22990,8 @@ class SettingsWindow(ctk.CTkToplevel):
                      "Ship minimap: the scope up by itself, low over a body with finds")
         self._switch(body, "overlay_show_guide",
                      "Show the step-by-step guide over the game")
+        self._switch(body, "headset_notes",
+                     BTA.tag("Send what is flashed to a VR headset overlay on this PC"))
         ctk.CTkLabel(body, text="Voice, sounds and the rig warning sound are on the Audio tab.",
                      font=F_SMALL, text_color=DIM, justify="left", anchor="w",
                      wraplength=560).pack(fill="x", padx=10, pady=(0, 6))
@@ -17759,8 +23000,12 @@ class SettingsWindow(ctk.CTkToplevel):
         self._entry(body, "jump_range_ly",
                     "Jump range for selling within N jumps (Ly)",
                     "blank = my ship's")
-        self._switch(body, "show_tips",
-                     "A note on what each control does, when the mouse rests on it")
+        self._choice(body, "mining_run_goal", "Mining run: mining for",
+                     [("Not asked yet", ""), (RUN.PROFIT, RUN.PROFIT), (RUN.MERITS, RUN.MERITS)])
+        self._entry(body, "system_page_url", "A system's page opens at",
+                    "https://... with {system}")
+        self._moved(body, "Text size, spacing and the notes on each control are on the "
+                          "Accessibility tab.")
         # 1.10040 (#306): the same picker as the gear beside Find's filter.
         materials_row = ctk.CTkFrame(body, fg_color="transparent")
         materials_row.pack(fill="x", padx=10, pady=(2, 4))
@@ -17776,6 +23021,10 @@ class SettingsWindow(ctk.CTkToplevel):
                           command=lambda: self.app.start_tour(force=True)),
             "The first-run tour of the main window.").pack(side="left")
 
+        self._build_accessibility(self.pages["Accessibility"])
+
+    def _build_hologram(self):
+        """The Hologram tab."""
         # 1.10042 (G1, #361): every voice and sound setting, on one tab.
         # 1.202: the hologram has a tab of its own.
         body = self.pages["Hologram"]
@@ -17784,14 +23033,24 @@ class SettingsWindow(ctk.CTkToplevel):
                       "colours. Where a voice's pack carries films of its face, the face "
                       "is shown saying the line; otherwise the sign picked here. To move "
                       "or resize the box, have the overlay up and unlock it. The page for "
-                      "a stream is on the Overlay tab, under Streaming.")
+                      "a stream is on the Streamer tab, under Streaming.")
         self._switch(body, "hologram", "Show a hologram while a voice speaks")
         self._choice(body, "hologram_when", "Show it", list(HOLO.WHEN))
         self._choice(body, "hologram_sign", "A voice with no film shows", list(HOLO.SIGNS))
         self._choice(body, "hologram_frame", "The box round it", list(HOLO.FRAMES))
         self._switch(body, "hologram_tint",
                      "Films in the overlay's own colour, as the game shows a hologram")
+        # >>> 1.204 K row 833
+        self._entry(body, "hologram_lag_ms", "Sound lag (milliseconds)",
+                    str(HOLO.LATENCY_MS))
+        ctk.CTkLabel(body, text="Lips ahead of the sound: raise it. Lips behind the sound: "
+                                "lower it. %d suits most PCs." % HOLO.LATENCY_MS,
+                     font=F_SMALL, text_color=DIM, justify="left", anchor="w",
+                     wraplength=560).pack(fill="x", padx=10, pady=(0, 4))
+        # <<<
 
+    def _build_audio(self):
+        """The Audio tab."""
         body = self.pages["Audio"]
         self._section(body, "Voice and sounds",
                       "EDSMT says what it just did - signal logged, rig two "
@@ -17808,11 +23067,23 @@ class SettingsWindow(ctk.CTkToplevel):
                          justify="left", wraplength=560, anchor="w").pack(
                 fill="x", padx=10, pady=(0, 6))
         self._switch(body, "voice_mode", "Voice Mode")
+        self._choice(body, "radio_station", "Radio Raxxla station", list(RAD.STATIONS))
+        self._entry(body, "radio_stream_url", "Another stream address",
+                    "blank = the station above")
+        radio_row = ctk.CTkFrame(body, fg_color="transparent")
+        radio_row.pack(fill="x", padx=10, pady=(2, 4))
+        tip(ctk.CTkButton(radio_row, text="Play or stop the radio", width=200, height=30,
+                          font=F_STRONG, **BTN_SECONDARY,
+                          command=self.play_radio),
+            "Plays the station picked above, or stops it.").pack(side="left")
         self._choice(body, "voice_theme", "Voice",
                      [(name, key) for key, name in VO.THEMES])
         self._choice(body, "voice_rate", "Speaking rate", list(VO.RATES))
+        self._choice(body, "voice_volume", "Speech volume",
+                     [("%s%%" % level, level) for level in ("100", "75", "50", "30", "15")])
         self._choice(body, "voice_detail", "Answer length",
-                     [(name, key) for key, name in VO.DETAILS])
+                     [(name, key) for key, name in VO.DETAILS],
+                     hint=VO.detail_hint(self._supporter_voices()))
         self._switch(body, "voice_pack_hints", "Voice-pack reminders")
         self._switch(body, "voice_comms", "Comm effects (ship by size, Rhino, on foot)")
         self._audio_device_row(body)
@@ -17827,7 +23098,7 @@ class SettingsWindow(ctk.CTkToplevel):
         tip(ctk.CTkButton(
             voice_row, text="What did it say?", width=150, height=30, font=F_STRONG,
             **BTN_SECONDARY, command=self.open_voice_history_window),
-            "The last 50 lines spoken, with the time each was said.").pack(
+            "The last 50 lines spoken, with the time each was said. The line under the buttons counts every alert and which are said most.").pack(
                 side="left", padx=8)
         self.last_said = ctk.CTkLabel(body, text="", font=F_SMALL, text_color=DIM,
                                       justify="left", anchor="w", wraplength=560)
@@ -17835,14 +23106,28 @@ class SettingsWindow(ctk.CTkToplevel):
         self.recordings_note = ctk.CTkLabel(body, text="", font=F_SMALL, text_color=DIM,
                                             justify="left", anchor="w", wraplength=560)
         self.recordings_note.pack(fill="x", padx=10, pady=(0, 6))
-        self._switch(body, "voice_directions", "Spoken directions")
-        self._entry(body, "voice_directions_s", "Say the directions every (seconds)",
-                    str(VO.DIRECTIONS_EVERY_S))
-        self._switch(body, "sonar", "Proximity sonar")
-        self._switch(body, "rig_warn_sound", "Sound the rig warning as well as showing it")
+        # >>> 1.204 K row 385: another voice picked, another note under
+        # Spoken directions (on the Accessibility tab).
+        try:
+            voice_box = self.choices["voice_theme"][0]
+            voice_box.configure(command=lambda _label=None: self.show_directions())
+            voice_box.bind("<FocusOut>", lambda _event: self.show_directions(), add="+")
+        except Exception:
+            pass
+        # <<<
+        self._moved(body, "Spoken directions, the proximity sonar and the rig warning's "
+                          "sound are on the Accessibility tab.")
+        self._switch(body, "rig_recharge_say",
+                     BTA.tag("Say when a rig probably needs recharging"))
+        self._entry(body, "rig_recharge_min", "Minutes before a rig needs recharging",
+                    str(RCH.DEFAULT_MINUTES))
+        self._switch(body, "rig_less_say",
+                     BTA.tag("Say when your rigs on a deposit give less each time"))
         self._switch(body, "rig_sound_profane",
                      "Use the profane rig warning (strong language)")
 
+    def _build_theme(self):
+        """The Theme tab."""
         # 1.10039 (#287): a tab of its own for the colours, second from the
         # left so it is seen. Both pickers, a swatch row under each, the
         # game match in big letters, and the Powers under their own heading.
@@ -17856,6 +23141,8 @@ class SettingsWindow(ctk.CTkToplevel):
         self._choice(body, "app_theme", "App theme", themes, "",
                      command=lambda _v: self.theme_picked("app_theme"))
         self._swatch_row(body, "app_theme")
+        self._choice(body, "language", BTA.tag("Language"), LANG.CHOICES,
+                     "The language shows after a restart.")
         restart_row = ctk.CTkFrame(body, fg_color="transparent")
         restart_row.pack(fill="x", padx=14, pady=(0, 8))
         tip(ctk.CTkButton(restart_row, text="Save and restart now", width=190,
@@ -17870,9 +23157,8 @@ class SettingsWindow(ctk.CTkToplevel):
                                         justify="left", anchor="w", wraplength=560)
         self.follow_note.pack(fill="x", padx=10, pady=(0, 2))
         self._swatch_row(body, "overlay_theme")
-        # 1.10040 (#304): you, on the map and the scope, in a colour of your own.
-        self._colour(body, "srv_colour", "You on the map and scope (SRV or ship)",
-                     MARKER_COLOURS)
+        self._moved(body, "Your own colour on the map and the scope is on the "
+                          "Accessibility tab.")
         body = self.pages["Theme"]
         self._section(body, "Match my in-game HUD colours",
                       "Reads the colours the game is using - the HUD colour "
@@ -17903,6 +23189,8 @@ class SettingsWindow(ctk.CTkToplevel):
         self.power_box.pack(side="left", fill="x", expand=True)
         self.power_box.set(powers[0])
 
+    def _build_sharing(self):
+        """The Sharing tab, and the Streamer tab's first parts."""
         # 1.10036: no community map section. Every find goes up with the
         # CMDR name of whoever found it, everybody's finds are on the map,
         # and there is nothing to switch (ALWAYS_SHARED). The leaderboard's
@@ -17915,6 +23203,22 @@ class SettingsWindow(ctk.CTkToplevel):
         self._entry(body, "inara_api_key", "Inara API key",
                     "from your Inara account settings", secret=True)
         self._switch(body, "inara_is_being_developed", "Mark my events as test data")
+
+        body = self.pages["Sharing"]
+        self._section(body, BTA.tag("EDSM"),
+                      "Keeps your EDSM flight log up to date while you play. Off "
+                      "unless you turn it on, and nothing goes without your key.")
+        self._switch(body, "edsm_enabled", "Send my flight log to EDSM")
+        self._entry(body, "edsm_api_key", "EDSM API key",
+                    "from EDSM > Settings > My API Key", secret=True)
+        box = attr(self.app, "edsm_box", None)
+        words = ES.NOTICE
+        if box is not None and box.stopped:
+            words += " Stopped: %s." % box.stopped
+        elif box is not None and box.sent:
+            words += " This session: %d sent." % box.sent
+        ctk.CTkLabel(body, text=words, font=F_SMALL, text_color=MUTED, justify="left",
+                     wraplength=560, anchor="w").pack(fill="x", padx=10, pady=(0, 4))
 
         body = self.pages["Sharing"]
         self._section(body, "Discord",
@@ -17933,8 +23237,11 @@ class SettingsWindow(ctk.CTkToplevel):
         tip(ctk.CTkButton(join_row, text="Join the Discord", width=170, height=30,
                           font=F_STRONG, **BTN_SECONDARY, command=self.join_discord),
             HOOK_TIPS["join"]).pack(side="left")
+        self.link_box = ctk.CTkFrame(body, fg_color="transparent", height=1)
+        self.link_box.pack(fill="x")
+        self.show_discord_link()
         # The rows, built by load() from the list as it is saved.
-        self.hooks_box = ctk.CTkFrame(body, fg_color="transparent")
+        self.hooks_box = ctk.CTkFrame(body, fg_color="transparent", height=1)
         self.hooks_box.pack(fill="x")
         add_row = ctk.CTkFrame(body, fg_color="transparent")
         add_row.pack(fill="x", padx=10, pady=(2, 4))
@@ -17949,11 +23256,12 @@ class SettingsWindow(ctk.CTkToplevel):
 
         body = self.pages["Sharing"]
         self._section(body, "Radio Raxxla account",
-                      "Pair EDSMT with your member page: sign in at "
-                      "radioraxxla.com with Discord, open Tools, press Make a "
-                      "pairing code and type it here. A code works once, for "
-                      "ten minutes. Any commander can sign in, in the squadron "
-                      "or not.")
+                      "Pair EDSMT with your Radio Raxxla account: sign in to "
+                      "your Radio Raxxla account at radioraxxla.com with "
+                      + WL.SIGN_IN_WAYS + ", open Tools, press Make a pairing "
+                      "code and type it here. A code works once, for ten "
+                      "minutes. Any commander can sign in, in the squadron or "
+                      "not.")
         pair_row = ctk.CTkFrame(body, fg_color="transparent")
         pair_row.pack(fill="x", padx=10, pady=(0, 4))
         self.pair_code = tip(ctk.CTkEntry(pair_row, width=150, height=30, font=F_READOUT,
@@ -17964,9 +23272,10 @@ class SettingsWindow(ctk.CTkToplevel):
         self.pair_button = tip(ctk.CTkButton(pair_row, text="Pair", width=80, height=30,
                                              font=F_STRONG, **BTN_PRIMARY,
                                              command=self.pair_now),
-                               "Hands the code to your member page. Nothing else is "
-                               "sent but this computer's name, so you can tell "
-                               "your devices apart there.")
+                               "Hands the code to your Radio Raxxla account, with "
+                               "this computer's name, so you can tell your devices "
+                               "apart there, and your commander name from the "
+                               "journal. Nothing else is sent.")
         self.pair_button.pack(side="left", padx=(6, 0))
         tip(ctk.CTkButton(pair_row, text="Member page", width=130, height=30,
                           font=F_STRONG, **BTN_SECONDARY,
@@ -17976,8 +23285,8 @@ class SettingsWindow(ctk.CTkToplevel):
         self.pair_forget = tip(ctk.CTkButton(pair_row, text="Forget pairing", width=140,
                                              height=30, font=F_STRONG, **BTN_SECONDARY,
                                              command=self.forget_pairing),
-                               "Drops the pairing on this computer. Revoke it on "
-                               "your member page as well.")
+                               "Drops the pairing on this computer. Revoke it in "
+                               "your Radio Raxxla account as well.")
         self.pair_line = ctk.CTkLabel(body, text="", font=F_SMALL, text_color=MUTED,
                                       justify="left", wraplength=560, anchor="w")
         self.pair_line.pack(fill="x", padx=10, pady=(0, 4))
@@ -17985,6 +23294,26 @@ class SettingsWindow(ctk.CTkToplevel):
                                        justify="left", wraplength=560, anchor="w")
         self.perks_line.pack(fill="x", padx=10, pady=(0, 4))
         self.show_pairing()
+        self._switch(body, "badges_send", BTA.tag("Send my badges to my member page"))
+        row = ctk.CTkFrame(body, fg_color="transparent")
+        row.pack(fill="x", padx=10, pady=(0, 4))
+        self.badge_line = ctk.CTkLabel(row, text="", font=F_SMALL, text_color=MUTED, anchor="w")
+        self.badge_line.pack(side="left")
+        tip(ctk.CTkButton(row, text="Show badges", width=110, height=26, font=F_STRONG,
+                          **BTN_SECONDARY, command=self.toggle_badges),
+            "Every badge, what earns it and which you have.").pack(side="left", padx=(10, 0))
+        self.badge_list = ctk.CTkLabel(body, text="", font=F_SMALL, text_color=DIM,
+                                       justify="left", wraplength=560, anchor="w")
+        self.badge_row = row
+        self.show_badges()
+
+        body = self.pages["Sharing"]
+        self._section(body, "Leaderboard",
+                      "Your name and points are on the community leaderboard "
+                      "until you press Leave there. Powerplay rank and merits "
+                      "are shown only if you switch this on.")
+        self._switch(body, "leaderboard_powerplay",
+                     "Show my Powerplay rank and merits on the leaderboard")
 
         body = self.pages["Sharing"]
         self._section(body, "Squadron",
@@ -18004,9 +23333,9 @@ class SettingsWindow(ctk.CTkToplevel):
 
         body = self.pages["Sharing"]
         self._section(body, "EDDN",
-                      "The network other Elite tools read. Only mining locations "
+                      "The network other Elite tools read. Only mining signals "
                       "the FSS reports go from here.")
-        self._switch(body, "eddn_upload", "Send mining locations to EDDN")
+        self._switch(body, "eddn_upload", "Send mining signals to EDDN")
         box = attr(self.app, "eddn_box", None)
         words = ED.NOTICE
         if box is not None and (box.sent or box.dropped):
@@ -18014,7 +23343,7 @@ class SettingsWindow(ctk.CTkToplevel):
         ctk.CTkLabel(body, text=words, font=F_SMALL, text_color=MUTED, justify="left",
                      wraplength=560, anchor="w").pack(fill="x", padx=10, pady=(0, 4))
 
-        body = self.pages["Sharing"]
+        body = self.pages["Streamer"]
         self._section(body, "Streamer mode",
                       "For when you are live: where you are stays off the "
                       "stream until you have been there a while.")
@@ -18027,12 +23356,62 @@ class SettingsWindow(ctk.CTkToplevel):
         self._switch(body, "streamer_big_text", "Bigger text on the overlay")
         self._switch(body, "twitch_status", "Show my live status to the Radio Raxxla Twitch bot")
 
+        body = self.pages["Streamer"]
+        self._section(body, BTA.tag("Twitch"),
+                      "Each is off until you switch it on. Switch on what you "
+                      "want, then press Sign in: Twitch's own page opens and you "
+                      "approve EDSMT there. EDSMT never sees your password and "
+                      "asks Twitch only for what the switched-on features need.")
+        for feature in TW.FEATURES.values():
+            self._switch(body, feature["setting"], feature["label"])
+        self._switch(body, CC.SETTING, "Crew credit: my stream's week on the weekly page (counts only)")
+        for reward in TW.REWARDS:
+            self._switch(body, reward["setting"], reward["label"])
+            self._entry(body, reward["cost_setting"], "Cost in channel points", str(TW.REWARD_COST))
+        row = ctk.CTkFrame(body, fg_color="transparent")
+        row.pack(fill="x", padx=10, pady=3)
+        tip(ctk.CTkButton(row, text="Sign in to Twitch", width=150, height=30, font=F_STRONG,
+                          **BTN_SECONDARY, command=lambda: self.app.twitch_sign_in()),
+            "Opens Twitch's own page in your browser to approve EDSMT for what is "
+            "switched on above. Save first if you changed a switch.").pack(side="left")
+        tip(ctk.CTkButton(row, text="Sign out", width=100, height=30, font=F_STRONG,
+                          **BTN_SECONDARY, command=lambda: self.app.twitch_sign_out()),
+            "Ends the sign-in, here and at Twitch.").pack(side="left", padx=6)
+        tip(ctk.CTkButton(row, text="Set stream title now", width=170, height=30, font=F_STRONG,
+                          **BTN_SECONDARY, command=lambda: self.app.twitch_set_title()),
+            "Sets your Twitch stream title from the session, by the pattern below, "
+            "and the category if that is switched on.").pack(side="left")
+        self._entry(body, "twitch_title_pattern", "Stream title", TW.TITLE_PATTERN)
+        for label, buttons in (
+                ("Prediction", (("Start", lambda: self.app.twitch_ask("predictions"),
+                                 "Asks viewers whether the session will reach your goal within the hour. "
+                                 "They have two minutes to answer."),
+                                ("Yes, it did", lambda: self.app.twitch_settle(TW.YES),
+                                 "Settles the prediction as Yes and pays out."),
+                                ("No, it didn't", lambda: self.app.twitch_settle(TW.NO),
+                                 "Settles the prediction as No and pays out."),
+                                ("Cancel", lambda: self.app.twitch_settle(None),
+                                 "Cancels the prediction with no winner."))),
+                ("Poll", (("Start", lambda: self.app.twitch_ask("polls"),
+                           "Asks viewers the same question as a poll, for two minutes."),
+                          ("End now", lambda: self.app.twitch_end_poll(),
+                           "Ends the poll early. Its result still shows.")))):
+            row = ctk.CTkFrame(body, fg_color="transparent")
+            row.pack(fill="x", padx=10, pady=3)
+            ctk.CTkLabel(row, text=label, width=110, anchor="w",
+                         font=F_BODY, text_color=TEXT).pack(side="left")
+            for words, command, why in buttons:
+                tip(ctk.CTkButton(row, text=words, width=120, height=30, font=F_STRONG,
+                                  **BTN_SECONDARY, command=command), why).pack(side="left", padx=(0, 6))
+
         body = self.pages["Sharing"]
         self._section(body, "Radio Raxxla staff",
                       "Only for staff who confirm finds. Everyone else leaves "
                       "this blank.")
         self._entry(body, "community_token", "Staff token", "", secret=True)
 
+    def _build_rigs(self):
+        """The game folder, and the Rigs tab."""
         body = self.pages["Your data"]
         self._section(body, "Game folder",
                       "Found automatically. Only set this if Elite lives "
@@ -18058,6 +23437,12 @@ class SettingsWindow(ctk.CTkToplevel):
                          altgr_word(), bound_key(settings_now, "allup",
                                                  "RIGS UP")))
         self._entry(body, "rig_warn_m", "Warn me this far from a rig (m)", "3500")
+        self._switch(body, "ask_still_there",
+                     "Ask 'Still there?' when I drive onto an old deposit (off: it is stamped as seen, nothing asked)")
+        # >>> 1.204 Y row 453
+        self._switch(body, "refine_auto_mark", BTA.tag(
+            "Mark the refine spot without asking (when nothing is marked there)"))
+        # <<< 1.204 Y row 453
         ctk.CTkLabel(body, text="The warning's sound, and which one, are on the Audio tab.",
                      font=F_SMALL, text_color=DIM, justify="left", anchor="w",
                      wraplength=560).pack(fill="x", padx=10, pady=(0, 6))
@@ -18079,6 +23464,15 @@ class SettingsWindow(ctk.CTkToplevel):
             font=F_SMALL, text_color=DIM, justify="left", wraplength=560,
             anchor="w").pack(fill="x", padx=10, pady=(0, 4))
         self._entry(body, "rig_spacing_m", "Rig planner: metres between rigs", "78")
+        self._entry(body, "rig_inset_m", "Picture plan: careful, metres in", "5")
+        self._entry(body, "rhino_length_m", "Picture plan: Rhino length, m", "12.2")
+        self._entry(body, "pictures_dir", "Picture plan: pictures folder",
+                    "the game's usual folder")
+        tip(ctk.CTkButton(body, text="Open the rig planner from a picture", height=30,
+                          font=F_STRONG, **BTN_SECONDARY,
+                          command=lambda: self.app.open_rig_shot()),
+            "Plan rigs on an overhead picture of a deposit: every rig that fits, "
+            "numbered in driving order.").pack(anchor="w", padx=10, pady=(2, 6))
         try:
             measured = CR.spacing_words(self.app.crowd_figures().spacing)
         except Exception:
@@ -18088,18 +23482,18 @@ class SettingsWindow(ctk.CTkToplevel):
                          font=F_SMALL, text_color=DIM, justify="left",
                          wraplength=560, anchor="w").pack(fill="x", padx=10, pady=(0, 4))
         self._switch(body, "rig_radar",
-                     "Spacing rings: a ring of that spacing round each rig, and "
-                     "NEXT RIG on the map and scope")
+                     "Spacing rings: a ring round each rig at the spacing "
+                     "(78 m), and NEXT RIG on the map and scope")
 
         body = self.pages["Rigs"]
-        self._section(body, "Wing link",
+        self._section(body, BTA.tag("Wing link"),
                       "Mining one body with friends - or crew off one ship "
                       "with more than one Rhino? Everyone switches this on "
                       "and types the same code, and each of you sees the "
                       "others' Rhinos and rigs on the scope, so nobody drops "
                       "a rig on top of anybody else's, with your commander "
                       "name beside yours. Nothing is "
-                      "kept: the server forgets you two minutes after you "
+                      "kept for long: the server forgets you two minutes after you "
                       "switch it off or close EDSMT. In a wing in the game, "
                       "no code is needed: you are linked with each wingmate "
                       "who has you in their wing too. The ground you have "
@@ -18107,6 +23501,7 @@ class SettingsWindow(ctk.CTkToplevel):
         self._switch(body, "wing_auto", "Link with my in-game wing by itself")
         self._switch(body, "wing_split_pins",
                      "Split the rig plan's pins between the wing")
+        self._switch(body, "wing_tonnes", "Share my session's tonnes and credits with my wing")
         self._switch(body, "wing_link", "Wing link by code: share my Rhino and "
                                         "rigs with my wing")
         self._entry(body, "wing_code", "Wing code (6 letters and digits)",
@@ -18146,7 +23541,10 @@ class SettingsWindow(ctk.CTkToplevel):
             "Reads the game's binds file now - after you change your "
             "controls in the game.").pack(side="left")
         self.show_binds()
+        return settings_now
 
+    def _build_keys(self):
+        """The Keys tab."""
         body = self.pages["Keys"]
         self._section(body, "Hotkeys",
                       ("Left Alt and the number row - not the number pad - "
@@ -18193,6 +23591,13 @@ class SettingsWindow(ctk.CTkToplevel):
         self._binding(body, "hotkey_overlay", "Overlay on / off", OVERLAY_KEY)
         self._binding(body, "hotkey_zoom", "Scope zoom: 1x, 2x, 4x", SCOPE_ZOOM_KEY)
         self._binding(body, "hotkey_pin_skip", "Rig planner: skip this pin", "")
+        self._binding(body, "hotkey_stop_guiding", "Stop guiding to a deposit", "")
+        self._binding(body, "hotkey_deposit_out", BTA.tag("The deposit under me is worked out"), "")
+        self._binding(body, "hotkey_twitch_prediction", "Twitch: start or settle a prediction", "")
+        self._binding(body, "hotkey_twitch_poll", "Twitch: start or end a poll", "")
+        self._binding(body, "hotkey_worked_out", BTA.tag("Report this signal as worked out"), "")
+        self._binding(body, "hotkey_seen",
+                      BTA.tag("Note the scanned commodity as seen here (no deposit)"), "")
         self._binding(body, "hotkey_sites", "My sites: bring the data window up", "")
         for name, label, fallback in (
                 ("hotkey_wp_next", "Survey waypoint: next", GD.WAYPOINT_KEYS[0][1]),
@@ -18222,6 +23627,55 @@ class SettingsWindow(ctk.CTkToplevel):
             "Writes %s to the data folder, with the keys on this page, and "
             "says where it is." % VA.FILE_NAME)
         self.voiceattack_button.pack(side="left")
+        # 1.204: the same jobs spoken, with nothing else to install.
+        body = self.pages["Keys"]
+        self._section(body, BTA.tag("Spoken orders"),
+                      "Say Rhino and then the job, and EDSMT does it: Rhino, mark "
+                      "deposit. Windows itself does the listening, on this PC, with "
+                      "nothing to install or pay for. The microphone is not used "
+                      "until you switch this on. No sound is kept or sent, no key is "
+                      "pressed and nothing goes to the game. Windows only.")
+        self._switch(body, "spoken_orders", "Listen for spoken orders")
+        said_row = ctk.CTkFrame(body, fg_color="transparent")
+        said_row.pack(fill="x", padx=10, pady=(0, 4))
+        self.orders_copy = tip(ctk.CTkButton(
+            said_row, text="Copy the list of orders", width=240, height=30,
+            font=F_STRONG, **BTN_SECONDARY, command=self.copy_orders),
+            "Copies everything you can say, a line each, in the language EDSMT "
+            "listens in.")
+        self.orders_copy.pack(side="left")
+        # 1.204: the same jobs as addresses, for a Stream Deck.
+        body = self.pages["Keys"]
+        self._section(body, BTA.tag("Stream Deck buttons"),
+                      "Each action above as an address on this PC. On a Stream "
+                      "Deck, add a Website action, paste one address and tick "
+                      "GET request in background. EDSMT does the action "
+                      "itself: no key is pressed and nothing is sent to the "
+                      "game. Switch it on, Save, then copy the addresses.")
+        self._switch(body, "deck_buttons", "Answer Stream Deck buttons on this PC")
+        deck_row = ctk.CTkFrame(body, fg_color="transparent")
+        deck_row.pack(fill="x", padx=10, pady=(0, 4))
+        self.deck_copy = tip(ctk.CTkButton(
+            deck_row, text="Copy the button addresses", width=240, height=30,
+            font=F_STRONG, **BTN_SECONDARY, command=self.copy_deck_addresses),
+            "Copies every button's name and address, a line each. Keep them to "
+            "yourself: the key in them is what lets a button work.")
+        self.deck_copy.pack(side="left")
+        self._choice(body, "deck_size", "Stream Deck size",
+                     [("15 keys", "15"), ("32 keys", "32"), ("6 keys", "6")],
+                     "Or have it all set up for you: Make a Stream Deck profile. "
+                     "Cockpit keys, if you want them, are Stream Deck's own "
+                     "Hotkey buttons.")
+        self._switch(body, "deck_cockpit", "Put my cockpit keys in the profile")
+        profile_row = ctk.CTkFrame(body, fg_color="transparent")
+        profile_row.pack(fill="x", padx=10, pady=(0, 4))
+        self.deck_profile = tip(ctk.CTkButton(
+            profile_row, text="Make a Stream Deck profile", width=240, height=30,
+            font=F_STRONG, **BTN_SECONDARY, command=self.make_deck_profile),
+            "Writes %s to the data folder, with every button set up. "
+            "Double-click it to add it to Stream Deck. Keep it to yourself: "
+            "it holds your button key." % DP.FILE_NAME)
+        self.deck_profile.pack(side="left")
         body = self.pages["Keys"]
         self._section(body, "Joystick and HOTAS buttons",
                       ("Each key above has a Joystick button beside it: click "
@@ -18247,6 +23701,8 @@ class SettingsWindow(ctk.CTkToplevel):
         self._switch(body, "chat_tags", "Run commands I type in the game's chat")
         self._entry(body, "chat_prefix", "Commands start with", "!rr")
 
+    def _build_data(self):
+        """The Your data tab."""
         body = self.pages["Your data"]
         self._section(body, "Map pictures",
                       "A picture of the map - deposits, rigs, the ground swept, "
@@ -18310,10 +23766,10 @@ class SettingsWindow(ctk.CTkToplevel):
         file_row.pack(fill="x", padx=10, pady=(0, 4))
         tip(ctk.CTkButton(file_row, text="Save settings to a file", width=190,
                       height=30, font=F_STRONG, **BTN_SECONDARY,
-                      command=self.save_settings_now), "Writes your settings to a file you pick - for another PC or to keep. No keys or tokens go in it.").pack(side="left", padx=(0, 8))
+                      command=self.save_settings_now), "Writes your settings to a file you pick - for another PC or to keep. No keys, tokens, addresses or folders go in it.").pack(side="left", padx=(0, 8))
         tip(ctk.CTkButton(file_row, text="Load settings from a file", width=200,
                       height=30, font=F_STRONG, **BTN_SECONDARY,
-                      command=self.load_settings_now), "Reads a settings file saved here. Settings EDSMT does not know are ignored, and your keys are left as they are.").pack(side="left", padx=8)
+                      command=self.load_settings_now), "Reads a settings file saved here. Settings EDSMT does not know are ignored, and your keys, addresses and folders are left as they are.").pack(side="left", padx=8)
         # Dated copies of the settings (1.10034): overlay placement, layout,
         # theme, keys - the lot - one pick away from coming back.
         ctk.CTkLabel(body, text="Earlier settings - overlay placement, "
@@ -18357,6 +23813,8 @@ class SettingsWindow(ctk.CTkToplevel):
                      font=F_SMALL, text_color=DIM, justify="left", anchor="w",
                      wraplength=560).pack(fill="x", padx=10, pady=(0, 4))
 
+    def _build_support(self):
+        """The About tab: this build, and support."""
         body = self.pages["About"]
         self._section(body, "This build",
                       "EDSMT checks for a newer version on launch and says "
@@ -18368,9 +23826,11 @@ class SettingsWindow(ctk.CTkToplevel):
                      "Download new versions by myself (installing waits for you)")
         version_row = ctk.CTkFrame(body, fg_color="transparent")
         version_row.pack(fill="x", padx=10, pady=(0, 4))
-        ctk.CTkLabel(version_row, text="Version %s" % SHOWN_VERSION,
-                     font=F_READOUT, text_color=TEXT,
-                     anchor="w").pack(side="left")
+        version_label = ctk.CTkLabel(version_row, text="Version %s" % SHOWN_VERSION,
+                                     font=F_READOUT, text_color=TEXT, anchor="w")
+        version_label.pack(side="left")
+        self._version_row, self._version_taps, self._rhino = version_row, RHA.Taps(), None
+        version_label.bind("<Button-1>", self._version_clicked, add="+")
         tip(ctk.CTkButton(version_row, text="Check for updates", width=170,
                       height=30, font=F_STRONG, **BTN_SECONDARY,
                       command=self.check_updates), "Asks the website whether a newer EDSMT is out.").pack(side="right")
@@ -18380,14 +23840,33 @@ class SettingsWindow(ctk.CTkToplevel):
                       "your settings with every key, token and webhook taken "
                       "out, crash.log, the journal event log and the newest "
                       "lines of the app log. Read it first if you like - it is "
-                      "plain text. Then send it with your report.")
+                      "plain text. Making it sends nothing: the zip is in "
+                      "Documents, in EDSMT support. Attach it to your report "
+                      "on the Discord, or press Send it to the Radio Raxxla "
+                      "team and it goes to us directly.")
         support_row = ctk.CTkFrame(body, fg_color="transparent")
         support_row.pack(fill="x", padx=10, pady=(0, 4))
         tip(ctk.CTkButton(support_row, text="Make a support bundle", width=200,
                       height=30, font=F_STRONG, **BTN_SECONDARY,
-                      command=self.make_support_bundle), "Writes one zip for a bug report, with no keys in it, and opens its folder.").pack(side="left")
+                      command=self.make_support_bundle), "Writes one zip for a bug report, with no keys in it, and opens its folder. Nothing is sent.").pack(side="left")
+        # 1.204 (row 824): beside it, the press that does send it.
+        tip(ctk.CTkButton(support_row, text="Send it to the Radio Raxxla team", width=260,
+                      height=30, font=F_STRONG, **BTN_SECONDARY,
+                      command=self.send_bundle_now), "Makes the same zip and sends it to the Radio Raxxla team now. Pressing this is your yes; nothing is sent without it.").pack(side="left", padx=(8, 0))
+        # 1.204 (row 811): every report and idea goes with the bundle.
+        report_row = ctk.CTkFrame(body, fg_color="transparent")
+        report_row.pack(fill="x", padx=10, pady=(0, 4))
+        for kind in ("problem", "idea"):
+            tip(ctk.CTkButton(report_row, text=RPF.KINDS[kind]["button"], width=200,
+                              height=30, font=F_STRONG,
+                              **(BTN_PRIMARY if kind == "problem" else BTN_SECONDARY),
+                              command=lambda k=kind: self.send_report(k)),
+                "Makes the support bundle, copies a report to fill in and opens "
+                "the Discord: paste it in #%s and attach the zip."
+                % RPF.KINDS[kind]["channel"]).pack(side="left", padx=(0, 8))
         # 1.10040 (#273): what the game writes while a Rhino works, for support.
         self._switch(body, "trace_files", "Trace mode - for support")
+        self._switch(body, "note_music", BTA.tag("Note the game's music states - for support"))
         # 1.202: a support bundle sent after each session, when asked for.
         self._switch(body, "tester_bundles",
                      "Help fix EDSMT: send a support bundle after each session",
@@ -18402,6 +23881,8 @@ class SettingsWindow(ctk.CTkToplevel):
                           command=self.send_bundle_now),
             "Makes a support bundle now and sends it to the Radio Raxxla team.").pack(side="left")
 
+    def _build_overlay(self, settings_now):
+        """The Overlay tab."""
         body = self.pages["Overlay"]
         self._section(body, "In-game overlay",
                       "A compass strip across the top of the screen showing "
@@ -18423,19 +23904,16 @@ class SettingsWindow(ctk.CTkToplevel):
                      "Box: STATUS - body, count, and what is next")
         self._switch(body, "overlay_show_deposit",
                      "Box: MINERAL DEPOSIT - one card, with a signal radar")
+        self._switch(body, "overlay_show_card", BTA.tag(
+            "Box: REFERENCE - rigs in a fixed order, top patches, minerals here"))
         self._switch(body, "overlay_status_fuel", "STATUS line: SRV fuel")
         self._switch(body, "overlay_status_tph", "STATUS line: tonnes an hour")
         self._switch(body, "overlay_status_merits",
                      "STATUS line: merits this session (when pledged)")
         self._switch(body, "overlay_status_fill", "STATUS line: Rhino and ship full in")
-        sizes = [("%d%%" % size, str(size)) for size in OV.TEXT_SIZES]
-        for key, name in ((OV.STRIP, "COMPASS"), (OV.RADAR, "SCOPE"),
-                          (OV.TARGETS, "TARGETS"), (OV.STATUS, "STATUS"),
-                          (OV.DEPOSIT, "MINERAL DEPOSIT"), (OV.GUIDE, "GUIDE")):
-            self._choice(body, "overlay_text_%s" % key, "Text size: %s" % name,
-                         sizes, "The words in each box, on their own - the "
-                         "box's size is its corner, when unlocked."
-                         if key == OV.GUIDE else "")
+        self._switch(body, "overlay_status_best", "STATUS line: best to mine here")
+        self._moved(body, "Text size in each box, the dark backdrop, the key line and "
+                          "what each key did are on the Accessibility tab.")
         # The mode picker did not exist. The scope was built, shipped and
         # unreachable - indistinguishable from never having been built, and
         # reported as "you removed the radar".
@@ -18450,24 +23928,16 @@ class SettingsWindow(ctk.CTkToplevel):
                      "The scope is something you look through. A border "
                      "round it sits in your cockpit whether you are looking "
                      "at it or not.")
-        self._choice(body, "overlay_backdrop", "Dark backdrop behind the boxes",
-                     list(OV.BACKDROPS),
-                     "For bright planets: the game shows through a light one, "
-                     "less through a strong one.")
-        self._switch(body, "overlay_backdrop_auto",
-                     "Darker by itself on icy and rocky-ice bodies")
         self._choice(body, "overlay_centre", "Radar centres on",
-                     [("The mining location", "site"), ("My SRV", "srv")],
+                     [("The mining signal", "site"), ("My SRV", "srv")],
                      "Only used by the radar scope.")
         self._switch(body, "overlay_click_through",
                      "Lock the boxes in place (clicks pass through to the game)")
         self._linux_note(body, "overlay")
         self._switch(body, "overlay_only_over_game",
                      "Only show the boxes while the game is in front")
-        self._switch(body, "overlay_key_hints",
-                     "Write the keys along the foot of the scope")
-        self._switch(body, "overlay_flash",
-                     "Say over the game what each key just did (RIG 2 DOWN...)")
+        self._switch(body, "overlay_step_aside",
+                     BTA.tag("Hide the boxes while a map or a panel is open in the game"))
         self._entry(body, "overlay_opacity", "Opacity 0.2 - 1.0", "0.88")
         self._entry(body, "overlay_width", "Width (pixels)", "blank = fit my screen")
         self._entry(body, "overlay_height", "Height (pixels)", "blank = fit my screen")
@@ -18485,6 +23955,42 @@ class SettingsWindow(ctk.CTkToplevel):
                      "Faint is a light mesh that hides less of the game; Solid "
                      "is the easiest to see on a big screen.")
         body = self.pages["Overlay"]
+        self._section(body, BTA.tag("In a headset"),
+                      "Shows the same boxes inside a VR headset, hung in "
+                      "front of the seat. It works with any headset while the "
+                      "game is running through SteamVR, a headset joined over "
+                      "a cable or wireless link included. Where the game is "
+                      "started another way there is nothing for EDSMT to draw "
+                      "on: start it through SteamVR. Switch the boxes on above "
+                      "as usual; their places on the screen are their places in "
+                      "the headset. EDSMT sends nothing to the game.")
+        self._switch(body, "vr_scope", "Show the boxes in my headset")
+        self.vr_status = ctk.CTkLabel(body, text="", font=F_SMALL, text_color=DIM,
+                                      justify="left", wraplength=560, anchor="w")
+        self.vr_status.pack(fill="x", padx=10, pady=(0, 4))
+        vr_row = ctk.CTkFrame(body, fg_color="transparent")
+        vr_row.pack(fill="x", padx=10, pady=(0, 4))
+        tip(ctk.CTkButton(vr_row, text="Place in front of me", width=200,
+                          height=30, font=F_STRONG, **BTN_SECONDARY,
+                          command=self.vr_place),
+            "Look straight ahead in the headset and press: the boxes hang in front of where you are looking and stay there.").pack(side="left")
+        tip(ctk.CTkButton(vr_row, text="Check now", width=120,
+                          height=30, font=F_STRONG, **BTN_SECONDARY,
+                          command=self.vr_show_status),
+            "Says whether the boxes are in the headset now, and if not, why.").pack(side="left", padx=(8, 0))
+        self._choice(body, "vr_follow", "The boxes are",
+                     [("Fixed in the cockpit", "cockpit"),
+                      ("Following my head", "head")])
+        self._entry(body, "vr_distance_m", "Distance in front (m, 0.3 - 5)", "1.2")
+        self._entry(body, "vr_width_m", "Width of the whole screen (m, 0.3 - 6)", "1.6")
+        self._entry(body, "vr_height_m", "Height from eye level (m, -2 to 2)", "0")
+        self._entry(body, "vr_tilt_deg", "Tilt (degrees, -60 to 60)", "0")
+        self._entry(body, "vr_opacity", "Opacity in the headset 0.1 - 1.0", "0.9")
+        self._entry(body, "vr_sharpness", "Sharpness 1 - 3", "2")
+        self._entry(body, "vr_refresh_hz", "Updates a second 0.5 - 15", "4")
+        self.vr_show_status()
+
+        body = self.pages["Overlay"]
         self._section(body, "Map and scope",
                       "What the main map and the scope draw on top of the "
                       "finds. Top patches are the knots of deposits worth a "
@@ -18496,18 +24002,36 @@ class SettingsWindow(ctk.CTkToplevel):
                       % (key_text((settings_now or {}).get("hotkey_zoom", SCOPE_ZOOM_KEY))
                          or "not set"))
         self._switch(body, "map_trail", "Draw the line I have driven")
+        self._switch(body, "map_cursor_readout",
+                     "Readout under the pointer: distance, bearing, latitude, longitude")
+        self._switch(body, "map_fixed_centre", BTA.tag(
+            "Hold the map still on the signal: the marker moves, not the map"))
+        self._switch(body, "map_heading_up",
+                     BTA.tag("Turn the map with me: the way I face is at the top"))
+        self._switch(body, "overlay_centre_line",
+                     BTA.tag("Centre line over the game, with the turn to your target"))
+        self._entry(body, "centre_line_length", "Centre line: % of screen height", "34")
+        self._switch(body, "map_ground",
+                     "Ground texture under the map, for the kind of body you are on")
         self._switch(body, "overlay_trail_paint",
                      "Paint the ground I have driven on the scope before a "
                      "border is set")
+        self._switch(body, "scanner_ring",
+                     "Scanner ring: 2 km round the Rhino on the scope")
         self._switch(body, "map_lines",
                      "Lines to the nearest deposit of the same commodity and "
                      "the next cheaper one")
         self._switch(body, "map_golden", "Top patches: circle the best knots "
                                          "of deposits")
         self._entry(body, "golden_radius_m", "Top patch radius (m, 500-2,500)",
-                    "1250")
+                    "1750")
         self._switch(body, "survey_guide",
                      "Guided survey: numbered waypoints over the survey area")
+        self._choice(body, "survey_scanner_fire", BTA.tag("Count ground as swept"),
+                     [("Wherever I drive", "always"),
+                      ("Only while Primary fire is down", "primary"),
+                      ("Only while Secondary fire is down", "secondary")],
+                     "Pick the fire button your mineral scanner is on.")
         self._entry(body, "waypoint_radius_m", "Waypoint reached within (m, 50-1,000)",
                     "250")
         self._switch(body, "rhino_pointer",
@@ -18516,11 +24040,8 @@ class SettingsWindow(ctk.CTkToplevel):
         # switches are on the map's right-click menu and its key.
         for layer_key, _name, layer_label, _default in MK.LAYERS:
             self._switch(body, layer_key, "Show: %s" % layer_label[0].lower() + layer_label[1:])
-        self._choice(body, "srv_marker_size", "Size of your marker",
-                     [(label, value) for label, value, _scale in MK.MARKER_SIZES],
-                     "You, on the map and the scope. Its colour is in Settings > "
-                     "Theme. The map's key (Help, or the ? on the map) says what "
-                     "every mark is.")
+        self._moved(body, "What the dots are coloured by, and your marker's size and "
+                          "colour, are on the Accessibility tab.")
         self._switch(body, "orbit_guide",
                      "In the ship: distance and bearing to the deposit or signal")
         filter_row = ctk.CTkFrame(body, fg_color="transparent")
@@ -18553,19 +24074,45 @@ class SettingsWindow(ctk.CTkToplevel):
                           "they follow you between monitors."
                      ).pack(side="left", fill="x", expand=True)
 
+    def _build_streaming(self):
+        """The Streamer tab: the pages for a stream."""
         # 1.10040 (#149, #307, #148): the session for a stream.
-        body = self.pages["Overlay"]
-        self._section(body, "Streaming",
+        body = self.pages["Streamer"]
+        self._section(body, BTA.tag("Streaming"),
                       "Your Rhino session as a page for an OBS Browser Source, "
-                      "served on this PC and nowhere else: the overlay page to "
+                      "served on this PC, and to your streaming PC only if you "
+                      "switch that on: the overlay page to "
                       "sit over the game, the viewer card for a corner of the "
                       "stream or a Twitch panel. Streamer mode hides names on "
                       "them as it does on screen.")
         self._switch(body, "stream_enabled", "Serve an OBS browser source on this PC")
         self._entry(body, "stream_port", "Port (1024 - 65535)", str(SO.DEFAULT_PORT))
+        self._two_pc_rows(body)
+        self._switch(body, "stream_lan", "Second screen: let a phone or tablet at home open it")
+        screen_row = ctk.CTkFrame(body, fg_color="transparent")
+        screen_row.pack(fill="x", padx=10, pady=(0, 4))
+        self.screen_copy = tip(ctk.CTkButton(
+            screen_row, text="Copy second-screen address", width=230, height=30,
+            font=F_STRONG, **BTN_SECONDARY, command=self.copy_second_screen_address),
+            "Copies the address to type on the phone or tablet. It works while the "
+            "page and the second screen above are on and saved, on the same network.")
+        self.screen_copy.pack(side="left", padx=(0, 8))
+        # >>> 1.204 Y row 329: the hologram alone, for a phone stood up beside the screen
+        self.screen_holo_copy = tip(ctk.CTkButton(
+            screen_row, text="Copy hologram-only address", width=230, height=30,
+            font=F_STRONG, **BTN_SECONDARY,
+            command=lambda: self.copy_second_screen_address(hologram=True)),
+            "The same address with the voice's hologram alone on it, for a phone stood "
+            "up beside your screen. The hologram is for supporters; the sound stays on this PC. "
+            "On the phone, pinch to zoom, drag to move and tap to change the background.")
+        self.screen_holo_copy.pack(side="left", padx=(0, 8))
+        # <<< 1.204 Y row 329
+        self._entry(body, "stream_goal_t", "Session goal in tonnes (0 for none)", "0")
+        self._entry(body, "stream_goal_merits", "Session goal in merits (0 for none)", "0")   # 1.204 Y row 453
         stream_row = ctk.CTkFrame(body, fg_color="transparent")
         stream_row.pack(fill="x", padx=10, pady=(2, 4))
         self.stream_copy = {}
+        self.stream_preview = {}
         for path, label, note in (
                 ("/overlay", "Copy overlay address",
                  "Copies the overlay page's address - in OBS, add a Browser Source "
@@ -18599,6 +24146,63 @@ class SettingsWindow(ctk.CTkToplevel):
                      "as a Browser Source of its own and place it where you like.")
         button.pack(side="left", padx=(0, 8))
         self.stream_copy["/hologram"] = button
+        # 1.204: the all-in-one layouts, a page each - a choice beside the
+        # pages above, which stay as they are.
+        ctk.CTkLabel(body, font=F_SMALL, text_color=DIM, anchor="w", justify="left",
+                     text="All in one: everything on a single Browser Source. Pick the "
+                          "shape that suits your scene; Preview opens it in your browser.",
+                     wraplength=560).pack(fill="x", padx=14, pady=(4, 0))
+        for path, name, note, size in SO.LAYOUTS:
+            layout_row = ctk.CTkFrame(body, fg_color="transparent")
+            layout_row.pack(fill="x", padx=10, pady=(2, 2))
+            button = tip(ctk.CTkButton(layout_row, text="Copy %s address" % name.lower(),
+                                       width=210, height=30, font=F_STRONG, **BTN_SECONDARY,
+                                       command=lambda p=path: self.copy_stream_address(p)),
+                         note + " Browser Source size: %s." % size)
+            button.pack(side="left", padx=(0, 8))
+            self.stream_copy[path] = button
+            look = tip(ctk.CTkButton(layout_row, text="Preview", width=90, height=30,
+                                     font=F_STRONG, **BTN_SECONDARY,
+                                     command=lambda p=path: self.preview_stream_page(p)),
+                       "Opens the %s page in your browser, as OBS will show it." % name.lower())
+            look.pack(side="left", padx=(0, 8))
+            self.stream_preview[path] = look
+            words = ctk.CTkLabel(layout_row, font=F_SMALL, text_color=DIM, anchor="w",
+                                 justify="left", text="%s Size %s." % (note, size),
+                                 wraplength=LAYOUT_NOTE_WRAP)
+            words.pack(side="left", fill="x", expand=True)
+            # 1.204: the note wraps in the room the two buttons leave it,
+            # whatever the window's width; it ran off the right edge.
+            layout_row.bind("<Configure>", lambda event, w=words, used=(button, look):
+                            self.wrap_beside(w, event.width, used), add="+")
+        # 1.204: Twitch alerts, a page of their own, and a switch each.
+        ctk.CTkLabel(body, font=F_SMALL, text_color=DIM, anchor="w", justify="left",
+                     text="Twitch alerts page: what gets a card on it. Needs Sign in to Twitch.",
+                     wraplength=560).pack(fill="x", padx=14, pady=(4, 0))
+        alert_grid = ctk.CTkFrame(body, fg_color="transparent")
+        alert_grid.pack(fill="x", padx=4)
+        for column in range(3):
+            alert_grid.grid_columnconfigure(column, weight=1, uniform="streamalerts")
+        for index, about in enumerate(SA.KINDS.values()):
+            cell = ctk.CTkFrame(alert_grid, fg_color="transparent")
+            cell.grid(row=index // 3, column=index % 3, sticky="w")
+            self._switch(cell, about["key"], about["label"])
+        self._switch(body, "stream_alerts_aloud", "Say alerts aloud (Windows voice)")
+        alert_row = ctk.CTkFrame(body, fg_color="transparent")
+        alert_row.pack(fill="x", padx=10, pady=(2, 2))
+        button = tip(ctk.CTkButton(alert_row, text="Copy alerts address", width=210, height=30,
+                                   font=F_STRONG, **BTN_SECONDARY,
+                                   command=lambda: self.copy_stream_address("/alerts")),
+                     "Copies the alerts page's address: add it as a Browser Source of its own "
+                     "and place it where you like.")
+        button.pack(side="left", padx=(0, 8))
+        self.stream_copy["/alerts"] = button
+        look = tip(ctk.CTkButton(alert_row, text="Preview", width=90, height=30,
+                                 font=F_STRONG, **BTN_SECONDARY,
+                                 command=lambda: self.preview_stream_page("/alerts")),
+                   "Opens the alerts page in your browser. It is blank until an alert arrives.")
+        look.pack(side="left", padx=(0, 8))
+        self.stream_preview["/alerts"] = look
         ctk.CTkLabel(body, font=F_SMALL, text_color=DIM, anchor="w", justify="left",
                      text="Cards page: which cards it shows. A change is live at once."
                      ).pack(fill="x", padx=14, pady=(4, 0))
@@ -18612,6 +24216,8 @@ class SettingsWindow(ctk.CTkToplevel):
             self._switch(cell, SO.card_key(name), name)
         self._switch(body, "overlay_text_shadow", "Text shadow for streaming")
 
+    def _build_about(self):
+        """Ranking, the testers, and About."""
         body = self.pages["Sharing"]
         self._section(body, "Ranking",
                       "How fast a shared find loses value. Deposits come back "
@@ -18622,7 +24228,8 @@ class SettingsWindow(ctk.CTkToplevel):
         self._section(body, "Beta testers",
                       "Who drove out to the deposits, found what was wrong "
                       "with this and said so. o7")
-        ctk.CTkLabel(body, text="   ".join(BETA_TESTERS),
+        thanked = self.app.tester_credits() if hasattr(self.app, "tester_credits") else BETA_TESTERS
+        ctk.CTkLabel(body, text="   ".join(thanked),
                      font=F_BODY, text_color=AMBER,
                      justify="left", wraplength=560,
                      anchor="w").pack(fill="x", padx=10, pady=(0, 4))
@@ -18655,8 +24262,10 @@ class SettingsWindow(ctk.CTkToplevel):
                      justify="left", wraplength=560,
                      anchor="w").pack(fill="x", padx=10, pady=(0, 8))
 
+        # Given their height before the tabs are: on a short window the tabs
+        # shrink and scroll, and Save and Close stay in view (1.204).
         buttons = ctk.CTkFrame(self, fg_color="transparent")
-        buttons.pack(fill="x", padx=12, pady=(0, 8))
+        buttons.pack(side="bottom", fill="x", padx=12, pady=(0, 8), before=self.tabs)
         tip(ctk.CTkButton(buttons, text="Save", width=110, height=32,
                       font=F_STRONG, **BTN_PRIMARY,
                       command=self.save), "Saves every change on this screen.").pack(side="left", padx=(0, 8))
@@ -18669,7 +24278,7 @@ class SettingsWindow(ctk.CTkToplevel):
 
         self.status = ctk.CTkLabel(self, text="", font=F_READOUT,
                                    text_color=DIM, anchor="w", wraplength=600)
-        self.status.pack(fill="x", padx=14, pady=(0, 10))
+        self.status.pack(side="bottom", fill="x", padx=14, pady=(0, 10), before=buttons)
         self.load()
 
     def show_binds(self, force=False):
@@ -18696,6 +24305,175 @@ class SettingsWindow(ctk.CTkToplevel):
             pass
         return text
 
+    def vr_show_status(self):
+        """1.204: say under the headset switch how things stand."""
+        label = attr(self, "vr_status", None)
+        scope = attr(attr(self, "app", None), "vrscope", None)
+        if label is None or scope is None:
+            return
+        try:
+            label.configure(text="Headset: %s" % scope.status())
+        except Exception:
+            pass
+
+    def vr_place(self):
+        """1.204: Place in front of me."""
+        label = attr(self, "vr_status", None)
+        try:
+            words = self.app.vr_place_in_front()
+        except Exception:
+            words = "That did not work. Try again."
+        if label is not None:
+            try:
+                label.configure(text="Headset: %s" % words)
+            except Exception:
+                pass
+
+    def wrap_beside(self, label, width, beside):
+        """Wrap a note at the room left in a row `width` wide once the
+        controls `beside` it have theirs. Only on a change, so the wrap
+        resizing the row does not call for another."""
+        try:
+            scale = float(label._apply_widget_scaling(1.0)) or 1.0
+            taken = sum(int(w.winfo_reqwidth()) + 8 for w in beside)
+            room = max(LAYOUT_NOTE_WRAP, int((int(width) - taken - 8) / scale))
+            if room != int(label.cget("wraplength") or 0):
+                label.configure(wraplength=room)
+        except Exception:
+            pass
+
+    def _build_accessibility(self, body):
+        """Everything that makes EDSMT easier to see, hear or follow (1.204).
+        Each of these lives here only; the tab it used to be on says so."""
+        self._section(body, "Text size",
+                      "How big the words, buttons and tables are in every tab "
+                      "and window of EDSMT. The boxes over the game have sizes "
+                      "of their own, below.")
+        self._choice(body, TX.SETTING, BTA.tag("Text size in EDSMT"), self._text_sizes(),
+                     "Shown as soon as you Save. Anything that no longer fits scrolls.")
+        self._choice(body, "ui_spacing", "Spacing between rows",
+                     [(UC.SPACING_NAMES[key], key) for key in UC.SPACING_ORDER])
+        self._section(body, "Text over the game",
+                      "The words in each box over the game. Pick one size for "
+                      "them all, or give a box its own. The size of a box is "
+                      "its corner, when unlocked.")
+        sizes = [("%d%%" % size, str(size)) for size in OV.TEXT_SIZES]
+        self._choice(body, "overlay_text_all", "Text size: ALL BOXES",
+                     [(BOXES_DIFFER, "")] + sizes, command=self.all_boxes_picked)
+        # A way to set the seven below, not a setting of its own.
+        self.all_boxes = self.choices.pop("overlay_text_all")
+        self.where.pop("overlay_text_all", None)
+        for key, name in ((OV.STRIP, "COMPASS"), (OV.RADAR, "SCOPE"),
+                          (OV.TARGETS, "TARGETS"), (OV.STATUS, "STATUS"),
+                          (OV.DEPOSIT, "MINERAL DEPOSIT"), (OV.GUIDE, "GUIDE"),
+                          (OV.CARD, "REFERENCE")):
+            self._choice(body, "overlay_text_%s" % key, "Text size: %s" % name, sizes,
+                         command=lambda _v: self.show_all_boxes())
+        self._choice(body, "overlay_backdrop", "Dark backdrop behind the boxes",
+                     list(OV.BACKDROPS),
+                     "For bright planets: the game shows through a light one, "
+                     "less through a strong one.")
+        self._switch(body, "overlay_backdrop_auto",
+                     "Darker by itself on icy and rocky-ice bodies")
+        self._moved(body, "An outline round the words over the game is on the Streamer tab.")
+        self._section(body, "Colours and markers",
+                      "Two themes are made for this: High contrast, and "
+                      "Colour-safe, which keeps to blue and orange. A button "
+                      "sets the app and the overlay together. Every other theme "
+                      "is on the Theme tab.")
+        row = ctk.CTkFrame(body, fg_color="transparent")
+        row.pack(fill="x", padx=10, pady=(2, 4))
+        for text, theme, note in (
+                ("Use High contrast", "contrast",
+                 "White words on black, for the app and the overlay."),
+                ("Use Colour-safe", "colourblind",
+                 "Blue and orange in place of green and red, for the app and the overlay.")):
+            tip(ctk.CTkButton(row, text=text, width=190, height=30, font=F_STRONG,
+                              **BTN_SECONDARY,
+                              command=lambda t=theme: self.use_theme(t)), note).pack(
+                side="left", padx=(0, 8))
+        self._choice(body, "map_colour_by", "Colour the dots on the map",
+                     list(MCL.MODES),
+                     "Shades run from dull blue (least) to gold (most); grey is not known.")
+        self._choice(body, "srv_marker_size", "Size of your marker",
+                     [(label, value) for label, value, _scale in MK.MARKER_SIZES],
+                     "You, on the map and the scope. The map's key (Help, or the ? "
+                     "on the map) says what every mark is.")
+        # 1.10040 (#304): you, on the map and the scope, in a colour of your own.
+        self._colour(body, "srv_colour", "You on the map and scope (SRV or ship)",
+                     MARKER_COLOURS)
+        self._section(body, "Hearing and following along",
+                      "The voice itself, its speed and its volume are on the Audio tab.")
+        # 1.204 K row 385: what the voice picked can say of them, and the
+        # switch greyed while it can say none (its setting is left as it is).
+        self.directions_switch = self._switch(body, "voice_directions", "Spoken directions")
+        self.directions_note = ctk.CTkLabel(body, text="", font=F_SMALL, text_color=DIM,
+                                            justify="left", anchor="w", wraplength=560)
+        self.directions_note.pack(fill="x", padx=10, pady=(0, 4))
+        self._entry(body, "voice_directions_s", "Say the directions every (seconds)",
+                    str(VO.DIRECTIONS_EVERY_S))
+        self._switch(body, "sonar", "Proximity sonar")
+        self._switch(body, "rig_warn_sound", "Sound the rig warning as well as showing it")
+        self._switch(body, "overlay_flash",
+                     "Say over the game what each key just did (RIG 2 DOWN...)")
+        self._switch(body, "overlay_key_hints",
+                     "Write the keys along the foot of the scope")
+        self._switch(body, "show_tips",
+                     "A note on what each control does, when the mouse rests on it")
+
+    def _text_sizes(self):
+        """The text sizes, the ones too big for this screen saying so."""
+        try:
+            width, height = screen_room(self)
+        except Exception:
+            width = height = 1000000
+        return TX.choices(width, height, LEAST_WIDTH, dpi=TEXT_SCALE["dpi"])
+
+    def all_boxes_picked(self, label):
+        """One text size for every box over the game: the seven boxes below
+        take it. Save keeps it."""
+        value = next((v for name, v in self.all_boxes[1] if name == str(label or "").strip()), "")
+        if not value:
+            return self.show_all_boxes()
+        for key in OV.PANEL_ORDER:
+            box, options = self.choices.get("overlay_text_%s" % key, (None, ()))
+            if box is not None:
+                box.set(next((n for n, v in options if v == value), box.get()))
+        self.show_all_boxes()
+
+    def show_all_boxes(self):
+        """The size all seven share, or that they differ."""
+        found = {self.choices[key][0].get().strip() for key in self.choices
+                 if key.startswith("overlay_text_")}
+        if attr(self, "all_boxes") is None:
+            return
+        box, options = self.all_boxes
+        shared = found.pop() if len(found) == 1 else ""
+        box.set(shared if shared in [name for name, _v in options] else BOXES_DIFFER)
+
+    def use_theme(self, theme):
+        """The High contrast and Colour-safe buttons."""
+        self._pick_theme(theme)
+        self.say("%s for the app and the overlay. Save keeps it; Save and restart "
+                 "now, on the Theme tab, shows the app in it straight away."
+                 % OV.THEME_NAMES[theme], GREEN)
+
+    def _moved(self, parent, text):
+        """Where a setting that used to be here is now."""
+        ctk.CTkLabel(parent, text=text, font=F_SMALL, text_color=DIM, justify="left",
+                     anchor="w", wraplength=560).pack(fill="x", padx=10, pady=(2, 6))
+
+    def page_name(self, widget):
+        """The tab a control is on, or "" for one on none of them."""
+        pages = {id(page): name for name, page in self.pages.items()}
+        for _ in range(40):
+            if widget is None:
+                break
+            if id(widget) in pages:
+                return pages[id(widget)]
+            widget = getattr(widget, "master", None)
+        return ""
+
     def _section(self, parent, title, blurb):
         hud_header(parent, title, padx=10, pady=(16, 4))
         ctk.CTkLabel(parent, text=blurb, font=F_SMALL, text_color=DIM,
@@ -18716,6 +24494,7 @@ class SettingsWindow(ctk.CTkToplevel):
                           **SWITCH, **({"command": command} if command else {})),
             SETTING_TIPS.get(key)).pack(anchor="w", padx=10, pady=4)
         self.toggles[key] = var
+        self.where[key] = self.page_name(parent)
 
     def _entry(self, parent, key, label, placeholder="", secret=False):
         row = ctk.CTkFrame(parent, fg_color="transparent")
@@ -18736,6 +24515,7 @@ class SettingsWindow(ctk.CTkToplevel):
                              font=F_BODY, **ENTRY, show=MASK if secret else "")
         tip(entry, SETTING_TIPS.get(key)).pack(side="left", fill="x", expand=True)
         self.fields[key] = entry
+        self.where[key] = self.page_name(parent)
 
     def reveal(self, key):
         """Show or hide one key box. Shown, it hides again after REVEAL_S."""
@@ -18772,6 +24552,17 @@ class SettingsWindow(ctk.CTkToplevel):
         for key in list(getattr(self, "_hide_timers", {})):
             self._forget_hide(key)
         super().destroy()
+
+    def _version_clicked(self, _event=None):
+        """Enough clicks on the version, close together: the little Rhino
+        drives past under it, once."""
+        if self._rhino is not None or not self._version_taps.tap(time.monotonic()):
+            return
+        self._rhino = RhinoStrip(self.pages["About"], on_done=self._rhino_gone)
+        self._rhino.pack(fill="x", padx=10, pady=(0, 6), after=self._version_row)
+
+    def _rhino_gone(self):
+        self._rhino = None
 
     def hide_secrets(self):
         for key in list(self.secrets):
@@ -18826,6 +24617,14 @@ class SettingsWindow(ctk.CTkToplevel):
         # and both buttons do not fit across Settings.
         line = ctk.CTkFrame(frame, fg_color="transparent")
         line.pack(fill="x", padx=8, pady=(2, 6))
+        # 1.204: a fifth and a sixth switch do not fit beside the four, so
+        # they sit on the buttons' line.
+        for kind, label in (("worked", "Worked out"), ("daily", "Daily summary")):
+            var = ctk.BooleanVar(value=bool(values[kind]))
+            row["vars"][kind] = var
+            row["switches"][kind] = tip(ctk.CTkSwitch(line, text=BTA.tag(label), variable=var,
+                                                      font=F_BODY, **SWITCH), HOOK_TIPS[kind])
+            row["switches"][kind].pack(side="left", padx=(0, 10))
         row["remove"] = tip(ctk.CTkButton(line, text="Remove", width=84, height=28,
                                           font=F_STRONG, **BTN_SECONDARY,
                                           command=lambda: self.remove_hook_row(row)),
@@ -18865,6 +24664,13 @@ class SettingsWindow(ctk.CTkToplevel):
 
     def _show_hook_add(self):
         """Add a webhook while there is room for another; not at five."""
+        if not self.hook_rows:
+            # 1.204: a frame keeps a size of its own when empty, and left a
+            # gap where the webhooks would be.
+            try:
+                self.hooks_box.configure(height=1)
+            except Exception:
+                pass
         button = attr(self, "hook_add")
         if button is None:
             return
@@ -18932,6 +24738,19 @@ class SettingsWindow(ctk.CTkToplevel):
             except Exception:
                 pass
 
+    def _supporter_voices(self):
+        """Whether supporter voices are on for this install. Never raises."""
+        try:
+            return bool(self.app.packs_allowed())
+        except Exception:
+            return False
+
+    def play_radio(self):
+        """Play or stop with what the page shows, saved or not."""
+        box, options = self.choices["radio_station"]
+        self.say(self.app.toggle_radio(RAD.address(
+            dict(options).get(box.get()), self.fields["radio_stream_url"].get())) or "")
+
     def _choice(self, parent, key, label, options, hint="", command=None):
         """A named choice, stored as its value rather than its label.
 
@@ -18950,6 +24769,7 @@ class SettingsWindow(ctk.CTkToplevel):
         tip(box, SETTING_TIPS.get(key)).pack(side="left", fill="x", expand=True)
         Suggest(box, [name for name, _v in options], on_pick=command)
         self.choices[key] = (box, list(options))
+        self.where[key] = self.page_name(parent)
         if hint:
             ctk.CTkLabel(parent, text=hint, font=F_SMALL,
                          text_color=DIM, justify="left", anchor="w",
@@ -19132,8 +24952,10 @@ class SettingsWindow(ctk.CTkToplevel):
         """
         row = ctk.CTkFrame(parent, fg_color="transparent")
         row.pack(fill="x", padx=10, pady=3)
-        ctk.CTkLabel(row, text=label, width=250, anchor="w",
-                     font=F_BODY, text_color=TEXT).pack(side="left")
+        # A long name wraps in its column (1.204): one pushed its button out
+        # of line with the others.
+        ctk.CTkLabel(row, text=label, width=250, anchor="w", wraplength=250,
+                     justify="left", font=F_BODY, text_color=TEXT).pack(side="left")
         # Clear is packed first so it keeps its width when the window is
         # narrow; the button that expands has to come last or it pushes
         # everything after it off the edge.
@@ -19197,7 +25019,8 @@ class SettingsWindow(ctk.CTkToplevel):
         self.joy_binders[joy].configure(text="press a button...", **BTN_WARN)
         self.say("Press the joystick button you want. Escape cancels.", AMBER)
         try:
-            self._joy_escape = self.bind("<Escape>", lambda _e: self._joy_done(None))
+            self._joy_escape = self.bind(
+                "<Escape>", lambda _e: (self._joy_done(None), "break")[1])
         except Exception:
             self._joy_escape = None
         self._joy_after = self.after(IND.POLL_MS, self._joy_poll)
@@ -19265,7 +25088,10 @@ class SettingsWindow(ctk.CTkToplevel):
         self.say("Press the key you want, with Ctrl, Alt or Shift if you "
                  "like. Escape cancels.", AMBER)
         try:
-            self._capture_id = self.bind("<KeyPress>", self._captured)
+            # "break": as a tab, the key must not also reach the main
+            # window's own F-keys.
+            self._capture_id = self.bind(
+                "<KeyPress>", lambda event: (self._captured(event), "break")[1])
             self.focus_force()
         except Exception:
             self._release_capture()
@@ -19342,6 +25168,8 @@ class SettingsWindow(ctk.CTkToplevel):
             box.configure(state="normal")
             box.set(next((name for name, value in options if value == current),
                          options[0][0]))
+        self.show_all_boxes()
+        self.show_directions()      # 1.204 K row 385
         for key, (box, options, _patch) in self.colours.items():
             current = str(data.get(key, DEFAULT_SETTINGS.get(key, "")) or "")
             # An unrecognised value shows as itself rather than snapping
@@ -19439,6 +25267,28 @@ class SettingsWindow(ctk.CTkToplevel):
                             "figure." % (PLAN_SPACING_MIN_M, PLAN_SPACING_MAX_M),
                             RED)
         data["rig_spacing_m"] = spacing
+        for key, low, high, usual, what in (
+                ("rig_inset_m", 0.0, RLY.INSET_MAX_M, RLY.INSET_DEFAULT_M,
+                 "The careful distance in from the edge"),
+                ("rhino_length_m", RGS.RHINO_LENGTH_MIN_M, RGS.RHINO_LENGTH_MAX_M,
+                 RGS.RHINO_LENGTH_M, "The Rhino's length")):
+            try:
+                raw = str(data.get(key, usual)).strip().lower().replace(",", ".")
+                figure = float(raw.rstrip("m").strip()) if raw else usual
+            except ValueError:
+                figure = None
+            if figure is None or not low <= figure <= high:
+                return self.say("%s must be %g to %g m." % (what, low, high), RED)
+            data[key] = figure
+        data["pictures_dir"] = str(data.get("pictures_dir") or "").strip()
+        try:
+            share = float(str(data.get("centre_line_length", 34)).strip().rstrip("%") or 34)
+        except ValueError:
+            share = None
+        if share is None or not 10 <= share <= 90:
+            return self.say("The centre line's length must be 10 to 90 (per cent of "
+                            "the screen's height).", RED)
+        data["centre_line_length"] = share
         raw = str(data.get("golden_radius_m") or "").strip().lower().replace(",", "")
         try:
             radius = (float(raw[:-2].strip()) * 1000.0 if raw.endswith("km")
@@ -19522,8 +25372,9 @@ class SettingsWindow(ctk.CTkToplevel):
         data["chat_prefix"] = prefix or CT.DEFAULT_PREFIX
         # Nothing is learned any more: the button is the game's own binding.
         data["long_press_learned"] = ""
-        folder = data.get("journal_dir", "")
-        if folder and not os.path.isdir(folder):
+        folder = JN.clean_folder(data.get("journal_dir", ""))
+        saved = (attr(attr(self, "app"), "settings", None) or {}).get("journal_dir")
+        if FW.refuses(folder, JN.clean_folder(saved)):
             return self.say("That folder does not exist.", RED)
         if attr(self, "hooks_box") is not None:
             hooks, wrong = self.hooks_to_save()
@@ -19541,6 +25392,8 @@ class SettingsWindow(ctk.CTkToplevel):
                             "- 10 is the usual." % (VO.DIRECTIONS_MIN_S,
                                                     VO.DIRECTIONS_MAX_S), RED)
         data["voice_directions_s"] = every
+        data["rig_recharge_min"] = RCH.minutes(data.get("rig_recharge_min"))
+        data["hologram_lag_ms"] = HOLO.clean_latency(data.get("hologram_lag_ms"))   # 1.204 K row 833
         data["voice_theme"] = VO.clean_theme(data.get("voice_theme"))
         data["voice_detail"] = VO.clean_detail(data.get("voice_detail"))
         if "voice_pack_hints" in self.toggles:
@@ -19570,6 +25423,11 @@ class SettingsWindow(ctk.CTkToplevel):
                                          int(float(data.get(key) or fallback))))
         except ValueError:
             return self.say("Overlay size, span and opacity must be numbers.", RED)
+        # 1.204: the headset's dials are held inside their limits, and a
+        # slip of the keys becomes the standard figure rather than an error.
+        for key in VS.LIMITS:
+            data[key] = VS.number(data, key)
+        data["vr_follow"] = VS.follow(data)
 
         overlay_before = str((attr(self.app, "settings", None) or {}).get("overlay_theme") or "")
         self.app.apply_settings(data)
@@ -19612,6 +25470,149 @@ class SettingsWindow(ctk.CTkToplevel):
         if self._saved_ok:
             self.app.restart_app()
 
+    # -- OBS on a second PC (1.204, streampc.py) ------------------------------
+
+    def _two_pc_rows(self, body):
+        """The switch for OBS on a streaming PC, the number to use where this
+        PC has more than one, the set-up page's address, and whether the
+        other PC has got through."""
+        self._switch(body, "stream_two_pc", "Let OBS on my streaming PC open these pages")
+        self.pc_addresses = TPC.addresses()
+        if len(self.pc_addresses) > 1:
+            self._choice(body, "stream_address", "This PC's address",
+                         [("Automatic (%s)" % self.pc_addresses[0], "")]
+                         + [(address, address) for address in self.pc_addresses])
+        row = ctk.CTkFrame(body, fg_color="transparent")
+        row.pack(fill="x", padx=10, pady=(0, 2))
+        self.setup_copy = tip(ctk.CTkButton(
+            row, text="Copy set-up page address", width=230, height=30, font=F_STRONG,
+            **BTN_SECONDARY, command=self.copy_setup_address),
+            "Copies the address to open in a browser on the streaming PC. That page lists "
+            "every page there is; drag one into OBS there and it is added.")
+        self.setup_copy.pack(side="left", padx=(0, 8))
+        self.setup_open = tip(ctk.CTkButton(
+            row, text="Open it here", width=130, height=30, font=F_STRONG, **BTN_SECONDARY,
+            command=lambda: self.preview_stream_page(TPC.SETUP_PATH)),
+            "Opens the same page in your browser, for OBS on this PC.")
+        self.setup_open.pack(side="left", padx=(0, 8))
+        self.two_pc_note = ctk.CTkLabel(body, text="", font=F_SMALL, text_color=DIM,
+                                        anchor="w", justify="left", wraplength=560)
+        self.two_pc_note.pack(fill="x", padx=14, pady=(0, 4))
+        self._two_pc_after = self.after(200, self._two_pc_tick)
+
+    def pc_host(self):
+        """The number the copied addresses use: this PC's on the network while
+        the streaming PC is switched on, saved or not; else 127.0.0.1."""
+        if not self.toggles["stream_two_pc"].get():
+            return SO.HOST
+        wanted = (self._picked("stream_address") if "stream_address" in self.choices else "")
+        return TPC.chosen(wanted, self.pc_addresses) or SO.HOST
+
+    def show_two_pc(self, now=None):
+        """Say under the switch whether the streaming PC has got through."""
+        box = self.fields.get("stream_port")
+        port = SO.parse_port(box.get() if box is not None else "")
+        host = self.pc_host()
+        url = (SO.page_url(port, TPC.SETUP_PATH, host)
+               if port is not None and host != SO.HOST else "")
+        server = attr(self.app, "_stream", None)
+        up = bool(server is not None and server.running and server.two_pc and server.port == port)
+        words, good = TPC.status(bool(self.toggles["stream_two_pc"].get()), up,
+                                server.visits.last if up else None,
+                                time.time() if now is None else now, url)
+        self.two_pc_note.configure(text=words, text_color=GREEN if good else
+                                   AMBER if good is False else DIM)
+        return words
+
+    def _two_pc_tick(self):
+        try:
+            self.show_two_pc()
+            self._two_pc_after = self.after(2000, self._two_pc_tick)
+        except tk.TclError:
+            self._two_pc_after = None       # the window has gone
+
+    def copy_setup_address(self):
+        """The set-up page's address on the clipboard."""
+        if not self.toggles["stream_two_pc"].get():
+            return self.say("Switch on Let OBS on my streaming PC open these pages first.", AMBER)
+        if self.pc_host() == SO.HOST:
+            return self.say("This PC's home network address could not be found - is it "
+                            "connected to your network?", AMBER)
+        return self.copy_stream_address(TPC.SETUP_PATH)
+
+    def preview_stream_page(self, path):
+        """1.204: one of the OBS pages in the commander's browser, as OBS
+        will show it. Only on his press, and only while the pages are served."""
+        box = self.fields.get("stream_port")
+        port = SO.parse_port(box.get() if box is not None else "")
+        if port is None:
+            return self.say(STREAM_PORT_WRONG, RED)
+        if not (attr(self.app, "settings", None) or {}).get("stream_enabled"):
+            return self.say("Switch the page on above and Save first - then Preview "
+                            "shows it.", AMBER)
+        url = SO.page_url(port, path)
+        if not open_link(url):
+            return self.say("Could not open your browser - the address is %s" % url, RED)
+        return self.say("Opened %s in your browser." % url, GREEN)
+
+    def copy_orders(self):
+        """1.204: every spoken order on the clipboard."""
+        language = VOR.listen_language(LANG.current())
+        try:
+            put_on_clipboard(self, VOR.sheet(language))
+        except Exception as exc:
+            return self.say("Could not reach the clipboard: %s" % exc, RED)
+        return self.say("Copied %d orders." % len(VOR.orders(language)), GREEN)
+
+    def copy_deck_addresses(self):
+        """1.204: every Stream Deck button's address on the clipboard."""
+        settings = attr(self.app, "settings", None) or {}
+        key = str(settings.get("deck_key") or "")
+        if not settings.get("deck_buttons") or not key:
+            return self.say("Switch the Stream Deck buttons on and Save first.", AMBER)
+        port = SO.parse_port(settings.get("stream_port"))
+        if port is None:
+            return self.say(STREAM_PORT_WRONG, RED)
+        try:
+            put_on_clipboard(self, DK.sheet(port, key))
+        except Exception as exc:
+            return self.say("Could not reach the clipboard: %s" % exc, RED)
+        return self.say("Copied %d button addresses. Paste them somewhere to pick from."
+                        % len(DK.ACTIONS), GREEN)
+
+    def make_deck_profile(self):
+        """1.204: a ready Stream Deck profile, sized and filled as the boxes
+        are now."""
+        box, options = self.choices["deck_size"]
+        shown = box.get().strip()
+        size = next((value for label, value in options if label == shown), "15")
+        cockpit = bool(self.toggles["deck_cockpit"].get())
+        path, words = self.app.make_stream_deck_profile(int(size), cockpit)
+        return self.say(words, GREEN if path else RED)
+
+    def copy_second_screen_address(self, hologram=False):
+        """The address to type on a phone or tablet on the clipboard, on the
+        port in the box - the page, or with `hologram` the hologram alone.
+        Said plainly when the second screen is not on."""
+        box = self.fields.get("stream_port")
+        port = SO.parse_port(box.get() if box is not None else "")
+        if port is None:
+            return self.say(STREAM_PORT_WRONG, RED)
+        found = SO.lan_address()
+        if not found:
+            return self.say("This PC's home network address could not be found - is it "
+                            "connected to your network?", AMBER)
+        url = (SO.second_screen_hologram_url if hologram else SO.second_screen_url)(found, port)
+        try:
+            put_on_clipboard(self, url)
+        except Exception as exc:
+            return self.say("Could not reach the clipboard: %s" % exc, RED)
+        settings = attr(self.app, "settings", None) or {}
+        on = settings.get("stream_enabled") and settings.get("stream_lan")
+        return self.say("Copied %s - type it on the phone or tablet.%s"
+                        % (url, "" if on else " Switch the page and the second screen on "
+                           "above and Save first."), GREEN)
+
     def copy_stream_address(self, path):
         """One of the OBS page's addresses on the clipboard, on the port in
         the box - saved or not."""
@@ -19619,14 +25620,22 @@ class SettingsWindow(ctk.CTkToplevel):
         port = SO.parse_port(box.get() if box is not None else "")
         if port is None:
             return self.say(STREAM_PORT_WRONG, RED)
-        url = SO.page_url(port, path)
+        host = self.pc_host()
+        url = SO.page_url(port, path, host)
         try:
             put_on_clipboard(self, url)
         except Exception as exc:
             return self.say("Could not reach the clipboard: %s" % exc, RED)
-        served = (attr(self.app, "settings", None) or {}).get("stream_enabled")
-        return self.say("Copied %s - paste it as the URL of an OBS Browser Source.%s"
-                        % (url, "" if served else " Switch the page on above and "
+        settings = attr(self.app, "settings", None) or {}
+        served = settings.get("stream_enabled")
+        if host != SO.HOST:
+            served = served and settings.get("stream_two_pc")
+            use = ("open it in a browser on the streaming PC." if path == TPC.SETUP_PATH else
+                   "paste it as the URL of a Browser Source in OBS on the streaming PC.")
+        else:
+            use = "paste it as the URL of an OBS Browser Source."
+        return self.say("Copied %s - %s%s"
+                        % (url, use, "" if served else " Switch the page on above and "
                            "Save first."), GREEN)
 
     def _picked(self, key):
@@ -19640,7 +25649,8 @@ class SettingsWindow(ctk.CTkToplevel):
         show now."""
         theme, rate = self._picked("voice_theme"), self._picked("voice_rate")
         began = time.time()
-        if not self.app.speak("voice_test", force=True, theme=theme, rate=rate):
+        if not self.app.speak("voice_test", force=True, theme=theme, rate=rate,
+                              volume=self._picked("voice_volume")):
             able = getattr(attr(self.app, "voice", None), "available", False)
             if able and not VO.reads_words(theme):
                 # 1.201: no other voice says it in its place.
@@ -19703,6 +25713,7 @@ class SettingsWindow(ctk.CTkToplevel):
             current = str(self.app.settings.get("overlay_text_%s" % key, "") or "")
             if box is not None:
                 box.set(next((n for n, v in options if v == current), box.get()))
+        self.show_all_boxes()
         label = dict((v, l) for l, v in OV.LAYOUT_PRESETS).get(name, name)
         self.say("%s layout applied. Unlock the overlay to drag any box from "
                  "there." % label, GREEN)
@@ -19744,6 +25755,11 @@ class SettingsWindow(ctk.CTkToplevel):
                             % problem, RED)
         if not restored:
             return self.say("There was nothing in that backup.", AMBER)
+        # Whose book is whose may have come back with it (1.204).
+        self.app._book_cmdr = ""
+        books = attr(self.app, "earnings", None)
+        if books is not None:
+            books.load()
         self.app.refresh_locations()
         # The deposit list was the one view left showing the old database.
         self.app.refresh_deposits()
@@ -19765,7 +25781,7 @@ class SettingsWindow(ctk.CTkToplevel):
         if PR.paired(settings):
             device = str(settings.get("portal_device") or "").strip()
             self.pair_line.configure(
-                text="Paired%s. Your member page lists this computer."
+                text="Paired%s. Your Radio Raxxla account lists this computer."
                      % (" as device " + device if device else ""), text_color=GREEN)
             if not self.pair_forget.winfo_manager():
                 self.pair_forget.pack(side="left", padx=(6, 0))
@@ -19776,6 +25792,21 @@ class SettingsWindow(ctk.CTkToplevel):
         self.perks_line.configure(text=PK.line(state),
                                   text_color=GREEN if state.get("supporter") else MUTED)
 
+    def show_badges(self):
+        """The My badges line, and the list when it is open (1.204)."""
+        line = attr(self, "badge_line")
+        if line is None:
+            return
+        have = set((attr(self.app, "settings", None) or {}).get(BD.EARNED) or [])
+        line.configure(text="My badges: %d of %d earned"
+                       % (len(have & set(BD.ORDER)), len(BD.ORDER)))
+        self.badge_list.configure(text=LANG.Shown(BD.listing(have, LANG.tr)))
+
+    def toggle_badges(self):
+        if self.badge_list.winfo_manager():
+            return self.badge_list.pack_forget()
+        self.badge_list.pack(fill="x", padx=10, pady=(0, 4), after=self.badge_row)
+
     def pair_now(self):
         """Pair: the code in the box goes to the member page."""
         code = self.pair_code.get()
@@ -19785,9 +25816,51 @@ class SettingsWindow(ctk.CTkToplevel):
         self.pair_code.delete(0, "end")
         self.say("Sent %s to your member page..." % PR.shown(code))
 
+    def show_discord_link(self):
+        """The box for the code from /edsmt link (1.204), while the community
+        map says it answers in Discord."""
+        offers = getattr(self.app, "map_offers", None)
+        answers = offers("discord_link") if offers is not None else None
+        if attr(self, "discord_code") is not None:
+            if answers is False:
+                for child in self.link_box.winfo_children():
+                    child.destroy()
+                self.link_box.configure(height=1)
+                self.discord_code = None
+            return
+        if not answers:
+            return
+        row = ctk.CTkFrame(self.link_box, fg_color="transparent")
+        row.pack(fill="x", padx=10, pady=(0, 2))
+        self.discord_code = tip(ctk.CTkEntry(row, width=150, height=30, font=F_READOUT,
+                                             placeholder_text=PR.EXAMPLE, **ENTRY),
+                                HOOK_TIPS["link_code"])
+        self.discord_code.pack(side="left")
+        tip(ctk.CTkButton(row, text="Link", width=80, height=30, font=F_STRONG,
+                          **BTN_SECONDARY, command=self.link_discord_now),
+            HOOK_TIPS["link"]).pack(side="left", padx=(6, 0))
+        ctk.CTkLabel(self.link_box, text=BTA.tag(
+            "Type /edsmt link in the Radio Raxxla Discord and put the "
+            "code here. Good and Bad under a find there then count as "
+            "your marks."), font=F_SMALL, text_color=MUTED, justify="left",
+                     wraplength=560, anchor="w").pack(fill="x", padx=10, pady=(0, 6))
+
+    def link_discord_now(self):
+        """Link: the code in the box goes to the community map."""
+        if not self.app.link_discord(self.discord_code.get()):
+            return self.say("A code is eight letters and digits, like %s - type "
+                            "/edsmt link in Discord for one." % PR.EXAMPLE, AMBER)
+
+    def discord_answered(self, text, colour=None, linked=False):
+        """How linking went, where the code was typed. The code stays in the
+        box until it has linked, so it can be tried again or put right."""
+        self.say(text, colour)
+        if linked and attr(self, "discord_code") is not None:
+            self.discord_code.delete(0, "end")
+
     def forget_pairing(self):
         self.app.forget_pairing()
-        self.say("Pairing forgotten here. Revoke it on your member page as well.")
+        self.say("Pairing forgotten here. Revoke it in your Radio Raxxla account as well.")
 
     def test_discord(self, row):
         """Post one message to one row's webhook, with what is in its box
@@ -19826,7 +25899,7 @@ class SettingsWindow(ctk.CTkToplevel):
             save_settings_file(path, self.app.settings)
         except OSError as problem:
             return self.say("Could not write the settings file: %s" % problem, RED)
-        self.say("Settings saved to %s - no keys or tokens are in it." % path, GREEN)
+        self.say("Settings saved to %s - no keys, tokens, addresses or folders are in it." % path, GREEN)
 
     def load_settings_now(self):
         """Settings > Your data > Load settings from a file (1.10042)."""
@@ -19846,10 +25919,10 @@ class SettingsWindow(ctk.CTkToplevel):
             return self.say("Could not load that file: %s." % problem, RED)
         self.app.apply_settings(fresh)
         self.app.redraw()
-        self.app.say("%d setting(s) loaded%s. Your keys and tokens were not "
-                     "touched, and the settings you had are kept beside the "
-                     "file. A different app theme shows after a restart."
-                     % (taken, ", %d left out as unknown" % len(ignored) if ignored else ""),
+        self.app.say("%d setting(s) loaded%s. Your keys, addresses and folders "
+                     "were not touched, and the settings you had are kept beside "
+                     "the file. A different app theme shows after a restart."
+                     % (taken, ", %d left out" % len(ignored) if ignored else ""),
                      GREEN)
         self.destroy()
 
@@ -19952,13 +26025,30 @@ class SettingsWindow(ctk.CTkToplevel):
         except Exception:
             pass
 
+    # >>> 1.204 K row 385
+    def show_directions(self):
+        """Under Spoken directions: which of them the voice in the box can
+        say, and the switch greyed while it can say none. Nothing fills in
+        for a voice with no recording. Never raises."""
+        try:
+            theme = self._picked("voice_theme")
+            folders = voice_folders(packs=self.app.packs_allowed())
+            self.directions_note.configure(text=VO.directions_note(theme, folders))
+            self.directions_switch.configure(
+                state="normal" if VO.directions_offered(theme, folders) else "disabled")
+        except Exception:
+            pass
+    # <<<
+
     def show_last_said(self):
         """The newest line the voice spoke, on the Audio tab; the history
         window has the rest. Never raises."""
         try:
             rows = VO.history_rows(self.app.voice.history())
             text = ("Last said, %s: %s" % rows[0]) if rows else "Nothing said yet this run."
-            self.last_said.configure(text=text)
+            counted = SPC.summary(attr(self.app, "spoken_count", None),
+                                  lambda line: VO.line_text(line, self.app.settings.get("voice_theme")))
+            self.last_said.configure(text=text + "\n" + counted)
         except Exception:
             pass
 
@@ -20085,20 +26175,24 @@ class SettingsWindow(ctk.CTkToplevel):
 
     def make_support_bundle(self):
         """One zip for a bug report: no secrets in it, and its folder opened."""
-        path, problem = "", None
-        for folder in (os.path.join(documents_dir(), "EDSMT support"),
-                       os.path.join(DATA_DIR, "support")):
-            try:
-                path = SB.make_bundle(folder, DATA_DIR, dict(self.app.settings),
-                                      APP_VERSION, build_kind())
-                break
-            except OSError as caught:
-                problem = caught
+        path, problem = self._write_support_bundle()
         if not path:
             return self.say("Could not write the support bundle: %s" % problem, RED)
         SB.open_folder(path)
         return self.say("Support bundle written: %s - no keys, tokens or "
-                        "webhooks are in it." % path, GREEN)
+                        "webhooks are in it. Nothing has been sent: attach "
+                        "it to your report, or press Send it to the Radio "
+                        "Raxxla team." % path, GREEN)
+
+    def _write_support_bundle(self):
+        """The bundle's path and '', or '' and what went wrong."""
+        return self.app.write_support_bundle()
+
+    def send_report(self, kind):
+        """Report a problem / Suggest an idea: the app's own press, with
+        what it says shown here too."""
+        path = self.app.send_report(kind)
+        return self.say(RPF.status_words(kind, path), GREEN if path else AMBER)
 
     def open_data_folder(self):
         try:
@@ -20145,7 +26239,803 @@ SUPPORT_WORDS = ("EDSMT and the community map's server are run for free by Radio
                  "certificate, so Windows stops warning about the download.")
 
 
-class MapKeyWindow(ctk.CTkToplevel):
+RIGSHOT_TOOLS = (("find", "Find deposit"), ("add", "Paint in"), ("remove", "Paint out"),
+         ("draw", "Draw edge"), ("corner", "Move corners"), ("rhino", "Rhino ends"),
+         ("keep", "Keep-out"), ("keeppoly", "Keep-out shape"),
+         ("keepfree", "Keep-out by hand"), ("move", "Move rigs"))
+RIGSHOT_KEEP_TOOLS = ("keep", "keeppoly", "keepfree")
+RIGSHOT_NOTES = (
+    ("commodity", "Commodity", "What the deposit holds, in your own words."),
+    ("amount", "Amount", "How much the game says is in the deposit."),
+    ("density", "Density", "The density the game gives for the deposit."))
+RIGSHOT_HINTS = {
+    "find": "Click inside the purple. A deposit that is only a purple rim "
+            "works too: click the ground inside the rim.",
+    "add": "Drag over ground the deposit should take in.",
+    "remove": "Drag over ground that is not deposit.",
+    "draw": "Click round the deposit's edge, point by point. Double-click "
+            "to close the line.",
+    "rhino": "Click the Rhino's nose, then its tail. That sets the scale, "
+             "and which way the picture lies.",
+    "corner": "Drag a corner of the deposit's edge to move it. Press on the "
+              "edge between two corners to make a new one there. Right-click "
+              "a corner to take it away.",
+    "keep": "Press where rigs must not go and drag out to the size. "
+            "Right-click one to take it away.",
+    "keeppoly": "Click round the ground rigs must keep off, corner by corner. "
+                "Double-click to close it. Right-click one to take it away.",
+    "keepfree": "Press and draw a line round the ground rigs must keep off, "
+                "then let go. Right-click one to take it away.",
+    "move": "Drag a rig to where you want it: it stays there and the "
+            "rest are laid out again round it. Right-click a rig to let "
+            "it go again.",
+}
+
+
+class RigShotWindow(Popup):
+    """The rig planner from a picture (1.204): open an overhead picture of
+    a deposit, click the purple, click the Rhino's two ends for the scale,
+    mark the ground to keep off, and the rigs are laid out and numbered in
+    driving order. Opened from Help and the map's right-click menu. It
+    reads a picture file the commander picks, and nothing else."""
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.app = app
+        self.title("EDSMT - Rig planner from a picture")
+        self.configure(fg_color=VOID)
+        self.geometry("1240x800")
+        self.minsize(900, 600)
+        self.transient(app)
+        self.session = None
+        self.image = None           # the picture in full
+        self.factor = 1.0           # the picture's dots to one square
+        self.path = ""
+        self.tool = "find"
+        self._photo = None
+        self._view = (1.0, 0, 0)    # shrink, left, top of the picture on the canvas
+        self._drag = None
+        self._line = []
+        self._first_end = None
+        self.tool_buttons = {}
+        settings = app.settings
+
+        foot = ctk.CTkFrame(self, fg_color=RAIL, corner_radius=0)
+        foot.pack(side="bottom", fill="x")
+        tip(ctk.CTkButton(foot, text="Close", width=110, height=32, font=F_STRONG,
+                          **BTN_SECONDARY, command=self.destroy),
+            "Closes the planner. A plan you sent to the scope stays there.").pack(
+                side="right", padx=14, pady=10)
+        self.status = ctk.CTkLabel(foot, text="", font=F_BODY, text_color=MUTED,
+                                   anchor="w", justify="left", wraplength=980)
+        self.status.pack(side="left", fill="x", expand=True, padx=14)
+
+        side = ctk.CTkScrollableFrame(self, width=330, **LIST)
+        side.pack(side="right", fill="y", padx=(0, 12), pady=12)
+        self.canvas = tk.Canvas(self, bg=VOID, highlightthickness=0, cursor="crosshair")
+        self.canvas.pack(side="left", fill="both", expand=True, padx=12, pady=12)
+
+        ctk.CTkLabel(side, text="Rig planner from a picture", font=F_TITLE,
+                     text_color=ORANGE, anchor="w").pack(fill="x", padx=10, pady=(8, 2))
+        ctk.CTkLabel(side, text=(
+            "Take a picture looking straight down on the deposit with the "
+            "Rhino in it, then open it here."), font=F_SMALL, text_color=MUTED,
+            anchor="w", justify="left", wraplength=300).pack(fill="x", padx=10)
+        row = ctk.CTkFrame(side, fg_color="transparent")
+        row.pack(fill="x", padx=10, pady=(8, 2))
+        tip(ctk.CTkButton(row, text="Newest picture", height=30, font=F_STRONG,
+                          **BTN_PRIMARY, command=self.open_newest),
+            "Opens the newest picture in the game's pictures folder.").pack(
+                side="left", expand=True, fill="x", padx=(0, 4))
+        tip(ctk.CTkButton(row, text="Open...", width=90, height=30, font=F_STRONG,
+                          **BTN_SECONDARY, command=self.choose_picture),
+            "Pick any picture: BMP, PNG or JPG.").pack(side="left")
+
+        hud_header(side, "1  Mark the deposit and the Rhino", padx=10, pady=(10, 2))
+        grid = ctk.CTkFrame(side, fg_color="transparent")
+        grid.pack(fill="x", padx=10)
+        grid.grid_columnconfigure((0, 1), weight=1)
+        for n, (key, label) in enumerate(RIGSHOT_TOOLS):
+            button = tip(ctk.CTkButton(grid, text=label, height=28, font=F_SMALL,
+                                       **BTN_SECONDARY,
+                                       command=lambda k=key: self.pick_tool(k)),
+                         RIGSHOT_HINTS[key])
+            button.grid(row=n // 2, column=n % 2, sticky="ew", padx=2, pady=2)
+            self.tool_buttons[key] = button
+        self.hint = ctk.CTkLabel(side, text="", font=F_SMALL, text_color=AMBER,
+                                 anchor="w", justify="left", wraplength=300)
+        self.hint.pack(fill="x", padx=10, pady=(4, 2))
+        row = ctk.CTkFrame(side, fg_color="transparent")
+        row.pack(fill="x", padx=10, pady=2)
+        ctk.CTkLabel(row, text="Colour match", width=110, anchor="w", font=F_SMALL,
+                     text_color=TEXT).pack(side="left")
+        self.tolerance = tip(ctk.CTkSlider(row, from_=5, to=100, number_of_steps=19,
+                                           progress_color=ORANGE, button_color=ORANGE,
+                                           button_hover_color=AMBER),
+                             "How loosely the purple is matched. Turn it up when "
+                             "the deposit is found in pieces, down when it runs "
+                             "over the ground.")
+        self.tolerance.set(RGS.TOLERANCE)
+        self.tolerance.pack(side="left", fill="x", expand=True)
+        row = ctk.CTkFrame(side, fg_color="transparent")
+        row.pack(fill="x", padx=10, pady=2)
+        tip(ctk.CTkButton(row, text="Undo deposit", height=26, font=F_SMALL,
+                          **BTN_SECONDARY, command=self.clear_deposit),
+            "Forgets the deposit's edge so you can find or draw it again.").pack(
+                side="left", expand=True, fill="x", padx=(0, 4))
+        tip(ctk.CTkButton(row, text="Clear keep-outs", height=26, font=F_SMALL,
+                          **BTN_SECONDARY, command=self.clear_keep_outs),
+            "Takes every keep-out area away.").pack(side="left", expand=True, fill="x")
+
+        hud_header(side, "2  Spacing", padx=10, pady=(10, 2))
+        self.fields = {}
+        for key, label, value, words in (
+                ("spacing", "Metres between rigs", app.planner_spacing(),
+                 SETTING_TIPS["rig_spacing_m"]),
+                ("inset", "Careful: metres in from the edge",
+                 settings.get("rig_inset_m", RLY.INSET_DEFAULT_M),
+                 SETTING_TIPS["rig_inset_m"]),
+                ("length", "Rhino length, metres",
+                 settings.get("rhino_length_m", RGS.RHINO_LENGTH_M),
+                 SETTING_TIPS["rhino_length_m"])):
+            row = ctk.CTkFrame(side, fg_color="transparent")
+            row.pack(fill="x", padx=10, pady=2)
+            ctk.CTkLabel(row, text=label, anchor="w", font=F_SMALL,
+                         text_color=TEXT).pack(side="left")
+            entry = tip(ctk.CTkEntry(row, width=70, height=26, font=F_SMALL, **ENTRY), words)
+            entry.insert(0, ("%g" % float(value)))
+            entry.pack(side="right")
+            entry.bind("<Return>", lambda _e: self.plan())
+            self.fields[key] = entry
+        self.mode = tip(ctk.CTkSegmentedButton(
+            side, values=["Up to the edge", "Careful"], font=F_SMALL, height=26,
+            fg_color=PANEL, selected_color=ORANGE, selected_hover_color=AMBER,
+            unselected_color=STEEL, unselected_hover_color=RULE, text_color=TEXT,
+            command=lambda _v: self.plan()),
+            "Up to the edge puts rigs right on the deposit's edge. Careful "
+            "keeps every rig the distance above in from it. Both counts "
+            "are shown either way.")
+        self.mode.set("Up to the edge")
+        self.mode.pack(fill="x", padx=10, pady=(4, 2))
+        tip(ctk.CTkButton(side, text="Plan the rigs", height=34, font=F_STRONG,
+                          **BTN_PRIMARY, command=self.plan),
+            "Lays the rigs out again with the figures above.").pack(
+                fill="x", padx=10, pady=(6, 2))
+        self.counts = ctk.CTkLabel(side, text="", font=F_STRONG, text_color=GREEN,
+                                   anchor="w", justify="left", wraplength=300)
+        self.counts.pack(fill="x", padx=10, pady=(2, 2))
+
+        hud_header(side, "3  Where the picture was taken", padx=10, pady=(10, 2))
+        self.place_label = ctk.CTkLabel(side, text="", font=F_SMALL, text_color=MUTED,
+                                  anchor="w", justify="left", wraplength=300)
+        self.place_label.pack(fill="x", padx=10)
+        tip(ctk.CTkButton(side, text="The Rhino is still there: use its place now",
+                          height=28, font=F_SMALL, **BTN_SECONDARY,
+                          command=self.use_live_place),
+            "Takes where the Rhino is, and which way it faces, from the "
+            "game as it is now. Use it when the picture was taken with the "
+            "Rhino parked where it still stands.").pack(fill="x", padx=10, pady=(4, 2))
+
+        hud_header(side, "What the deposit holds", padx=10, pady=(10, 2))
+        ctk.CTkLabel(side, text=(
+            "For your own notes. Kept with the plan and written under the "
+            "saved picture."), font=F_SMALL, text_color=MUTED, anchor="w",
+            justify="left", wraplength=300).pack(fill="x", padx=10)
+        self.notes = {}
+        for key, label, words in RIGSHOT_NOTES:
+            row = ctk.CTkFrame(side, fg_color="transparent")
+            row.pack(fill="x", padx=10, pady=2)
+            ctk.CTkLabel(row, text=label, width=96, anchor="w", font=F_SMALL,
+                         text_color=TEXT).pack(side="left")
+            entry = tip(ctk.CTkEntry(row, height=26, font=F_SMALL, **ENTRY), words)
+            entry.pack(side="left", fill="x", expand=True)
+            self.notes[key] = entry
+
+        hud_header(side, "4  Use the plan", padx=10, pady=(10, 2))
+        tip(ctk.CTkButton(side, text="Guide me to these rigs", height=34, font=F_STRONG,
+                          **BTN_PRIMARY, command=self.guide),
+            "Puts the first %d rigs on the scope, the compass and the map as "
+            "pins, in driving order, and keeps the plan with the deposit." % MAX_RIGS
+            ).pack(fill="x", padx=10, pady=(4, 2))
+        grid = ctk.CTkFrame(side, fg_color="transparent")
+        grid.pack(fill="x", padx=10, pady=(2, 10))
+        grid.grid_columnconfigure((0, 1), weight=1)
+        for n, (label, command, words) in enumerate((
+                ("Save picture", self.save_picture,
+                 "The picture with the edge, the keep-outs and the numbered rigs drawn on."),
+                ("Save table", self.save_table,
+                 "Every rig as a line of a CSV for a spreadsheet."),
+                ("Page to print", self.save_page,
+                 "The picture and the table on one page, opened in your browser to print."),
+                ("Save plan", self.save_plan,
+                 "Keeps this plan beside the picture, to open again later."),
+                ("Open plan", self.open_plan,
+                 "Opens a plan kept earlier for this picture."))):
+            tip(ctk.CTkButton(grid, text=label, height=28, font=F_SMALL,
+                              **BTN_SECONDARY, command=command), words).grid(
+                                  row=n // 2, column=n % 2, sticky="ew", padx=2, pady=2)
+
+        self.canvas.bind("<Configure>", lambda _e: self.show())
+        self.canvas.bind("<ButtonPress-1>", self.press)
+        self.canvas.bind("<B1-Motion>", self.drag)
+        self.canvas.bind("<ButtonRelease-1>", self.release)
+        self.canvas.bind("<Double-Button-1>", self.double)
+        self.canvas.bind("<Button-3>", self.right)
+        self.bind("<Escape>", lambda _e: self.destroy())
+        self.pick_tool("find")
+        self.say("Open a picture to start.")
+        self.show_place()
+
+    # -- words ---------------------------------------------------------------
+    def say(self, text, colour=None):
+        try:
+            self.status.configure(text=text, text_color=colour or MUTED)
+        except Exception:
+            pass
+        return text
+
+    def pick_tool(self, key):
+        drag, session = attr(self, "_drag"), attr(self, "session")
+        if drag and drag[0] == "corner" and session is not None \
+                and 0 <= drag[1] < len(session.outline):
+            session.outline[drag[1]] = drag[2]      # a corner let go of half way
+        self.tool = key
+        self._line, self._first_end, self._drag = [], None, None
+        for name, button in self.tool_buttons.items():
+            button.configure(fg_color=ORANGE if name == key else STEEL,
+                             text_color=VOID if name == key else TEXT)
+        self.hint.configure(text=RIGSHOT_HINTS[key])
+        self.show()
+
+    def number(self, key, fallback):
+        try:
+            raw = self.fields[key].get().strip().lower().replace(",", ".")
+            return float(raw.rstrip("m").strip())
+        except (ValueError, KeyError, AttributeError):
+            return fallback
+
+    # -- the picture ----------------------------------------------------------
+    def open_newest(self):
+        folder = self.app.settings.get("pictures_dir") or RGI.pictures_folder()
+        path = RGI.newest_picture(folder)
+        if not path:
+            return self.say("No picture found in %s. Use Open... to pick one, or set "
+                            "the folder in Settings > Rigs." % folder, AMBER)
+        return self.load(path)
+
+    def choose_picture(self):
+        try:
+            from tkinter import filedialog
+            path = filedialog.askopenfilename(
+                parent=self, title="Open a picture of the deposit",
+                initialdir=self.app.settings.get("pictures_dir") or RGI.pictures_folder(),
+                filetypes=[("Pictures", "*.bmp *.png *.jpg *.jpeg *.webp"),
+                           ("Any file", "*.*")])
+        except Exception:
+            path = ""
+        return self.load(path) if path else None
+
+    def load(self, path):
+        """Open the picture at `path` and start a plan on it."""
+        try:
+            image = RGI.open_picture(path)
+            session, _small, factor = RGI.session_for(image)
+        except Exception as problem:
+            return self.say("Could not open that picture: %s" % problem, RED)
+        self.image, self.session, self.factor, self.path = image, session, factor, path
+        self.pick_tool("find")
+        ready = getattr(attr(self.app, "watcher"), "folder_ready", None)
+        found = None
+        if not callable(ready) or ready():
+            found = RGS.capture_in_folder(self.app.settings.get("journal_dir")
+                                          or attr(attr(self.app, "journal"), "directory", ""),
+                                          path)
+        if found:
+            session.where = dict(found, radius_m=self.radius_of(found.get("body")))
+        self.show_notes()
+        self.show_place()
+        self.counts.configure(text="")
+        self.show()
+        return self.say("%s opened. %s" % (os.path.basename(path), RIGSHOT_HINTS["find"]))
+
+    def radius_of(self, body):
+        """The body's radius in metres when the game has told us, or None."""
+        game = attr(self.app, "game")
+        if game is None or not body:
+            return None
+        facts = attr(game, "body_facts", None) or {}
+        for name, fact in facts.items():
+            if str(name).lower() == str(body).lower() and fact.get("radius_m"):
+                return float(fact["radius_m"])
+        if str(attr(game, "body", "") or "").lower() == str(body).lower():
+            return attr(game, "radius_m", None)
+        return None
+
+    def use_live_place(self):
+        game = attr(self.app, "game")
+        if self.session is None:
+            return self.say("Open a picture first.", AMBER)
+        if game is None or not attr(game, "has_position", False) \
+                or attr(game, "heading", None) is None or not attr(game, "radius_m", None):
+            return self.say("The game is not giving a place on a body just now. "
+                            "Sit in the Rhino on the surface and try again.", AMBER)
+        system, body = self.app.here()
+        self.session.where = {"system": system, "body": body, "lat": float(game.lat),
+                              "lon": float(game.lon), "heading": float(game.heading),
+                              "radius_m": float(game.radius_m), "at": "now"}
+        self.show_place()
+        return self.say("Using where the Rhino is now.", GREEN)
+
+    def show_place(self):
+        where = self.session.where if self.session is not None else {}
+        if where.get("lat") is None:
+            text = ("Not known yet. The plan still works as a picture, a table "
+                    "and a page; guiding needs the Rhino's place.")
+        else:
+            text = "%s\n%.4f, %.4f, facing %d\u00b0%s" % (
+                " / ".join(str(v) for v in (where.get("system"), where.get("body")) if v),
+                where["lat"], where["lon"], round(where.get("heading") or 0),
+                "" if where.get("radius_m") else
+                "\nBody size not known: visit it once with EDSMT running, or use "
+                "the button below.")
+        self.place_label.configure(text=text)
+
+    # -- drawing --------------------------------------------------------------
+    def to_square(self, event):
+        shrink, left, top = self._view
+        return ((event.x - left) / shrink / self.factor - 0.5,
+                (event.y - top) / shrink / self.factor - 0.5)
+
+    def to_canvas(self, point):
+        shrink, left, top = self._view
+        return ((point[0] + 0.5) * self.factor * shrink + left,
+                (point[1] + 0.5) * self.factor * shrink + top)
+
+    def show(self):
+        """Draw the picture and everything marked on it."""
+        canvas = self.canvas
+        try:
+            canvas.delete("all")
+            room = (max(50, canvas.winfo_width()), max(50, canvas.winfo_height()))
+        except Exception:
+            return
+        if self.image is None or self.session is None:
+            canvas.create_text(room[0] / 2, room[1] / 2, fill=DIM, font=tk_font(F_HEAD, canvas),
+                               text="Open a picture of the deposit to start")
+            return
+        from PIL import ImageTk
+        shrink = RGI.view_fit(self.image.size, room)
+        size = (max(1, int(self.image.size[0] * shrink)),
+                max(1, int(self.image.size[1] * shrink)))
+        left, top = (room[0] - size[0]) // 2, (room[1] - size[1]) // 2
+        if self._photo is None or attr(self, "_photo_key") != (self.path, size):
+            self._photo = ImageTk.PhotoImage(self.image.resize(size), master=canvas)
+            self._photo_key = (self.path, size)
+        self._view = (shrink, left, top)
+        canvas.create_image(left, top, image=self._photo, anchor="nw")
+        session, at = self.session, self.to_canvas
+        if len(session.outline) >= 3:
+            flat = [v for p in session.outline for v in at(p)]
+            canvas.create_polygon(flat, outline=AMBER, fill="", width=2)
+            if self.tool == "corner":
+                for p in session.outline:
+                    cx, cy = at(p)
+                    canvas.create_rectangle(cx - 4, cy - 4, cx + 4, cy + 4, fill=VOID,
+                                            outline=AMBER, width=2)
+        per = self.factor * shrink
+        for shape in session.shapes:
+            canvas.create_polygon([v for p in shape for v in at(p)], outline=RED,
+                                  fill="", width=2)
+        for x, y, radius in session.zones:
+            cx, cy = at((x, y))
+            reach = radius * per
+            canvas.create_oval(cx - reach, cy - reach, cx + reach, cy + reach,
+                               outline=RED, width=2)
+            canvas.create_line(cx - reach * 0.7, cy - reach * 0.7, cx + reach * 0.7,
+                               cy + reach * 0.7, fill=RED, width=2)
+        if session.nose is not None and session.tail is not None:
+            canvas.create_line(*at(session.nose), *at(session.tail), fill=TEXT,
+                               width=2, arrow="first")
+        elif self._first_end is not None:
+            cx, cy = at(self._first_end)
+            canvas.create_oval(cx - 4, cy - 4, cx + 4, cy + 4, outline=TEXT, width=2)
+        if len(self._line) >= 1:
+            flat = [v for p in self._line for v in at(p)]
+            ink = RED if self.tool == "keeppoly" else GREEN
+            if len(flat) >= 4:
+                canvas.create_line(flat, fill=ink, width=2)
+            for p in self._line:
+                cx, cy = at(p)
+                canvas.create_oval(cx - 3, cy - 3, cx + 3, cy + 3, fill=ink, outline="")
+        ring = RGI.spacing_ring(session.scale, RLY.spacing_of(session.spacing)) * per / 2.0
+        for index, point in enumerate(session.points):
+            cx, cy = at(point)
+            held = index in session.locked
+            colour = GREEN if held else (AMBER if index < RGS.LOAD else CYAN)
+            if ring > 0 and self.tool == "move":
+                canvas.create_oval(cx - ring, cy - ring, cx + ring, cy + ring,
+                                   outline=colour, dash=(3, 4))
+            canvas.create_oval(cx - 11, cy - 11, cx + 11, cy + 11, fill=VOID,
+                               outline=colour, width=2)
+            canvas.create_text(cx, cy, text=str(index + 1), fill=colour, font=tk_font(F_SMALL_B, canvas))
+        drag = self._drag
+        if drag and drag[0] == "free" and len(drag[1]) >= 2:
+            canvas.create_line([v for p in drag[1] for v in at(p)], fill=RED,
+                               dash=(4, 3), width=2)
+        if drag and drag[0] == "keep":
+            cx, cy = at(drag[1])
+            reach = drag[2] * per
+            canvas.create_oval(cx - reach, cy - reach, cx + reach, cy + reach,
+                               outline=RED, dash=(4, 3), width=2)
+            if session.scale > 0:
+                canvas.create_text(cx, cy - reach - 10, fill=RED, font=tk_font(F_SMALL_B, canvas),
+                                   text="%d m across" % round(2 * drag[2] * session.scale))
+
+    # -- the mouse ------------------------------------------------------------
+    def press(self, event):
+        session = self.session
+        if session is None:
+            return self.say("Open a picture first.", AMBER)
+        x, y = self.to_square(event)
+        if not (0 <= x < session.width and 0 <= y < session.height):
+            return None
+        tool = self.tool
+        if tool == "find":
+            if session.find(x, y, self.tolerance.get()):
+                self.changed("Deposit found. Now Rhino ends: click its nose, then its tail."
+                             if session.scale <= 0 else "Deposit found.")
+                if session.scale <= 0:
+                    self.pick_tool("rhino")
+            else:
+                self.say("Nothing like a deposit there. Click on the purple, turn "
+                         "Colour match up, or draw the edge by hand.", AMBER)
+        elif tool in ("add", "remove"):
+            self._drag = (tool, (x, y), 0)
+            session.mask.paint(x, y, RGS.BRUSH_SQUARES, tool == "add")
+        elif tool in ("draw", "keeppoly"):
+            self._line.append((x, y))
+            self.show()
+        elif tool == "corner":
+            reach = self.reach()
+            index = session.corner_at(x, y, reach)
+            if index is None:
+                index = session.add_corner(x, y, reach)
+            if index is None:
+                self.say("Press on a corner of the deposit's edge, or on the edge "
+                         "itself for a new corner.", AMBER)
+            else:
+                self._drag = ("corner", index, session.outline[index])
+                self.show()
+        elif tool == "keepfree":
+            self._drag = ("free", [(x, y)])
+        elif tool == "rhino":
+            if self._first_end is None:
+                self._first_end = (x, y)
+                session.nose = session.tail = None
+                self.show()
+                self.say("Nose marked. Now click the Rhino's tail.")
+            else:
+                nose, self._first_end = self._first_end, None
+                if session.rhino(nose, (x, y), self.number("length", RGS.RHINO_LENGTH_M)):
+                    self.changed("Scale set: the picture is about %d m wide." % round(
+                        session.width * session.scale))
+                else:
+                    self.say("Those two clicks are on the same spot. Click the "
+                             "nose, then the tail.", AMBER)
+        elif tool == "keep":
+            self._drag = ("keep", (x, y), 0.0)
+        elif tool == "move":
+            index = session.rig_at(x, y, reach=self.reach())
+            if index is not None:
+                self._drag = ("move", index, (x, y))
+        return None
+
+    def reach(self):
+        """How near a press has to be to a rig or a corner, in squares:
+        about twelve dots of the screen."""
+        return max(4.0, 12.0 / (self.factor * self._view[0]))
+
+    def drag(self, event):
+        drag, session = self._drag, self.session
+        if not drag or session is None:
+            return
+        x, y = self.to_square(event)
+        if drag[0] in ("add", "remove"):
+            session.mask.paint(x, y, RGS.BRUSH_SQUARES, drag[0] == "add")
+            cx, cy = event.x, event.y
+            reach = RGS.BRUSH_SQUARES * self.factor * self._view[0]
+            self.canvas.create_oval(cx - reach, cy - reach, cx + reach, cy + reach,
+                                    outline=GREEN if drag[0] == "add" else RED)
+        elif drag[0] == "keep":
+            centre = drag[1]
+            self._drag = ("keep", centre, math.hypot(x - centre[0], y - centre[1]))
+            self.show()
+        elif drag[0] == "free":
+            drag[1].append((x, y))
+            self.show()
+        elif drag[0] == "corner":
+            if 0 <= drag[1] < len(session.outline):
+                session.outline[drag[1]] = (x, y)
+                self.show()
+        elif drag[0] == "move":
+            self._drag = ("move", drag[1], (x, y))
+            session.points[drag[1]] = (x, y)
+            self.show()
+
+    def release(self, event):
+        drag, session = self._drag, self.session
+        self._drag = None
+        if not drag or session is None:
+            return
+        if drag[0] in ("add", "remove"):
+            session.refresh()
+            self.changed("Deposit changed.")
+        elif drag[0] == "keep":
+            if session.keep_out(drag[1][0], drag[1][1], drag[2]):
+                self.changed("Keep-out area added.")
+            else:
+                self.show()
+                self.say("Press and drag out to the size of the area.", AMBER)
+        elif drag[0] == "free":
+            if session.keep_out_shape(drag[1], by_hand=True):
+                self.changed("Keep-out area added.")
+            else:
+                self.show()
+                self.say("Press and draw right round the area before letting go.", AMBER)
+        elif drag[0] == "corner":
+            x, y = self.to_square(event)
+            if 0 <= drag[1] < len(session.outline):
+                session.outline[drag[1]] = drag[2]
+            if session.move_corner(drag[1], x, y):
+                self.changed("Corner moved.")
+            else:
+                self.changed("Corner left where it was: there it would leave the "
+                             "deposit with no ground.")
+        elif drag[0] == "move":
+            x, y = self.to_square(event)
+            before = attr(self, "_before_move")
+            why, went = session.move(drag[1], x, y)
+            if went:
+                self.after_plan("Rig placed by hand. The others were laid out again "
+                                "round it.")
+            else:
+                if before:
+                    session.points = list(before)
+                self.show()
+                self.say(why, AMBER)
+
+    def double(self, _event):
+        if self.tool not in ("draw", "keeppoly") or self.session is None:
+            return
+        # The first click of the pair put its point on the line already;
+        # the second click is this, and adds nothing.
+        line, self._line = self._line, []
+        if self.tool == "keeppoly":
+            if len(line) >= 3 and self.session.keep_out_shape(line):
+                self.changed("Keep-out area added.")
+            else:
+                self.show()
+                self.say("Click at least three corners round the area first.", AMBER)
+        elif len(line) >= 3 and self.session.draw(line):
+            self.changed("Edge drawn.")
+        else:
+            self.show()
+            self.say("Click at least three points round the deposit first.", AMBER)
+
+    def right(self, event):
+        session = self.session
+        if session is None:
+            return
+        x, y = self.to_square(event)
+        if self.tool in RIGSHOT_KEEP_TOOLS:
+            if session.drop_keep_out(x, y):
+                self.changed("Keep-out area taken away.")
+        elif self.tool == "corner":
+            index = session.corner_at(x, y, self.reach())
+            if index is not None:
+                if session.drop_corner(index):
+                    self.changed("Corner taken away.")
+                else:
+                    self.say("The edge needs at least three corners.", AMBER)
+        elif self.tool == "move":
+            index = session.rig_at(x, y, reach=self.reach())
+            if index is not None and index in session.locked:
+                session.lock(index, False)
+                session.plan()
+                self.after_plan("Rig %d let go." % (index + 1))
+
+    def clear_deposit(self):
+        if self.session is not None:
+            self.session.mask = RGS.Mask(self.session.width, self.session.height)
+            self.session.outline = []
+            self.session.points, self.session.locked = [], set()
+            self.counts.configure(text="")
+            self.show()
+            self.say("Deposit forgotten. Find it or draw it again.")
+
+    def clear_keep_outs(self):
+        if self.session is not None and (self.session.zones or self.session.shapes):
+            self.session.zones, self.session.shapes = [], []
+            self.session.points, self.session.locked = [], set()
+            self.changed("Keep-out areas cleared.")
+
+    # -- the plan --------------------------------------------------------------
+    def changed(self, words):
+        """Something marked on the picture changed: plan again if we can."""
+        if self.session is not None and not self.session.missing():
+            return self.plan(words)
+        self.show()
+        return self.say("%s %s" % (words, self.session.missing() if self.session else ""))
+
+    def plan(self, words=""):
+        session = self.session
+        if session is None:
+            return self.say("Open a picture first.", AMBER)
+        session.spacing = RLY.spacing_of(self.number("spacing", RP.RIG_SPACING_M))
+        session.inset = RLY.inset_of(self.number("inset", RLY.INSET_DEFAULT_M))
+        length = RGS.rhino_length(self.number("length", RGS.RHINO_LENGTH_M))
+        if abs(length - session.length_m) > 1e-9:
+            session.length_m = length
+            session.points, session.locked = [], set()
+        session.cautious = self.mode.get() == "Careful"
+        missing = session.missing()
+        if missing:
+            self.show()
+            return self.say(missing, AMBER)
+        try:
+            self.configure(cursor="watch")
+            self.update_idletasks()
+            session.plan()
+        except Exception as problem:
+            self.app.trouble("Rig planner", problem)
+            return self.say("Could not lay the rigs out on that shape.", RED)
+        finally:
+            self.configure(cursor="")
+        return self.after_plan(words)
+
+    def after_plan(self, words=""):
+        session = self.session
+        self._before_move = list(session.points)
+        placed = len(session.points)
+        loads = (placed + RGS.LOAD - 1) // RGS.LOAD
+        self.counts.configure(text=(
+            "Up to the edge: %d rigs\nCareful, %d m in: %d rigs\n"
+            "Laid out: %d, %d load%s of the Rhino%s" % (
+                session.edge_count or 0, round(session.inset), session.cautious_count or 0,
+                placed, loads, "" if loads == 1 else "s",
+                "\nMore would fit than are shown." if session.more else "")))
+        self.show()
+        return self.say(("%s " % words if words else "") + (
+            "%d rig%s, %d m apart. Amber is this load, blue the loads after, "
+            "green the ones you placed." % (placed, "" if placed == 1 else "s",
+                                            round(session.spacing))), GREEN)
+
+    def ready(self):
+        if self.session is None or not self.session.points:
+            self.say("Plan the rigs first.", AMBER)
+            return False
+        return True
+
+    def take_notes(self):
+        """What is typed in the three boxes goes with the plan."""
+        if self.session is not None:
+            for key, entry in self.notes.items():
+                self.session.note(key, entry.get())
+
+    def show_notes(self):
+        """The three boxes say what the plan holds."""
+        held = self.session.notes if self.session is not None else {}
+        for key, entry in self.notes.items():
+            entry.delete(0, "end")
+            entry.insert(0, held.get(key) or "")
+
+    def lines(self):
+        self.take_notes()
+        return RGS.summary(self.session)
+
+    def where_to_save(self, title, ending, kinds):
+        try:
+            from tkinter import filedialog
+            return filedialog.asksaveasfilename(
+                parent=self, title=title, defaultextension=ending,
+                initialfile=RGS.file_stem(self.session) + ending,
+                filetypes=kinds + [("Any file", "*.*")], initialdir=documents_dir())
+        except Exception:
+            return ""
+
+    def save_picture(self, path=None):
+        if not self.ready():
+            return None
+        path = path or self.where_to_save("Save the plan as a picture", ".png",
+                                          [("PNG picture", "*.png")])
+        if not path:
+            return None
+        try:
+            RGI.save_png(RGI.draw_plan(self.image, self.session, self.factor,
+                                       self.lines()), path)
+        except Exception as problem:
+            return self.say("Could not save the picture: %s" % problem, RED)
+        self.say("Picture saved to %s" % path, GREEN)
+        return path
+
+    def save_table(self):
+        if not self.ready():
+            return None
+        return export_csv_table(self, "rig plan", RGS.CSV_HEADERS, self.session.rows())
+
+    def save_page(self, path=None):
+        if not self.ready():
+            return None
+        path = path or self.where_to_save("Save a page to print", ".html",
+                                          [("Web page", "*.html")])
+        if not path:
+            return None
+        picture = os.path.splitext(path)[0] + ".png"
+        try:
+            RGI.save_png(RGI.draw_plan(self.image, self.session, self.factor, []), picture)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(RGI.page(self.session, picture, self.lines()))
+        except Exception as problem:
+            return self.say("Could not save the page: %s" % problem, RED)
+        open_link("file:///" + path.replace("\\", "/").lstrip("/"))
+        self.say("Page saved to %s and opened in your browser: print it from "
+                 "there." % path, GREEN)
+        return path
+
+    def plan_path(self):
+        return os.path.splitext(self.path)[0] + RGS.PLAN_SUFFIX if self.path else ""
+
+    def save_plan(self):
+        if self.session is None or len(self.session.outline) < 3:
+            return self.say("Nothing to keep yet.", AMBER)
+        path = os.path.join(documents_dir(), os.path.basename(self.plan_path()))
+        self.take_notes()
+        try:
+            RGS.save_plan(self.session, path)
+        except OSError as problem:
+            return self.say("Could not keep the plan: %s" % problem, RED)
+        return self.say("Plan kept as %s" % path, GREEN)
+
+    def open_plan(self):
+        if self.session is None:
+            return self.say("Open the picture the plan was made on first.", AMBER)
+        path = os.path.join(documents_dir(), os.path.basename(self.plan_path()))
+        if not os.path.isfile(path):
+            try:
+                from tkinter import filedialog
+                path = filedialog.askopenfilename(
+                    parent=self, title="Open a kept plan", initialdir=documents_dir(),
+                    filetypes=[("Rig plan", "*" + RGS.PLAN_SUFFIX), ("Any file", "*.*")])
+            except Exception:
+                path = ""
+        if not path:
+            return None
+        if not RGS.load_plan(self.session, path):
+            return self.say("That plan is not for this picture.", AMBER)
+        for key, value in (("spacing", self.session.spacing), ("inset", self.session.inset),
+                           ("length", self.session.length_m)):
+            self.fields[key].delete(0, "end")
+            self.fields[key].insert(0, "%g" % value)
+        self.mode.set("Careful" if self.session.cautious else "Up to the edge")
+        self.show_notes()
+        self.show_place()
+        if self.session.points:
+            return self.after_plan("Plan opened.")
+        self.show()
+        return self.say("Plan opened.", GREEN)
+
+    def guide(self):
+        """Hand the first load of rigs to the scope as pins."""
+        if not self.ready():
+            return None
+        record = self.session.record()
+        if record is None:
+            return self.say("Guiding needs to know where the picture was taken, and "
+                            "the size of the body. See step 3.", AMBER)
+        return self.app.take_picture_plan(record)
+
+
+class MapKeyWindow(Popup):
     """The map's key (1.10042): what every mark is, in plain words, and a
     switch for each layer. Opened by the "?" on the map, the map's
     right-click menu, Help and the welcome's "How to customise the map"."""
@@ -20209,7 +27099,7 @@ class MapKeyWindow(ctk.CTkToplevel):
         return self.app.set_map_layer(name, bool(self.toggles[setting].get()))
 
 
-class VoiceHistoryWindow(ctk.CTkToplevel):
+class VoiceHistoryWindow(Popup):
     """What did it say? (1.10042): the last 50 lines the voice spoke, newest
     first, each with the time. Opened from Help and Settings > Audio."""
 
@@ -20250,7 +27140,7 @@ class VoiceHistoryWindow(ctk.CTkToplevel):
             if rows else "Nothing has been spoken yet. Switch Voice Mode on in Settings > Audio."))
 
 
-class KeepingRightWindow(ctk.CTkToplevel):
+class KeepingRightWindow(Popup):
     """Keeping the map right (1.10042): the how-to, in the guide's words.
     Opened from Help."""
 
@@ -20277,7 +27167,181 @@ class KeepingRightWindow(ctk.CTkToplevel):
         return self.box.get("1.0", "end")
 
 
-class SiteWalkWindow(ctk.CTkToplevel):
+SHIP_STOPS_SIDE = 330
+SHIP_STOPS_BORDER = "My border"
+
+
+class ShipStopsWindow(Popup):
+    """Where to land to scan a whole location (1.204): stops for the ship laid
+    out round its middle, how much ground they cover, the list to copy, and
+    the same stops on the map. The sums are shipstops.py's."""
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.app = app
+        self.plan = None
+        self.title("EDSMT - " + SS.TITLE)
+        self.configure(fg_color=VOID)
+        self.geometry("640x600")
+        self.minsize(600, 480)
+        self.transient(app)
+        foot = ctk.CTkFrame(self, fg_color=RAIL, corner_radius=0)
+        foot.pack(side="bottom", fill="x")
+        tip(ctk.CTkButton(foot, text="Show on the map", width=130, height=32, font=F_STRONG,
+                          **BTN_PRIMARY, command=self.on_map),
+            "Marks the stops on the map round the survey centre, each with a ring at the "
+            "scanner's reach.").pack(side="left", padx=(12, 0), pady=10)
+        for text, command, words in (
+                ("Take off the map", self.off_map, "Clears the stops from the map."),
+                ("Copy the list", self.copy, "Copies the stops as text.")):
+            tip(ctk.CTkButton(foot, text=text, width=130, height=32, font=F_STRONG,
+                              **BTN_SECONDARY, command=command), words).pack(
+                                  side="left", padx=(12, 0), pady=10)
+        tip(ctk.CTkButton(foot, text="Close", width=100, height=32, font=F_STRONG,
+                          **BTN_SECONDARY, command=self.destroy),
+            "Closes this. Stops on the map stay there.").pack(side="right", padx=12, pady=10)
+        self.said = ctk.CTkLabel(self, text="", font=F_BODY, text_color=AMBER, anchor="w",
+                                 justify="left", wraplength=600)
+        self.said.pack(side="bottom", fill="x", padx=14, pady=(0, 6))
+        ctk.CTkLabel(self, text="Set the ship down at each stop, put the Rhino out and scan. "
+                     "Between them the stops cover the location without a long drive.",
+                     font=F_BODY, text_color=MUTED, anchor="w", justify="left",
+                     wraplength=600).pack(fill="x", padx=14, pady=(12, 6))
+        self.how_big = self._choice("Centre to edge", [name for name, _m in SS.SIZES],
+                                 "How big the location is, from its middle to its edge. "
+                                 "My border is the border set on this survey.",
+                                 self.size_changed)
+        self.count = self._choice("Stops", [str(n) for n in SS.COUNTS],
+                                  "How many times the ship sets down.",
+                                  lambda _v=None: self.show_plan())
+        self.note = ctk.CTkLabel(self, text="", font=F_STRONG, text_color=TEXT, anchor="w",
+                                 justify="left", wraplength=600)
+        self.note.pack(fill="x", padx=14, pady=(8, 6))
+        body = ctk.CTkFrame(self, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=12, pady=(0, 6))
+        self.canvas = tk.Canvas(body, width=grown(SHIP_STOPS_SIDE),
+                                height=grown(SHIP_STOPS_SIDE), bg=VOID,
+                                highlightthickness=1, highlightbackground=RULE)
+        self.canvas.pack(side="left", anchor="n")
+        self.listing = ctk.CTkTextbox(body, font=F_BODY, fg_color=PANEL, text_color=TEXT,
+                                      wrap="word")
+        self.listing.pack(side="left", fill="both", expand=True, padx=(10, 0))
+        self.bind("<Escape>", lambda _e: self.destroy())
+        self.fill_sizes()
+        self.how_big.set(SS.SIZES[0][0])
+        self.size_changed()
+
+    def _choice(self, label, values, words, command):
+        line = ctk.CTkFrame(self, fg_color="transparent")
+        line.pack(fill="x", padx=14, pady=2)
+        ctk.CTkLabel(line, text=label, font=F_BODY, text_color=AMBER, width=120,
+                     anchor="w").pack(side="left")
+        switch = tip(ctk.CTkSegmentedButton(
+            line, values=values, font=F_BODY, height=28, fg_color=PANEL,
+            selected_color=ORANGE, selected_hover_color=AMBER, unselected_color=STEEL,
+            unselected_hover_color=RULE, text_color=TEXT, command=command), words)
+        switch.pack(side="left")
+        return switch
+
+    def text_sized(self, was=1.0):
+        """The plan drawn again at another text size."""
+        super().text_sized(was)
+        side = grown(SHIP_STOPS_SIDE)
+        self.canvas.configure(width=side, height=side)
+        self.show_plan()
+
+    def border(self):
+        """The border set on this survey, in metres, or None."""
+        cmap = self.app._survey_map()
+        return cmap.border_m if cmap is not None and cmap.centre is not None else None
+
+    def fill_sizes(self):
+        names = [name for name, _m in SS.SIZES]
+        border = self.border()
+        self.how_big.configure(values=names + ([SHIP_STOPS_BORDER] if border else []))
+        if self.plan is not None and self.how_big.get() == SHIP_STOPS_BORDER:
+            if not border:
+                self.how_big.set(names[0])
+                self.size_changed()
+            elif border != self.plan["radius_m"]:
+                self.size_changed()
+
+    def size_changed(self, _value=None):
+        """Another size: the fewest stops that cover nearly all of it."""
+        self.count.set(str(SS.suggested(self.radius())))
+        self.show_plan()
+
+    def radius(self):
+        name = self.how_big.get()
+        if name == SHIP_STOPS_BORDER:
+            return self.border()
+        return dict(SS.SIZES).get(name)
+
+    def show_plan(self):
+        self.said.configure(text="")
+        self.plan = SS.plan(self.radius(), int(self.count.get()))
+        self.canvas.delete("all")
+        self.listing.configure(state="normal")
+        self.listing.delete("1.0", "end")
+        if self.plan is None:
+            self.note.configure(text="There is no plan for that size.")
+        else:
+            self.note.configure(text=SS.note(self.plan))
+            self.listing.insert("end", "From the centre:\n" + "\n".join(SS.lines(self.plan)))
+            self.draw()
+        self.listing.configure(state="disabled")
+
+    def draw(self):
+        """The location from above, north up: its edge, and each stop with a
+        circle at the scanner's reach."""
+        middle = grown(SHIP_STOPS_SIDE) / 2.0
+        out = max(s["distance_m"] for s in self.plan["stops"]) + SS.REACH_M
+        scale = (middle - 12.0) / max(out, self.plan["radius_m"])
+        if self.plan["count"] == 1:
+            scale = (middle - 12.0) / (self.plan["radius_m"] + SS.REACH_M)
+        reach = SS.REACH_M * scale
+        spots = [(middle + s["east"] * scale, middle - s["north"] * scale, s["n"])
+                 for s in self.plan["stops"]]
+        for x, y, _n in spots:
+            self.canvas.create_oval(x - reach, y - reach, x + reach, y + reach, fill=PANEL,
+                                    outline="", tags=("ground",))
+        for x, y, _n in spots:
+            self.canvas.create_oval(x - reach, y - reach, x + reach, y + reach, outline=CYAN,
+                                    dash=(3, 6), tags=("reach",))
+        edge = self.plan["radius_m"] * scale
+        self.canvas.create_oval(middle - edge, middle - edge, middle + edge, middle + edge,
+                                outline=AMBER, width=2, tags=("edge",))
+        for x, y, n in spots:
+            self.canvas.create_text(x, y, text=str(n), fill=TEXT,
+                                    font=tk_font(F_STRONG, self), tags=("stop",))
+        self.canvas.create_text(middle, 4, text="N", anchor="n", fill=AMBER,
+                                font=tk_font(F_MICRO, self))
+
+    def copy(self):
+        if self.plan is None:
+            return
+        try:
+            put_on_clipboard(self, SS.text(self.plan))
+        except Exception as exc:
+            self.said.configure(text="Could not copy it: %s" % exc)
+            return
+        self.said.configure(text="Copied.")
+
+    def on_map(self):
+        """The stops on the map; where they are, or [] and the reason said."""
+        if self.plan is None:
+            return []
+        shown, why = self.app.show_ship_stops(self.plan["stops"])
+        self.said.configure(text=why or "%d stop%s on the map, round the survey centre." % (
+            len(shown), "" if len(shown) == 1 else "s"))
+        return shown
+
+    def off_map(self):
+        self.app.show_drop_points(False)
+        self.said.configure(text="Taken off the map.")
+
+
+class SiteWalkWindow(Popup):
     """A site from landing to leaving (1.202): each step with what EDSMT does
     by itself and what you press. The words are sitewalk.py's. Opened from
     Help and from the welcome window."""
@@ -20324,7 +27388,331 @@ class SiteWalkWindow(ctk.CTkToplevel):
         return "\n".join(out)
 
 
-class VisitedWindow(ctk.CTkToplevel):
+class TonnesTableWindow(Popup):
+    """Tonnes table (1.204): what deposits of each Amount and Density gave
+    when you worked them out, from your own records. Opened from More on My
+    sites."""
+
+    def __init__(self, parent, deposits):
+        super().__init__(parent)
+        self.title("EDSMT - Tonnes table")
+        self.configure(fg_color=VOID)
+        self.geometry("760x420")
+        self.minsize(520, 260)
+        try:
+            self.transient(parent)
+        except Exception:
+            pass
+        lines = TT.table(deposits)
+        self._rows = [[cell[0] for cell in TT.cells(line)] for line in lines]
+        count = sum(line["times"] for line in lines)
+        self.note = ctk.CTkLabel(
+            self, font=F_BODY, text_color=MUTED, anchor="w", justify="left",
+            wraplength=720,
+            text="Its own commodity's tonnes from %d working%s out on record. Amount "
+                 "is what was read first; a few workings out are only a rough guide."
+                 % (count, "" if count == 1 else "s"))
+        self.note.pack(side="top", fill="x", padx=14, pady=(12, 6))
+        foot = ctk.CTkFrame(self, fg_color=RAIL, corner_radius=0)
+        foot.pack(side="bottom", fill="x")
+        tip(ctk.CTkButton(foot, text="Close", width=110, height=32, font=F_STRONG,
+                          **BTN_SECONDARY, command=self.destroy),
+            "Closes this.").pack(side="right", padx=14, pady=10)
+        tip(ctk.CTkButton(foot, text="Save as XLSX...", width=150, height=32, font=F_STRONG,
+                          **BTN_SECONDARY, command=self.export_xlsx),
+            "Saves this table as a spreadsheet.").pack(side="right", pady=10)
+        self.status = ctk.CTkLabel(foot, text="", font=F_SMALL, text_color=DIM, anchor="w")
+        self.status.pack(side="left", padx=14)
+        self.table = NativeTable(self)
+        self.table.pack(side="top", fill="both", expand=True, padx=12, pady=(0, 8))
+        if lines:
+            self.table.show(TT.HEADERS, lines, TT.cells)
+            self.table.bar.grid_forget()     # nothing here acts on a line
+        else:
+            self.table.show_empty("Nothing worked out yet. Each deposit you mark mined "
+                                  "out, with tonnes counted at it, adds a line here.")
+        self.bind("<Escape>", lambda _e: self.destroy())
+
+    def say(self, text, colour=None):
+        self.status.configure(text=text, text_color=colour or DIM)
+
+    def export_xlsx(self):
+        return export_table_file(self, "tonnes table", list(TT.HEADERS), self._rows)
+
+
+class PatchNotesWindow(Popup):
+    """The patch notes of every version, read in the app (1.204): pick a
+    version, read what changed in it. The words are the notes file shipped
+    with EDSMT, laid out by patchnotes.py; the banner, the strips and the
+    Beta tags are notesart.py's, the look every app's notes have. The words
+    are there at once and the pictures are drawn into their places after, one
+    at a time. Opened from the welcome window."""
+
+    def __init__(self, app, version=None):
+        super().__init__(app)
+        self.app = app
+        self.title("EDSMT - " + PTN.TITLE)
+        self.configure(fg_color=VOID)
+        self.geometry("720x700")
+        self.minsize(440, 320)
+        try:
+            self.transient(app)      # never behind the main window
+        except Exception:
+            pass
+        self.fonts = shipped_file("fonts")
+        self.looks = NA.ready(self.fonts)     # without the drawing library: plain words
+        # The two themes made to be read more easily keep their own colours,
+        # with no pictures behind the words.
+        self.look = NA.DESIGN
+        if attr(app, "theme_worn", "") in ("contrast", "colourblind"):
+            self.look = NA.theme_look(VOID, ORANGE, AMBER, TEXT, MUTED, FAINT)
+        self._art = {}        # an embedded picture's name -> what it shows
+        self._photos = {}     # and the picture, held for as long as it is shown
+        self._marks, self._title_fonts = {}, {}
+        self._to_draw = []
+        self._drawing = self._fitting = self._fitted = None
+        self.notes = PTN.read(shipped_file("CHANGELOG.md"))
+        self.versions = PTN.versions(self.notes)
+        top = ctk.CTkFrame(self, fg_color="transparent")
+        top.pack(side="top", fill="x", padx=14, pady=(12, 4))
+        ctk.CTkLabel(top, text="Version", font=F_BODY, text_color=TEXT,
+                     anchor="w").pack(side="left")
+        self.picker = tip(ctk.CTkComboBox(top, width=140, height=30, font=F_BODY,
+                                          state="readonly", values=self.versions or [""],
+                                          command=self.show, **BOX),
+                          "Every version EDSMT has notes for, newest first.")
+        self.picker.pack(side="left", padx=(8, 8))
+        self.older_button = tip(ctk.CTkButton(top, text="Older", width=80, height=30,
+                                              font=F_STRONG, **BTN_SECONDARY,
+                                              command=lambda: self.step(1)),
+                                "The version before this one.")
+        self.older_button.pack(side="left")
+        self.newer_button = tip(ctk.CTkButton(top, text="Newer", width=80, height=30,
+                                              font=F_STRONG, **BTN_SECONDARY,
+                                              command=lambda: self.step(-1)),
+                                "The version after this one.")
+        self.newer_button.pack(side="left", padx=(6, 0))
+        foot = ctk.CTkFrame(self, fg_color=RAIL, corner_radius=0)
+        foot.pack(side="bottom", fill="x")
+        tip(ctk.CTkButton(foot, text="Close", width=110, height=32, font=F_STRONG,
+                          **BTN_SECONDARY, command=self.destroy),
+            "Closes this.").pack(side="right", padx=14, pady=10)
+        tip(ctk.CTkButton(foot, text="On the web", width=120, height=32, font=F_STRONG,
+                          **BTN_SECONDARY, command=lambda: open_link(WL.CHANGELOG_URL)),
+            "The same notes in your browser.").pack(side="left", padx=14, pady=10)
+        self.box = ctk.CTkTextbox(self, font=F_READOUT, wrap="word",
+                                  **dict(TEXTBOX, fg_color=NA.hex_of(self.look.ground)))
+        self.box.pack(side="top", fill="both", expand=True, padx=14, pady=(4, 8))
+        self.box.tag_config("head", foreground=NA.hex_of(self.look.orange))
+        self.box.tag_config("title", foreground=NA.hex_of(self.look.pale))
+        self.box.tag_config("dim", foreground=DIM)
+        self.box.bind("<Configure>", self._resized)
+        self.shown = ""
+        self.bind("<Escape>", lambda _e: self.destroy())
+        wanted = str(version or SHOWN_VERSION)
+        self.show(wanted if wanted in self.versions
+                  else (self.versions[0] if self.versions else ""))
+
+    def show(self, version=None):
+        """Put one version's notes in the box."""
+        version = str(version or "")
+        self.shown = version
+        found = PTN.pieces(self.notes, version) if version else []
+        box = self.box
+        self._stop_drawing()
+        box.configure(state="normal")
+        box.delete("1.0", "end")
+        self._art, self._photos, self._fitted = {}, {}, None
+        if not self.versions:
+            box.insert("end", PTN.NOTHING, "dim")
+        elif not found:
+            box.insert("end", PTN.EMPTY, "dim")
+        for kind, value in PTN.layout(found, self.versions, version):
+            if kind == "banner":
+                self._place(kind, value, " ".join(p for p in (value["version"], value["line"]) if p), "art")
+                if not self.looks and value["line"]:
+                    box.insert("end", value["line"], "art")
+                box.insert("end", "\n", "art")
+            elif kind == "strip":
+                words = " - ".join(p for p in (value["title"].upper(), value["detail"]) if p)
+                if not self._place(kind, value, words, "art"):
+                    box.insert("end", "\n" + words, ("art", "head"))
+                box.insert("end", "\n", "art")
+            elif kind == "point":
+                # A point of one sentence has the space under it that a body has.
+                line = "point" if value["title"] and value["text"] else "alone"
+                if not self._place("fixed" if value["fixed"] else "notch", None, "", line):
+                    box.insert("end", "\u2022", line)
+                box.insert("end", "\t", line)
+                if value["title"]:
+                    box.insert("end", value["title"], (line, "title"))
+                    self._tag_beta(value["tag"], line)
+                    if value["text"]:
+                        box.insert("end", "\n\t" + value["text"], "body")
+                else:
+                    box.insert("end", value["text"], line)
+                    self._tag_beta(value["tag"], line)
+                box.insert("end", "\n", "body")
+            else:
+                if value["tag"]:
+                    self._tag_beta(True, "lead", before=True)
+                box.insert("end", value["text"] + "\n", "lead")
+        box.configure(state="disabled")
+        box.yview_moveto(0.0)
+        self._fit_art()
+        if version in self.versions:
+            self.picker.set(version)
+            at = self.versions.index(version)
+            self.newer_button.configure(state="normal" if at > 0 else "disabled")
+            self.older_button.configure(
+                state="normal" if at < len(self.versions) - 1 else "disabled")
+        else:
+            self.newer_button.configure(state="disabled")
+            self.older_button.configure(state="disabled")
+        return found
+
+    def step(self, by):
+        """The version `by` places older (1) or newer (-1) than the one shown."""
+        if self.shown not in self.versions:
+            return None
+        at = self.versions.index(self.shown) + by
+        if 0 <= at < len(self.versions):
+            return self.show(self.versions[at])
+        return None
+
+    def _place(self, kind, value, words, line):
+        """Room for one picture at the end of the box; it is drawn later.
+        False when there are no pictures to be had."""
+        if not self.looks:
+            return False
+        name = self.box._textbox.image_create("end", align="center",
+                                              name="art%d" % len(self._art))
+        self.box._textbox.tag_add(line, name)      # the line's margins are its first thing's
+        self._art[name] = (kind, value, words)
+        return True
+
+    def _tag_beta(self, tagged, line, before=False):
+        """The Beta tag beside the words it is about."""
+        if not tagged:
+            return
+        self.box.insert("end", "" if before else " ", line)
+        if not self._place("tag", None, BTA.MARK, line):
+            self.box.insert("end", BTA.MARK, (line, "head"))
+        self.box.insert("end", " " if before else "", line)
+
+    def _resized(self, _event=None):
+        """The box has a new size: the first one is worn at once, those of a
+        window being dragged once it rests."""
+        if self._fitted is None:
+            self._fit_art()
+        elif self._fitting is None:
+            self._fitting = self.after(80, self._fit_art)
+
+    def text_sized(self, was):
+        super().text_sized(was)
+        self._resized()
+
+    def _fit_art(self):
+        """Margins, marks and the room for each picture at the box's size and
+        the text size as they are now; the pictures themselves follow."""
+        if self._fitting is not None:
+            self.after_cancel(self._fitting)
+            self._fitting = None
+        scale = float(self.box._get_widget_scaling())
+        text = self.box._textbox
+        # Short of the scroll bar whether it shows or not: it comes and goes
+        # with the length, and the pictures must not follow it.
+        width = self.box.winfo_width() - int(round(20 * scale)) - 10
+        size = (width, self.box.winfo_height(), scale)
+        if self.box.winfo_width() < 50 or size == self._fitted:
+            return
+        self._fitted = size
+        self._stop_drawing()
+        # A new font for a new size: changing one in use makes the toolkit lay
+        # every window of the app out again.
+        high = int(round(F_READOUT[1] * scale))
+        if high not in self._title_fonts:
+            self._title_fonts[high] = tkfont.Font(root=self, family=FONT, weight="bold", size=-high)
+        text.tag_configure("title", font=tk_font(F_READOUT, text))
+
+        def px(value):
+            return int(round(value * scale))
+        tall = max(8, self._title_fonts[high].metrics("linespace"))
+        indent = tall + px(8)
+        for tag, over, under, left in (("art", 0, px(8), 0), ("lead", px(2), px(6), 0),
+                                       ("point", px(5), 0, 0),
+                                       ("alone", px(5), px(5), 0), ("body", px(1), px(5), 0)):
+            text.tag_configure(tag, spacing1=over, spacing3=under, lmargin1=left,
+                               lmargin2=indent if tag in ("point", "alone", "body") else 0, tabs=(indent,))
+        if not self.looks:
+            return
+        try:
+            from PIL import ImageTk
+            if tall not in self._marks:
+                self._marks[tall] = dict(
+                    (kind, ImageTk.PhotoImage(image, master=self)) for kind, image in (
+                        ("tag", NA.beta_mark(tall, self.fonts, self.look)),
+                        ("fixed", NA.tick_mark(tall, self.look)),
+                        ("notch", NA.notch_mark(tall, self.look))))
+            unit = self._unit = NA.unit(width, scale, self.box.winfo_height() * 0.5)
+            for name, (kind, value, _words) in self._art.items():
+                photo = self._marks[tall].get(kind)
+                if photo is None:
+                    room = (NA.banner_size(width, unit, self.fonts, value["line"]) if kind == "banner"
+                            else NA.strip_size(width, unit, self.fonts, value["detail"]))
+                    photo = self._photos[name] = ImageTk.PhotoImage("RGB", room, master=self)
+                    self._to_draw.append(name)
+                text.image_configure(name, image=photo)
+        except Exception as exc:
+            self._plain(exc)
+            return
+        if self._to_draw:
+            self._drawing = self.after(1, self._draw_next)
+
+    def _draw_next(self):
+        """Draw one picture into its place, then let the window breathe."""
+        self._drawing = None
+        name = self._to_draw.pop(0)
+        kind, value, _words = self._art[name]
+        width = self._fitted[0]
+        try:
+            if kind == "banner":
+                image = NA.banner(width, self._unit, self.fonts, IMAGES_DIR, APP_NAME, value["version"],
+                                  value["stops"], value["at"], value["line"], self.look)
+            else:
+                image = NA.strip(width, self._unit, self.fonts, IMAGES_DIR, value["title"],
+                                 value["detail"], value["stops"], value["at"], self.look)
+            self._photos[name].paste(image)
+        except Exception as exc:
+            self._plain(exc)
+            return
+        if self._to_draw:
+            self._drawing = self.after(1, self._draw_next)
+
+    def _stop_drawing(self):
+        if self._drawing is not None:
+            self.after_cancel(self._drawing)
+        self._drawing, self._to_draw = None, []
+
+    def _plain(self, exc):
+        """A picture could not be made: the same notes in plain words."""
+        self.app.trouble("The patch notes' pictures", exc)
+        self.looks = False
+        self.show(self.shown)
+
+    def drawn(self):
+        """Whether every picture is in its place."""
+        return self._fitted is not None and not self._to_draw
+
+    def text_shown(self):
+        """Every word in the box, those on the pictures too, for the tests."""
+        out = []
+        for kind, value, _at in self.box._textbox.dump("1.0", "end", text=True, image=True):
+            out.append(self._art[value][2] if kind == "image" else value.replace("\t", ""))
+        return "".join(out).strip()
+
+
+class VisitedWindow(Popup):
     """Visited, not updated (1.10042): the deposits you drove onto and did
     not answer "Still there? UPDATE or MINED OUT" for, each with Still there,
     Mined out and Skip. A row says which deposit it is - what is recorded for
@@ -20336,6 +27724,10 @@ class VisitedWindow(ctk.CTkToplevel):
     def __init__(self, app):
         super().__init__(app)
         self.app = app
+        try:
+            self.transient(app)      # 1.204: never behind the main window
+        except Exception:
+            pass
         self.title("EDSMT - Visited, not updated")
         self.configure(fg_color=VOID)
         self.geometry("760x440")
@@ -20409,13 +27801,18 @@ class VisitedWindow(ctk.CTkToplevel):
             self._buttons.append(("Show", show))
             text = ctk.CTkFrame(line, fg_color="transparent")
             text.pack(side="left", fill="x", expand=True, padx=10, pady=6)
+            said = []
             for number, words_line in enumerate(words):
                 if number == 0:
-                    ctk.CTkLabel(text, text=words_line, font=F_BODY, text_color=TEXT,
-                                 anchor="w", justify="left").pack(fill="x")
+                    label = ctk.CTkLabel(text, text=words_line, font=F_BODY, text_color=TEXT,
+                                         anchor="w", justify="left")
                 else:
-                    ctk.CTkLabel(text, text=words_line, font=F_SMALL, text_color=MUTED,
-                                 anchor="w", justify="left").pack(fill="x")
+                    label = ctk.CTkLabel(text, text=words_line, font=F_SMALL, text_color=MUTED,
+                                         anchor="w", justify="left")
+                label.pack(fill="x")
+                said.append(label)
+            # The buttons take the right of the row, so a long line wraps.
+            wrap_to(text, said)
 
     def _here(self):
         """Where the commander is now, for "from you" - None when not known."""
@@ -20456,7 +27853,7 @@ class VisitedWindow(ctk.CTkToplevel):
             self.refresh()
 
 
-class TidyWindow(ctk.CTkToplevel):
+class TidyWindow(Popup):
     """Tidy my finds (1.202): your own doubles - the same commodity on one
     spot, in your records or on the community map under your name - each with
     what it will be merged into and a Merge button, and Merge all. A small
@@ -20465,6 +27862,10 @@ class TidyWindow(ctk.CTkToplevel):
     def __init__(self, app):
         super().__init__(app)
         self.app = app
+        try:
+            self.transient(app)      # 1.204: never behind the main window
+        except Exception:
+            pass
         self.title("EDSMT - Tidy my finds")
         self.configure(fg_color=VOID)
         self.geometry("760x420")
@@ -20543,7 +27944,7 @@ class TidyWindow(ctk.CTkToplevel):
             self.refresh()
 
 
-class WelcomeWindow(ctk.CTkToplevel):
+class WelcomeWindow(Popup):
     """Welcome to EDSMT (1.10040, #309) - and what happens to a find.
 
     Opens by itself on the first start of each new version until "Don't
@@ -20572,7 +27973,9 @@ class WelcomeWindow(ctk.CTkToplevel):
         self.configure(fg_color=VOID)
         self.transient(app)
         if screen is None:
-            screen = (self.winfo_screenwidth(), self.winfo_screenheight())
+            # Divided by the text size: the words take that much more room.
+            screen = [side and side / text_scale() for side in (
+                self.winfo_screenwidth(), self.winfo_screenheight())]
         self.size_wanted = WL.welcome_size(*screen)
         width, height = self.size_wanted
         try:
@@ -20656,6 +28059,20 @@ class WelcomeWindow(ctk.CTkToplevel):
             ctk.CTkLabel(line, text=words, font=F_BODY, text_color=TEXT, anchor="w",
                          justify="left", wraplength=max(260, wrap - 230)).pack(fill="x", anchor="w")
             self.first_steps.append((title, target))
+        # 1.204: each part of Settings, with a button that opens it there.
+        hud_header(body, WL.CUSTOMISE_TITLE, padx=16, pady=(10, 4))
+        self.customise = []
+        for title, tab, words in WL.CUSTOMISE:
+            line = ctk.CTkFrame(body, fg_color="transparent")
+            line.pack(fill="x", padx=16, pady=(0, 6))
+            tip(ctk.CTkButton(line, text="Open " + tab, width=170, height=32, font=F_STRONG,
+                              **BTN_SECONDARY, command=lambda t=tab: self.open_settings(t)),
+                words).pack(side="right", padx=(10, 0))
+            ctk.CTkLabel(line, text=title, font=F_STRONG, text_color=AMBER,
+                         anchor="w").pack(fill="x", anchor="w")
+            ctk.CTkLabel(line, text=words, font=F_BODY, text_color=TEXT, anchor="w",
+                         justify="left", wraplength=max(260, wrap - 230)).pack(fill="x", anchor="w")
+            self.customise.append((title, tab))
         # 1.202: what happens by itself and what needs a press, one site.
         walk = ctk.CTkFrame(body, fg_color="transparent")
         walk.pack(fill="x", padx=16, pady=(0, 6))
@@ -20677,9 +28094,16 @@ class WelcomeWindow(ctk.CTkToplevel):
         tip(ctk.CTkButton(notes, text="Full patch notes", width=160, height=32,
                           font=F_STRONG, **BTN_SECONDARY,
                           command=lambda: open_link(WL.CHANGELOG_URL)),
-            "Every change in every version.").pack(side="left")
+            "Every change in every version, in your browser.").pack(side="left")
+        # 1.204: the same notes inside the app, a version at a time.
+        self.earlier_button = tip(
+            ctk.CTkButton(notes, text="Earlier versions", width=160, height=32,
+                          font=F_STRONG, **BTN_SECONDARY,
+                          command=lambda: self.app.open_patch_notes()),
+            "What changed in this version and each one before it, read here.")
+        self.earlier_button.pack(side="left", padx=(8, 0))
         ctk.CTkLabel(notes, anchor="w", justify="left", text_color=DIM, font=F_BODY,
-                     wraplength=max(240, wrap - 190),
+                     wraplength=max(240, wrap - 360),
                      text="Worth a read after each update: they say what moved "
                           "and what is new in Settings.").pack(
                               side="left", fill="x", padx=(10, 0))
@@ -20822,10 +28246,10 @@ class WelcomeWindow(ctk.CTkToplevel):
         except Exception:
             pass        # a picture is never a reason for the window to fail
 
-    def open_settings(self):
+    def open_settings(self, tab=None):
         """CHECK THE SETTINGS' button: closed as Get Started closes it, and
-        Settings opens in place of the tour."""
-        return self.answer(True, settings=True)
+        Settings opens in place of the tour - on `tab` when one is named."""
+        return self.answer(True, settings=True, tab=tab)
 
     def open_site_walk(self):
         """A site from landing to leaving: opened beside this window, which
@@ -20836,9 +28260,11 @@ class WelcomeWindow(ctk.CTkToplevel):
         """A useful link: the page in the browser, or Quick start's tour."""
         if target == WL.TOUR:
             return self.answer(True, tour=True)
+        if target == WL.REPORT:
+            return self.app.send_report("problem")
         return open_link(target)
 
-    def answer(self, wanted, tour=False, settings=False):
+    def answer(self, wanted, tour=False, settings=False, tab=None):
         """Get Started, the close box, Quick start or Open Settings: the tick
         is kept if it is ticked, the window goes, and the tour follows -
         straight away for Quick start, once by itself on a first start -
@@ -20851,7 +28277,7 @@ class WelcomeWindow(ctk.CTkToplevel):
             self.destroy()
             try:
                 if settings:
-                    self.app.after(50, self.app.open_settings)
+                    self.app.after(50, lambda: self.app.open_settings(tab))
                 elif tour:
                     self.app.start_tour(force=True)
                 else:
@@ -20861,7 +28287,7 @@ class WelcomeWindow(ctk.CTkToplevel):
                 pass
 
 
-class VoiceQuestionWindow(ctk.CTkToplevel):
+class VoiceQuestionWindow(Popup):
     """Do you want EDSMT to speak? (1.10042, G6): Yes, No or Choose a voice,
     put once before any voice is heard. Closing the window with its close box
     is an answer that leaves the voice as it was; closing EDSMT is not an
@@ -20909,7 +28335,11 @@ class VoiceQuestionWindow(ctk.CTkToplevel):
                 self.app.after(50, self.then)
 
 
-class EditLocationWindow(ctk.CTkToplevel):
+# What the signal window's tick list says with nothing ticked.
+SEEN_NONE = "None"
+
+
+class EditLocationWindow(Popup):
     """Correct or remove a mining location signal.
 
     F9 is pressed with the game in front of you and the signal number comes
@@ -20999,13 +28429,53 @@ class EditLocationWindow(ctk.CTkToplevel):
                                      **TEXTBOX)
         self.offers.pack(fill="x", padx=12)
         self.offers.insert("1.0", ", ".join(app.store.offered(row)))
+        seen_row = ctk.CTkFrame(body_frame, fg_color="transparent")
+        seen_row.pack(fill="x", padx=12, pady=(6, 0))
+        ctk.CTkLabel(seen_row, text="Tick seen", width=86, anchor="w",
+                     font=F_BODY, text_color=TEXT).pack(side="left")
+        known = [SEEN_NONE] + list(SV.KNOWN_COMMODITIES)
+        self.seen = tip(ctk.CTkComboBox(seen_row, values=known, font=F_BODY, height=30, **BOX),
+                        "Tick every material you have seen here; each goes into the list above.")
+        self.seen.pack(side="left", fill="x", expand=True)
+        Suggest(self.seen, known, on_pick=self.seen_ticked, multi=True, none=SEEN_NONE)
+        self.sync_seen(app.store.offered(row))
+        self.offers.bind("<KeyRelease>", lambda _e: self.sync_seen())
         ctk.CTkLabel(body_frame,
                      text="Comma separated, as the game names them. Blank is "
                           "fine - plenty of signals never list anything.",
                      font=F_SMALL, text_color=DIM, justify="left",
                      wraplength=440,
                      anchor="w").pack(fill="x", padx=12, pady=(6, 12))
-        fit_to_content(self, 500, 460)
+        fit_to_content(self, 500, 500)
+
+    def listed(self):
+        """The names in "What it offers", as typed."""
+        text = self.offers.get("1.0", "end").replace("\n", ",")
+        return [part.strip() for part in text.split(",") if part.strip()]
+
+    def sync_seen(self, parts=None):
+        """The tick list shows what "What it offers" already holds."""
+        known = {SV.fold(name): name for name in SV.KNOWN_COMMODITIES}
+        names = [known.get(SV.fold(SV.canonical(part) or part))
+                 for part in (self.listed() if parts is None else parts)]
+        names = list(dict.fromkeys(name for name in names if name))
+        self.seen.set(pick_text(names, SEEN_NONE))
+        self.seen.suggest._ticked = names
+
+    def seen_ticked(self, _value=None):
+        """A tick or an untick, carried into the list. A name the tick list
+        does not know stays as it was typed."""
+        picked = {SV.fold(name): name for name in self.seen.suggest.picked()}
+        known = {SV.fold(name) for name in SV.KNOWN_COMMODITIES}
+        kept, held = [], set()
+        for part in self.listed():
+            mark = SV.fold(SV.canonical(part) or part)
+            if mark not in known or mark in picked:
+                kept.append(part)
+                held.add(mark)
+        kept += [name for mark, name in picked.items() if mark not in held]
+        self.offers.delete("1.0", "end")
+        self.offers.insert("1.0", ", ".join(kept))
 
     def save(self):
         wanted = self.number.get().strip()
@@ -21040,7 +28510,7 @@ class EditLocationWindow(ctk.CTkToplevel):
         self.status.configure(text=text, text_color=colour)
 
 
-class RigEditWindow(ctk.CTkToplevel):
+class RigEditWindow(Popup):
     """One rig, opened by double-clicking its square on the map (1.10034):
     what it is mining, put right, or the rig picked up."""
 
@@ -21090,7 +28560,7 @@ class RigEditWindow(ctk.CTkToplevel):
 RANGE_UNITS = ["auto", "m", "km"]
 
 
-class RangeMarkWindow(ctk.CTkToplevel):
+class RangeMarkWindow(Popup):
     """FROM RANGE (1.10035, #197): a deposit you can see, marked where it is.
 
     A bearing and a distance from where the Rhino is now. What the deposit is
@@ -21185,7 +28655,134 @@ class RangeMarkWindow(ctk.CTkToplevel):
         self.status.configure(text=text, text_color=colour)
 
 
-class EditWindow(ctk.CTkToplevel):
+# >>> 1.204 Y row 453
+class BearingWindow(Popup):
+    """A signal's centre from the bearing and distance to it: two boxes."""
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.app = app
+        self.title("EDSMT - Signal from a bearing")
+        self.configure(fg_color=VOID)
+        self.transient(app)
+        self.status = ctk.CTkLabel(self, text="", font=F_SMALL, text_color=AMBER,
+                                   anchor="w", justify="left", wraplength=360)
+        self.status.pack(side="bottom", fill="x", padx=14, pady=(0, 8))
+        buttons = ctk.CTkFrame(self, fg_color="transparent")
+        buttons.pack(side="bottom", fill="x", padx=12, pady=(0, 6))
+        tip(ctk.CTkButton(buttons, text="Log it", width=110, height=32, font=F_STRONG,
+                          **BTN_PRIMARY, command=self.go),
+            "Logs the signal at that bearing and distance.").pack(side="left")
+        tip(ctk.CTkButton(buttons, text="Cancel", width=90, height=32, font=F_STRONG,
+                          **BTN_SECONDARY, command=self.destroy),
+            "Closes without logging anything.").pack(side="right")
+        body = ctk.CTkFrame(self, fg_color=PANEL, corner_radius=0)
+        body.pack(fill="both", expand=True, padx=12, pady=(12, 6))
+        bracket(body, colour=ORANGE)
+        hud_header(body, "Signal from a bearing", padx=12, pady=(14, 4))
+        ctk.CTkLabel(body, text="Read the bearing and distance to the signal now, "
+                                "from where you are.", font=F_SMALL, text_color=DIM,
+                     justify="left", anchor="w", wraplength=360).pack(
+            fill="x", padx=12, pady=(2, 6))
+        self.boxes = []
+        for label, hint in (("Bearing", "0 to 360"), ("Distance", "1.2 km or 850 m")):
+            row = ctk.CTkFrame(body, fg_color="transparent")
+            row.pack(fill="x", padx=12, pady=4)
+            ctk.CTkLabel(row, text=label, width=86, anchor="w", font=F_BODY,
+                         text_color=TEXT).pack(side="left")
+            box = ctk.CTkEntry(row, height=30, font=F_BODY, placeholder_text=hint, **ENTRY)
+            box.pack(side="left", fill="x", expand=True)
+            box.bind("<Return>", lambda _e: self.go())
+            box.bind("<KP_Enter>", lambda _e: self.go())
+            self.boxes.append(box)
+        self.bind("<Escape>", lambda _e: self.destroy())
+        self.after(100, self.boxes[0].focus_set)
+        fit_to_content(self, 400, 260)
+
+    def go(self):
+        if self.app.signal_from_bearing(self.boxes[0].get(), self.boxes[1].get(),
+                                        tell=lambda words: self.status.configure(text=words)):
+            self.destroy()
+# <<< 1.204 Y row 453
+
+
+class AddSiteWindow(Popup):
+    """A mining location and its materials, typed in from anywhere (1.204)."""
+
+    def __init__(self, app, on_added=None):
+        super().__init__(app)
+        self.app, self.on_added = app, on_added
+        self.title("EDSMT - Add a location")
+        self.configure(fg_color=VOID)
+        self.transient(app)
+        self.status = ctk.CTkLabel(self, text="", font=F_SMALL, text_color=AMBER,
+                                   anchor="w", justify="left", wraplength=440)
+        self.status.pack(side="bottom", fill="x", padx=14, pady=(0, 8))
+        buttons = ctk.CTkFrame(self, fg_color="transparent")
+        buttons.pack(side="bottom", fill="x", padx=12, pady=(0, 6))
+        tip(ctk.CTkButton(buttons, text="Add it", width=110, height=32, font=F_STRONG,
+                          **BTN_PRIMARY, command=self.go),
+            "Puts the location in My sites.").pack(side="left")
+        tip(ctk.CTkButton(buttons, text="Cancel", width=90, height=32, font=F_STRONG,
+                          **BTN_SECONDARY, command=self.destroy),
+            "Closes without adding anything.").pack(side="right")
+        body = ctk.CTkFrame(self, fg_color=PANEL, corner_radius=0)
+        body.pack(fill="both", expand=True, padx=12, pady=(12, 6))
+        bracket(body, colour=ORANGE)
+        hud_header(body, "Add a location", padx=12, pady=(14, 4))
+        ctk.CTkLabel(body, text="For a mining location you know of and are not at. It is "
+                                "kept as \"no position yet\" until you log the signal "
+                                "standing in it. With its signal number, the materials "
+                                "go to the community map as seen, with your CMDR name.",
+                     font=F_SMALL, text_color=DIM,
+                     justify="left", anchor="w", wraplength=440).pack(
+            fill="x", padx=12, pady=(2, 6))
+        system, _on = app.here()
+        self.boxes = {}
+        for name, label, hint, start in (
+                ("system", "System", "as the game shows it", system),
+                ("body", "Body", "the whole name, or A 1", ""),
+                ("number", "Signal number", "blank = the next one free", ""),
+                ("names", "Materials", "", ""),
+                ("position", "Position", "leave blank, or 21.40, -63.89", "")):
+            row = ctk.CTkFrame(body, fg_color="transparent")
+            row.pack(fill="x", padx=12, pady=4)
+            ctk.CTkLabel(row, text=label, width=110, anchor="w", font=F_BODY,
+                         text_color=TEXT).pack(side="left")
+            if name == "names":
+                known = [SEEN_NONE] + list(SV.KNOWN_COMMODITIES)
+                box = tip(ctk.CTkComboBox(row, values=known, font=F_BODY, height=30, **BOX),
+                          "Tick every material the location is said to hold.")
+                box.set(SEEN_NONE)
+                Suggest(box, lambda typed: [SEEN_NONE] + SV.matches(SV.KNOWN_COMMODITIES, typed),
+                        multi=True, none=SEEN_NONE)
+            else:
+                box = ctk.CTkEntry(row, height=30, font=F_BODY, placeholder_text=hint, **ENTRY)
+                if start:
+                    box.insert(0, start)
+                box.bind("<Return>", lambda _e: self.go())
+                box.bind("<KP_Enter>", lambda _e: self.go())
+            box.pack(side="left", fill="x", expand=True)
+            self.boxes[name] = box
+        self.bind("<Escape>", lambda _e: self.destroy())
+        self.after(100, self.boxes["body" if system else "system"].focus_set)
+        fit_to_content(self, 480, 400)
+
+    def go(self):
+        names = self.boxes["names"].get()
+        row = self.app.add_site(self.boxes["system"].get(), self.boxes["body"].get(),
+                                self.boxes["number"].get(), "" if names == SEEN_NONE else names,
+                                self.boxes["position"].get(),
+                                tell=lambda words: self.status.configure(text=words))
+        if row is None:
+            return
+        done = self.on_added
+        self.destroy()
+        if done is not None:
+            done(row)
+
+
+class EditWindow(Popup):
     """Correct a deposit after the fact.
 
     Marking a deposit is one keypress with the game in front of you, which is
@@ -21261,6 +28858,8 @@ class EditWindow(ctk.CTkToplevel):
                   deposit.get("amount", ""))
         self._row(body, "density", "Density", [""] + DENSITY_LEVELS,
                   deposit.get("density", ""))
+        self._row(body, "terrain", "Terrain", [""] + list(SV.TERRAIN_TIERS),
+                  deposit.get("terrain", ""))
 
         note_row = ctk.CTkFrame(body, fg_color="transparent")
         note_row.pack(fill="x", padx=12, pady=4)
@@ -21272,7 +28871,7 @@ class EditWindow(ctk.CTkToplevel):
         if deposit.get("notes"):
             self.notes.insert("1.0", deposit["notes"])
         chain_tab([self.boxes[k] for k in ("location", "commodity", "rigs",
-                                           "amount", "density")])
+                                           "amount", "density", "terrain")])
 
         ctk.CTkLabel(body, text="Every box is typeable. A commodity the game "
                                "named that is not in the list still goes in.",
@@ -21303,18 +28902,11 @@ class EditWindow(ctk.CTkToplevel):
         changes = {key: box.get().strip() for key, box in self.boxes.items()}
         changes["notes"] = self.notes.get("1.0", "end").strip()
 
-        if not changes["location"]:
-            return self.say("A deposit has to belong to a signal.", RED)
-        if changes["rigs"]:
-            try:
-                rigs = int(float(changes["rigs"]))
-            except ValueError:
-                return self.say("Rigs must be a number, or blank.", RED)
-            if not 0 <= rigs <= SITE_RIGS:
-                return self.say("A site takes up to %d rigs." % SITE_RIGS, RED)
-            changes["rigs"] = str(rigs)
-        if changes["commodity"]:
-            changes["commodity"] = SV.remember(changes["commodity"])
+        # >>> 1.204 Y row 453
+        changes, why = DE.check(changes, SITE_RIGS, SV.remember)
+        if why:
+            return self.say(why, RED)
+        # <<< 1.204 Y row 453
 
         if self.app.deposit_edited(self.deposit_id, changes):
             self.destroy()
@@ -21584,7 +29176,7 @@ class Suggest:
         except Exception:
             pass
         self.listbox = tk.Listbox(
-            self.popup, bg=PANEL, fg=TEXT, font=F_BODY, bd=1,
+            self.popup, bg=PANEL, fg=TEXT, font=tk_font(F_BODY, self.popup), bd=1,
             relief="solid", highlightthickness=1, highlightcolor=ORANGE,
             highlightbackground=RULE, selectbackground=ORANGE,
             selectforeground=VOID, activestyle="none", exportselection=False,
@@ -21994,8 +29586,8 @@ def mini_button(parent, text, command, primary=False):
         (BTN_PRIMARY if primary else BTN_SECONDARY)
     colour = style.get("fg_color") or STEEL
     hover = style.get("hover_color") or RULE
-    label = tk.Label(parent, text=text, font=F_MICRO, bg=colour,
-                     fg=style.get("text_color") or AMBER, padx=7, pady=1,
+    label = tk.Label(parent, text=text, font=tk_font(F_MICRO, parent), bg=colour,
+                     fg=style.get("text_color") or AMBER, padx=grown(7), pady=1,
                      bd=0, cursor="hand2")
     label.bind("<Button-1>", lambda _event: command())
     label.bind("<Enter>", lambda _event: label.configure(bg=hover))
@@ -22015,6 +29607,9 @@ def cell_full(cell):
 # A scrollbar decision settles within this many rounds, and a bar shown and
 # hidden SCROLL_FLIPS times inside SCROLL_FLIP_S stays shown (1.10037).
 SCROLL_ROUNDS, SCROLL_FLIPS, SCROLL_FLIP_S, SCROLL_RESIZE_PX = 3, 3, 1.5, 40
+
+
+SCROLL_LOOK_MS = 40     # a hidden bar is looked at again after this long
 
 
 class ScrollTable(ctk.CTkFrame):
@@ -22165,18 +29760,28 @@ class ScrollTable(ctk.CTkFrame):
             if bar.winfo_manager():
                 bar.grid_forget()
                 flips.append(now)
-            # Forgotten between being gridded and being drawn, Tk can
-            # leave it on screen anyway. Handing it to the placer and
-            # straight back takes it off for certain.
-            if bar.winfo_ismapped():
-                bar.place(x=0, y=0)
-                bar.place_forget()
+                # Looked at again once the layout under way is done: that
+                # can still draw it, over a row of the table.
+                bar.after(SCROLL_LOOK_MS, lambda: ScrollTable._off_screen(bar))
+            ScrollTable._off_screen(bar)
         elif not bar.winfo_manager():
             bar.grid(**place)
             flips.append(now)
             if len(flips) >= SCROLL_FLIPS:
                 bar._edsmt_sticky = True
         bar._edsmt_flips = flips
+
+    @staticmethod
+    def _off_screen(bar):
+        """A bar that is not wanted, off for certain. Forgotten between being
+        gridded and being drawn, Tk can leave it on screen anyway. Handing it
+        to the placer and straight back takes it off."""
+        try:
+            if bar.winfo_ismapped() and not bar.winfo_manager():
+                bar.place(x=0, y=0)
+                bar.place_forget()
+        except tk.TclError:
+            pass
 
     @staticmethod
     def settle(bar):
@@ -22251,19 +29856,19 @@ def dress_tables(widget):
     except tk.TclError:
         pass
     try:
-        row = int(tkfont.Font(font=F_SMALL).metrics("linespace")) \
-            + 2 * int(SPACE.get("cell_pady", 2)) + 4
+        row = int(measure_font(F_SMALL, widget).metrics("linespace")) \
+            + grown(2 * int(SPACE.get("cell_pady", 2)) + 4)
     except Exception:
-        row = 23
+        row = grown(23)
     style.configure(TABLE_STYLE, background=PANEL, fieldbackground=PANEL,
-                    foreground=TEXT, font=F_SMALL, rowheight=row,
+                    foreground=TEXT, font=tk_font(F_SMALL, widget), rowheight=row,
                     borderwidth=0, relief="flat")
     style.map(TABLE_STYLE, background=[("selected", RULE)],
               foreground=[("selected", AMBER)])
     style.configure(TABLE_STYLE + ".Heading", background=STEEL, foreground=ORANGE,
-                    font=F_SMALL_B, relief="flat", borderwidth=1,
+                    font=tk_font(F_SMALL_B, widget), relief="flat", borderwidth=1,
                     bordercolor=RULE, lightcolor=STEEL, darkcolor=STEEL,
-                    padding=(6, 3))
+                    padding=(grown(6), grown(3)))
     style.map(TABLE_STYLE + ".Heading", background=[("active", RULE)],
               foreground=[("active", AMBER)])
     style.layout(TABLE_STYLE, [("Treeview.treearea", {"sticky": "nswe"})])
@@ -22299,6 +29904,11 @@ class CellTip(Tooltip):
         return self._at[0] + 14, self._at[1] + 18
 
 
+# The rows a table asks for at the least; it takes all the room there is. On
+# a page too short for that many, the page scrolls instead (ToolPage).
+TABLE_LEAST_ROWS = 5
+
+
 class TableTree(ttk.Treeview):
     """The tree view a NativeTable puts its rows in. texts() is what is on
     screen - the headings, then every cell of every row in view."""
@@ -22315,6 +29925,60 @@ class TableTree(ttk.Treeview):
         for item in items:
             out.extend(shown.get(item, ()))
         return out
+
+
+def caption_world(world):
+    """What the map's caption says of the body under us (1.204). A body with
+    no volcanism says nothing of it: a bare "None" read as a fault."""
+    temperature = world.get("temperature_k")
+    volcanism = world.get("volcanism")
+    return [bit for bit in (world.get("planet_class"),
+                            "%sg" % world["gravity"] if world.get("gravity") else "",
+                            "%sK" % int(float(temperature)) if temperature else "",
+                            "" if str(volcanism).lower() == "none" else volcanism) if bit]
+
+
+def shorten_to_fit(button, text, font):
+    """Keep a left-anchored button's words to its width: the start of them
+    and an ellipsis, where the toolkit would cut both ends (1.204). The
+    whole of it is on the tooltip when any is left out."""
+    def fit(_event=None):
+        try:
+            width = button.winfo_width()
+            if width <= 1:
+                return
+            scale = ctk.ScalingTracker.get_widget_scaling(button)
+            # The toolkit draws a button's font in pixels, at the widget scale.
+            measure = tkfont.Font(family=font[0],
+                                  size=-int(round(font[1] * (scale or 1.0)))).measure
+            shown = FIT.elide(text, measure, width - int(18 * (scale or 1.0)))
+            if button.cget("text") != shown:
+                button.configure(text=shown)
+        except Exception:
+            pass
+    try:
+        button.bind("<Configure>", fit, add="+")
+        button.whole_text = text
+        tip(button, text)
+    except Exception:
+        pass
+
+
+def wrap_to(holder, labels):
+    """Keep `labels` wrapped to the width of the frame that holds them (1.204)."""
+    def fit(_event=None):
+        try:
+            width = FIT.wrap_width(holder.winfo_width(),
+                                   ctk.ScalingTracker.get_widget_scaling(holder), 8)
+            for label in labels:
+                if int(label.cget("wraplength")) != width:
+                    label.configure(wraplength=width)
+        except Exception:
+            pass
+    try:
+        holder.bind("<Configure>", fit, add="+")
+    except Exception:
+        pass
 
 
 class NativeTable(tk.Frame):
@@ -22338,7 +30002,7 @@ class NativeTable(tk.Frame):
         self.copy = copy
         self._row_px = dress_tables(self)
         self.tree = TableTree(self, show="headings", selectmode="none",
-                              style=TABLE_STYLE, takefocus=True)
+                              style=TABLE_STYLE, takefocus=True, height=TABLE_LEAST_ROWS)
         self.tree._shown = {}
         self.vbar = ctk.CTkScrollbar(self, orientation="vertical",
                                      command=self.yview, button_color=RULE,
@@ -22348,11 +30012,12 @@ class NativeTable(tk.Frame):
                                      button_hover_color=ORANGE)
         self.tree.configure(xscrollcommand=self._show_h)
         self.bar = tk.Frame(self, bg=PANEL, bd=0)
-        self.bar_label = tip(tk.Label(self.bar, text="", font=F_SMALL, fg=DIM,
+        self.bar_label = tip(tk.Label(self.bar, text="", font=tk_font(F_SMALL, self.bar), fg=DIM,
                                       bg=PANEL, anchor="w"), TABLE_NOTE)
         self.bar_label.pack(side="left", padx=(8, 4), pady=3)
-        self.advice = tk.Label(self, text="", font=F_BODY, fg=DIM, bg=PANEL,
-                               justify="left", anchor="nw", wraplength=820)
+        self.advice = tk.Label(self, text="", font=tk_font(F_BODY, self), fg=DIM, bg=PANEL,
+                               justify="left", anchor="nw", wraplength=grown(820))
+        self.bind("<Configure>", self._wrap_advice, add="+")
         self.tree.grid(row=0, column=0, sticky="nsew")
         self.vbar.grid(row=0, column=1, sticky="ns")
         self.hbar.grid(row=1, column=0, sticky="ew")
@@ -22365,17 +30030,24 @@ class NativeTable(tk.Frame):
         self.tree.tag_configure("own", foreground=ORANGE)
         self.tree.tag_configure("picked", background=RULE, foreground=AMBER)
         self._headers, self._rows, self._widths = [], [], []
+        self._wanted, self._spread_set = [], []
+        self._asked_widths = {}
         self._cells_of = self._actions_of = self._double = self._on_sort = None
-        self._tone_columns = self._own_of = None
+        self._tone_columns = self._own_of = self._note_of = None
         self._sort = (None, False)
         self._cache = {}
         self._offset, self._visible = 0, TABLE_FIRST_ROWS
+        self._lead = None           # the row lead() keeps at the top (1.204)
+        self._lead_keep = None      # rows first..last a short table shows first
         self._items, self._picked, self._anchor, self._focus = [], set(), None, None
         self._heading_px = None
         self._font = None
         self._empty = False
         self._settled_width = None
         self._tip = CellTip(self.tree)
+        # >>> 1.204 Y row 453
+        self.cell_edit = None       # a CellEdit, on a table edited in place
+        # <<< 1.204 Y row 453
         # 1.10042: the window may ask to be told which row is the picked
         # one - on_pick(row or None), once per change.
         self.on_pick, self._told = None, None
@@ -22395,21 +30067,42 @@ class NativeTable(tk.Frame):
         tree.bind("<Control-c>", lambda _e: (self.copy_rows(), "break")[1], add="+")
         tree.bind("<Control-a>", lambda _e: (self.pick_all(), "break")[1], add="+")
 
+    def _wrap_advice(self, event=None):
+        """The words of an empty table stay inside the table (1.204)."""
+        try:
+            width = int(getattr(event, "width", 0) or self.winfo_width())
+            if width > 1:
+                self.advice.configure(wraplength=FIT.wrap_width(width, 1.0, 32))
+        except Exception:
+            pass
+
+    def text_sized(self, _was=1.0):
+        """Another text size: its rows, headings and columns follow."""
+        self._row_px = dress_tables(self)
+        self._heading_px = None
+        self._wrap_advice()
+        if self._headers and self._rows:
+            self._columns(False, dict(self._asked_widths))
+            self._fill()
+            self._paint_bar()
+
     # -- taking delivery ---------------------------------------------------
 
     def show(self, headers, rows, cells, actions=None, double=None,
              sort=(None, False), on_sort=None, widths=None, tone_columns=None,
-             own=None):
+             own=None, note=None):
         """Put a result set in the table. The rows picked before stay picked
         when they are still there; otherwise the first row is. `own`, when
         given, says of a row whether it is the commander's own (1.10042):
-        that row is marked in the accent colour."""
+        that row is marked in the accent colour. `note` gives more to
+        say about the picked row, shown with its buttons."""
         try:
             self._empty = False
             self.advice.grid_forget()
             if not self.tree.winfo_manager():
                 self.tree.grid(row=0, column=0, sticky="nsew")
                 self.bar.grid(row=2, column=0, columnspan=2, sticky="ew")
+            self._lead = None
             before = {id(self._rows[i]) for i in self._picked if i < len(self._rows)}
             focus = (id(self._rows[self._focus]) if self._focus is not None
                      and self._focus < len(self._rows) else None)
@@ -22418,9 +30111,10 @@ class NativeTable(tk.Frame):
             self._cells_of, self._actions_of, self._double = cells, actions, double
             self._on_sort, self._sort = on_sort, tuple(sort or (None, False))
             self._tone_columns, self._own_of = tone_columns, own
+            self._note_of = note
             self._cache = {}
             self._row_px = dress_tables(self)
-            self._font = tkfont.Font(font=F_SMALL)
+            self._font = measure_font(F_SMALL, self)
             where = {id(row): index for index, row in enumerate(self._rows)}
             self._picked = {where[key] for key in before if key in where}
             self._focus = where.get(focus) if focus is not None else None
@@ -22429,7 +30123,8 @@ class NativeTable(tk.Frame):
             if not self._picked and self._focus is not None:
                 self._picked = {self._focus}
             self._anchor = self._focus
-            self._columns(changed, dict(widths or {}))
+            self._asked_widths = dict(widths or {})
+            self._columns(changed, self._asked_widths)
             self._fill()
             self._paint_bar()
         except Exception:
@@ -22450,6 +30145,10 @@ class NativeTable(tk.Frame):
 
     def clear(self):
         """Every row out, the picked ones with them."""
+        # >>> 1.204 Y row 453
+        if attr(self, "cell_edit") is not None:
+            self.cell_edit.close()
+        # <<< 1.204 Y row 453
         self._rows, self._cache = [], {}
         self._picked, self._anchor, self._focus = set(), None, None
         try:
@@ -22570,21 +30269,45 @@ class NativeTable(tk.Frame):
             shown, _full, _tone = self._display(index)
             for column, text in enumerate(shown):
                 texts[column].append(text)
-        bold = tkfont.Font(font=F_SMALL_B)
+        bold = measure_font(F_SMALL_B, self)
         column, reverse = self._sort
-        self._widths = []
+        self._widths, self._wanted = [], []
         for i, cid in enumerate(ids):
             name = str(self._headers[i])
             label = "%s %s" % (name, "v" if reverse else "^") if column == i else name
             self.tree.heading(cid, text=label, anchor="w",
                               command=lambda c=i: self._sorted(c))
-            head = bold.measure(label) + 16
-            most = max(head, int(widths.get(name, CELL_WRAP)))
+            head = bold.measure(label) + grown(16)
+            most = max(head, grown(int(widths.get(name, CELL_WRAP))))
             width = max(head, TV.column_width("", texts[i], self._font.measure,
-                                              least=36, most=most, pad=12))
+                                              least=grown(36), most=most, pad=grown(12)))
             self._widths.append(width)
-            self.tree.column(cid, width=width, minwidth=36,
+            self._wanted.append(max(width, TV.column_width(
+                "", texts[i], self._font.measure, least=grown(36),
+                most=grown(TV.SPARE_MOST), pad=grown(12))))
+            self.tree.column(cid, width=width, minwidth=grown(36),
                              stretch=(i == len(ids) - 1), anchor="w")
+        self._spread_set = list(self._widths)
+        self._spread()
+
+    def _spread(self):
+        """1.204: a cut-off column takes the room the table has to spare.
+        Columns the commander has dragged are left as dragged."""
+        try:
+            room = int(self.tree.winfo_width())
+            if room <= 1 or not self._widths:
+                return
+            live = self._live_widths()
+            if live[:-1] != list(self._spread_set)[:-1]:
+                return
+            widths = TV.share_spare(self._widths, self._wanted, room - 2)
+            for i, width in enumerate(widths[:-1]):
+                self.tree.column("c%d" % i, width=width)
+            if widths[-1] > self._widths[-1] or live[-1] < widths[-1]:
+                self.tree.column("c%d" % (len(widths) - 1), width=widths[-1])
+            self._spread_set = widths
+        except (tk.TclError, ValueError, IndexError):
+            pass
 
     def _fit_rows(self):
         height = int(self.tree.winfo_height())
@@ -22599,13 +30322,18 @@ class NativeTable(tk.Frame):
             except tk.TclError:
                 heading = None
         if heading is None:
-            heading = self._row_px + 6
+            heading = self._row_px + grown(6)
         return TV.visible_rows(height, heading, self._row_px)
 
     def _fill(self):
         """The rows from the first on screen into the tree's few items."""
         total = len(self._rows)
         self._visible = self._fit_rows()
+        if self._lead is not None:
+            self._offset = self._lead
+            if self._lead_keep:
+                first, last = self._lead_keep
+                self._offset = max(self._lead, min(first, last - self._visible + 1))
         self._offset = TV.clamp_offset(self._offset, self._visible, total)
         want = max(0, min(total - self._offset, self._visible + 1))
         try:
@@ -22624,6 +30352,10 @@ class NativeTable(tk.Frame):
         except tk.TclError:
             return
         self._set_vbar()
+        # >>> 1.204 Y row 453
+        if self.cell_edit is not None:
+            self.cell_edit.moved()
+        # <<< 1.204 Y row 453
 
     def _set_vbar(self):
         first, last = TV.fractions(self._offset, self._visible, len(self._rows))
@@ -22639,6 +30371,10 @@ class NativeTable(tk.Frame):
 
     def _show_h(self, low, high):
         ScrollTable._toggle(self.hbar, low, high, dict(row=1, column=0, sticky="ew"))
+        # >>> 1.204 Y row 453
+        if attr(self, "cell_edit") is not None:
+            self.cell_edit.moved()
+        # <<< 1.204 Y row 453
 
     def _resized(self, _event=None):
         try:
@@ -22647,6 +30383,7 @@ class NativeTable(tk.Frame):
                     abs(width - self._settled_width) > SCROLL_RESIZE_PX:
                 ScrollTable.settle(self.hbar)
             self._settled_width = width
+            self._spread()
             if self._fit_rows() != self._visible or len(self._items) < min(
                     len(self._rows), self._visible):
                 self._fill()
@@ -22691,8 +30428,26 @@ class NativeTable(tk.Frame):
             buttons += self.actions_for(self._focus)
             for text, command, primary in buttons:
                 mini_button(self.bar, text, command, primary).pack(side="left", padx=2, pady=3)
+            self._paint_note()
         except Exception:
             pass
+
+    def _paint_note(self):
+        """The window's words on the picked row, one line beside its buttons,
+        so the table keeps its height. A part (a line of the note) too long
+        for the room ends in ... and the whole of it is in the tip."""
+        note = self._note_of(self.focus_row()) if self._note_of is not None else ""
+        if not note:
+            return
+        font, parts = measure_font(F_SMALL, self), note.split("\n")
+        # width=1: the label takes the room left over and never asks for more.
+        label = tk.Label(self.bar, text="     ".join(parts), width=1,
+                         font=tk_font(F_SMALL, self),
+                         fg=TEXT, bg=PANEL, anchor="w", bd=0, pady=0)
+        label.pack(side="left", fill="x", expand=True, padx=(10, 8))
+        label.bind("<Configure>", lambda event: label.configure(
+            text=TV.cut_parts(parts, event.width - 4, font.measure)), add="+")
+        tip(label, note, always=True)
 
     # -- moving about ------------------------------------------------------
 
@@ -22701,6 +30456,7 @@ class NativeTable(tk.Frame):
         total = len(self._rows)
         if not args:
             return TV.fractions(self._offset, self._visible, total)
+        self._lead = None
         try:
             if args[0] == "moveto":
                 self._offset = TV.offset_at(args[1], self._visible, total)
@@ -22724,6 +30480,7 @@ class NativeTable(tk.Frame):
             if int(getattr(event, "state", 0) or 0) & 0x0001:
                 self.tree.xview_scroll(step * 3, "units")
             else:
+                self._lead = None
                 self._offset = TV.scrolled(self._offset, step * TABLE_WHEEL_ROWS,
                                            "units", self._visible, len(self._rows))
                 self._fill()
@@ -22734,13 +30491,23 @@ class NativeTable(tk.Frame):
     def top(self):
         """Back to the top-left, for a fresh result set."""
         try:
-            self._offset = 0
+            self._offset, self._lead = 0, None
             self.tree.xview_moveto(0)
             self._fill()
         except Exception:
             pass
 
+    def lead(self, index, keep=None):
+        """Row `index` at the top, and kept there when the table gets its
+        size, until it is scrolled or a row is picked (1.204). With `keep`,
+        rows first..last: a table too short for them from `index` starts
+        lower, at `first` at most, so that they show."""
+        self._lead = max(0, int(index))
+        self._lead_keep = tuple(keep) if keep else None
+        self._fill()
+
     def scroll_to(self, index):
+        self._lead = None
         self._offset = TV.into_view(index, self._offset, self._visible, len(self._rows))
         self._fill()
 
@@ -22854,6 +30621,11 @@ class NativeTable(tk.Frame):
         index = self._row_at(event)
         if index is None:
             return None
+        # >>> 1.204 Y row 453
+        if self.cell_edit is not None and \
+                self.cell_edit.double_click(index, self._column_at(event.x)):
+            return "break"
+        # <<< 1.204 Y row 453
         return self._run_first(index)
 
     def _menu(self, event):
@@ -22864,9 +30636,16 @@ class NativeTable(tk.Frame):
             self.pick(index)
         try:
             menu = tk.Menu(self, tearoff=0, bg=PANEL, fg=TEXT, activebackground=RULE,
-                           activeforeground=AMBER, font=F_SMALL, bd=1)
+                           activeforeground=AMBER, font=tk_font(F_SMALL, self), bd=1)
             for text, command, _primary in self.actions_for(index):
-                menu.add_command(label=text, command=command)
+                if hasattr(command, "submenu"):
+                    menu.add_cascade(label=text, menu=command.submenu(menu))
+                else:
+                    menu.add_command(label=text, command=command)
+            # >>> 1.204 Y row 453
+            if self.cell_edit is not None:
+                self.cell_edit.add_to(menu, index)
+            # <<< 1.204 Y row 453
             if self.copy is not None:
                 if menu.index("end") is not None:
                     menu.add_separator()
@@ -22886,7 +30665,7 @@ class NativeTable(tk.Frame):
                 return self._tip.point(None, "", event.x_root, event.y_root)
             shown, full = self.cell_text(index, column)
             room = int(self.tree.column("c%d" % column, "width"))
-            text = full if (full != shown or self._font.measure(shown) + 12 > room) else ""
+            text = full if (full != shown or self._font.measure(shown) + grown(12) > room) else ""
             self._tip.point((index, column) if text else None, text,
                             event.x_root, event.y_root)
         except Exception:
@@ -22913,6 +30692,188 @@ class NativeTable(tk.Frame):
         return text
 
 
+# >>> 1.204 Y row 453
+def cell_entry(master, **style):
+    """The box laid over a cell, with the set() Suggest puts a choice with."""
+    box = tk.Entry(master, **style)
+    box.set = lambda text: (box.delete(0, "end"), box.insert(0, str(text)))
+    return box
+
+
+class CellEdit:
+    """One value of a NativeTable's row edited where it is shown.
+
+    `columns` is {column: (name, field, choices or None, on a double-click)},
+    `key(row)` tells a row from the others across a redraw, `value(row,
+    field)` is what the box starts with, and `save(row, field, text)` keeps
+    it and gives back "" or why not. Enter or leaving saves, Escape does not.
+    """
+
+    def __init__(self, table, columns, key, value, save, say):
+        self.table, self.columns, self.key = table, dict(columns), key
+        self.value, self.save, self.say = value, save, say
+        self.current = None     # (row, column, what it held)
+        self.boxes = {}
+        self._bound = False
+
+    def double_click(self, index, column):
+        spec = self.columns.get(column)
+        return bool(spec and spec[3]) and self.open(index, column)
+
+    def add_to(self, menu, index):
+        for column, spec in sorted(self.columns.items()):
+            menu.add_command(label="edit %s here" % spec[0],
+                             command=lambda i=index, c=column: self.open(i, c))
+
+    def box(self, column=None):
+        """The box of `column`, or the one open."""
+        if column is None:
+            column = self.current[1] if self.current else None
+        return self.boxes.get(column)
+
+    def _make(self, column):
+        box = cell_entry(self.table.tree, font=tk_font(F_SMALL, self.table.tree), bg=STEEL, fg=TEXT,
+                        insertbackground=TEXT, selectbackground=ORANGE,
+                        selectforeground=VOID, relief="flat", bd=0,
+                        highlightthickness=1, highlightbackground=ORANGE,
+                        highlightcolor=ORANGE)
+        # Before Suggest's own keys, so Enter and Escape are settled here.
+        for sequence in ("<Return>", "<KP_Enter>"):
+            box.bind(sequence, self._enter, add="+")
+        box.bind("<Escape>", self._escape, add="+")
+        box.bind("<FocusOut>", lambda _e: box.after(200, self._left), add="+")
+        box.bind("<Unmap>", lambda _e: self.commit(leaving=True), add="+")
+        choices = self.columns[column][2]
+        if choices:
+            Suggest(box, choices, on_pick=lambda _v: self.commit())
+        if not self._bound:
+            # A click on something that does not take the keyboard is leaving.
+            self.table.winfo_toplevel().bind("<Button-1>", self._elsewhere, add="+")
+            self._bound = True
+        self.boxes[column] = box
+        return box
+
+    def open(self, index, column):
+        """Put the box over a cell. True when it is there."""
+        self.commit(leaving=True)
+        row = self.table.payload(index)
+        if row is None or column not in self.columns:
+            return False
+        self.table.scroll_to(index)
+        self.table._tip.point(None, "", 0, 0)
+        box = self.box(column) or self._make(column)
+        was = str(self.value(row, self.columns[column][1]))
+        box.set(was)
+        self.current = (row, column, was)
+        if not self._place():
+            self.current = None
+            return False
+        box.select_range(0, "end")
+        box.icursor("end")
+        box.focus_set()
+        return True
+
+    def _place(self):
+        """The box over its row's cell, wherever that is now."""
+        row, column, _was = self.current
+        table = self.table
+        wanted = self.key(row)
+        for slot, item in enumerate(table._items):
+            payload = table.payload(table._offset + slot)
+            if payload is not None and self.key(payload) == wanted:
+                table.tree.update_idletasks()
+                found = table.tree.bbox(item, "c%d" % column)
+                if not found:
+                    return False
+                x, y, width, height = found
+                self.boxes[column].place(x=x, y=y, width=max(width, 90), height=height)
+                return True
+        return False
+
+    def moved(self):
+        """The table was drawn again or scrolled: follow the cell, or if it
+        has gone out of sight, that is leaving it."""
+        try:
+            if self.current is not None and not self._place():
+                self.table.after(1, lambda: self.commit(leaving=True))
+        except tk.TclError:
+            pass
+
+    def close(self):
+        """Away without saving."""
+        if self.current is None:
+            return
+        box, self.current = self.box(), None
+        try:
+            suggest = getattr(box, "suggest", None)
+            if suggest is not None:
+                suggest.hide()
+            box.place_forget()
+        except tk.TclError:
+            pass
+
+    def commit(self, leaving=False):
+        """Keep what is in the box. A value that is refused leaves the box
+        up, unless it is being left."""
+        if self.current is None:
+            return
+        row, column, was = self.current
+        try:
+            text = self.boxes[column].get().strip()
+        except tk.TclError:
+            self.current = None
+            return
+        if text == was.strip():
+            return self.close()
+        held = self.current
+        self.close()
+        why = self.save(row, self.columns[column][1], text)
+        if not why:
+            return
+        self.say(why if not leaving else "Not saved: %s" % why, RED)
+        if not leaving:
+            self.current = held
+            if self._place():
+                self.boxes[column].focus_set()
+
+    def _enter(self, _event=None):
+        suggest = getattr(self.box(), "suggest", None)
+        # Typed or arrowed to in the list: that one. Otherwise the box's own.
+        if suggest is not None and suggest._engaged:
+            name = suggest.highlighted()
+            if name is not None:
+                self.box().set(name)
+        self.commit()
+        if self.current is None:        # a refused value keeps the keyboard
+            self.table.tree.focus_set()
+        return "break"
+
+    def _escape(self, _event=None):
+        self.close()
+        self.table.tree.focus_set()
+        return "break"
+
+    def _left(self):
+        """The keyboard has gone: saved, unless it only went to the list."""
+        if self.current is None:
+            return
+        try:
+            box = self.box()
+            focus = self.table.focus_get()
+            suggest = getattr(box, "suggest", None)
+            if focus is box or (suggest is not None and focus is suggest.listbox
+                                and focus is not None):
+                return
+        except (tk.TclError, KeyError):
+            pass
+        self.commit(leaving=True)
+
+    def _elsewhere(self, event=None):
+        if self.current is not None and getattr(event, "widget", None) is not self.box():
+            self.commit(leaving=True)
+# <<< 1.204 Y row 453
+
+
 def fit_to_content(window, least_w, least_h):
     """Size a dialogue to what is in it, then stop it shrinking below that.
 
@@ -22922,10 +30883,15 @@ def fit_to_content(window, least_w, least_h):
     """
     try:
         window.update_idletasks()
-        screen_w = int(window.winfo_screenwidth())
-        screen_h = int(window.winfo_screenheight())
-        width = min(max(least_w, window.winfo_reqwidth()), int(screen_w * 0.9))
-        height = min(max(least_h, window.winfo_reqheight()), int(screen_h * 0.9))
+        # What is in it is measured in the screen's pixels; a window's size
+        # is asked for in pixels at Small and 100%.
+        by = text_scale()
+        screen_w = int(window.winfo_screenwidth() / by)
+        screen_h = int(window.winfo_screenheight() / by)
+        width = min(max(least_w, int(math.ceil(window.winfo_reqwidth() / by))),
+                    int(screen_w * 0.9))
+        height = min(max(least_h, int(math.ceil(window.winfo_reqheight() / by))),
+                     int(screen_h * 0.9))
         window.geometry("%dx%d" % (width, height))
         window.minsize(min(width, least_w), height)
     except Exception:
@@ -22940,8 +30906,8 @@ def screen_fraction(window, width_share, height_share, most_w, most_h,
     monitor, and on the laptop it was still too narrow for the table.
     """
     try:
-        screen_w = int(window.winfo_screenwidth())
-        screen_h = int(window.winfo_screenheight())
+        screen_w = int(window.winfo_screenwidth() / text_scale())
+        screen_h = int(window.winfo_screenheight() / text_scale())
     except Exception:
         screen_w, screen_h = 1920, 1080
     width = max(least_w, min(int(screen_w * width_share), most_w))
@@ -22974,7 +30940,7 @@ def material_names(settings):
     return ["Any"] + MT.offered(list(SV.KNOWN_COMMODITIES), settings or {})
 
 
-class MaterialsWindow(ctk.CTkToplevel):
+class MaterialsWindow(Popup):
     """Which materials the commodity type-ahead and the commodity filters
     offer (1.10040, #306): a tick for each of the thirteen and each extra.
     Opened from Settings -> Basics and from the gear beside Find's commodity
@@ -22996,17 +30962,25 @@ class MaterialsWindow(ctk.CTkToplevel):
                      wraplength=max(300, width - 40)).pack(fill="x", padx=12, pady=(0, 6))
         quick = ctk.CTkFrame(self, fg_color="transparent")
         quick.pack(fill="x", padx=12)
-        for text, command in (("All", lambda: self.tick_all(True)),
-                              ("None", lambda: self.tick_all(False)),
-                              ("The thirteen", self.tick_thirteen)):
-            ctk.CTkButton(quick, text=text, width=110, height=28, font=F_STRONG,
+        # Narrow enough that the fourth button's words are not cut off.
+        for text, wide, command in (("All", 50, lambda: self.tick_all(True)),
+                                    ("None", 56, lambda: self.tick_all(False)),
+                                    ("The thirteen", 92, self.tick_thirteen)):
+            ctk.CTkButton(quick, text=text, width=wide, height=28, font=F_STRONG,
                           **BTN_SECONDARY, command=command).pack(side="left", padx=(0, 6))
         # 1.10042: only those worth a Rhino trip at the prices known now.
-        tip(ctk.CTkButton(quick, text="Worth mining only", width=140, height=28, font=F_STRONG,
+        tip(ctk.CTkButton(quick, text="Worth mining only", width=158, height=28, font=F_STRONG,
                           **BTN_SECONDARY, command=self.tick_worth),
             "Ticks only the materials selling for %s Cr/t or more at the prices known now "
             "(a market you opened has the last word). One with no price known is left out."
             % "{:,}".format(MT.WORTH_LINE_CR)).pack(side="left", padx=(0, 6))
+        # 1.204: find one by name; All and None then act on what is listed.
+        self.find = tip(ctk.CTkEntry(self, height=30, font=F_BODY, **ENTRY,
+                                     placeholder_text="Find a material by name"),
+                        "Lists only the materials with this in their name. All and None "
+                        "then tick or clear only those. Empty lists every one.")
+        self.find.pack(fill="x", padx=12, pady=(8, 0))
+        self.find.bind("<KeyRelease>", lambda _e: self.narrow())
         bottom = ctk.CTkFrame(self, fg_color="transparent")
         bottom.pack(side="bottom", fill="x", padx=12, pady=(4, 12))
         ctk.CTkButton(bottom, text="Save", width=110, height=32, font=F_STRONG,
@@ -23017,29 +30991,63 @@ class MaterialsWindow(ctk.CTkToplevel):
         self.status.pack(side="left", fill="x", expand=True)
         page = ctk.CTkScrollableFrame(self, **LIST)
         page.pack(fill="both", expand=True, padx=12, pady=6)
-        self.ticks = {}
+        self.ticks, self.rows, self.price_labels = {}, {}, {}
+        self.groups = []
         settings = getattr(app, "settings", None) or {}
+        prices = self.prices_now()
         for group, names in MT.choices(SV.KNOWN_COMMODITIES):
-            ctk.CTkLabel(page, text=group, font=F_SMALL_B, text_color=AMBER,
-                         anchor="w").pack(fill="x", padx=4, pady=(8, 2))
+            title = ctk.CTkLabel(page, text=group, font=F_SMALL_B, text_color=AMBER,
+                                 anchor="w")
+            title.pack(fill="x", padx=4, pady=(8, 2))
+            self.groups.append((title, list(names)))
             for name in names:
                 var = ctk.BooleanVar(value=MT.is_offered(name, settings))
-                ctk.CTkCheckBox(page, text=name, variable=var, onvalue=True, offvalue=False,
+                row = self.rows[name] = ctk.CTkFrame(page, fg_color="transparent")
+                row.pack(fill="x")
+                # What it sells for: a market you have seen, else the average.
+                price = self.price_labels[name] = ctk.CTkLabel(
+                    row, text=MT.price_text(name, prices), font=F_SMALL, text_color=DIM,
+                    anchor="e", height=18)
+                price.pack(side="right", padx=8)
+                ctk.CTkCheckBox(row, text=name, variable=var, onvalue=True, offvalue=False,
                                 font=F_BODY, checkbox_width=18, checkbox_height=18,
                                 border_width=2, fg_color=ORANGE, hover_color=AMBER,
                                 text_color=TEXT).pack(anchor="w", padx=8, pady=1)
                 self.ticks[name] = var
 
+    def prices_now(self):
+        try:
+            return self.app.market_prices() or {}
+        except Exception:
+            return {}
+
+    def listed(self):
+        """The materials the name box leaves in the list, in its order."""
+        found = set(SV.matches(list(self.ticks), self.find.get().strip()))
+        return [name for name in self.ticks if name in found]
+
+    def narrow(self):
+        """Show only the materials with what is typed in their name."""
+        shown = set(self.listed())
+        for title, names in self.groups:
+            title.pack_forget()
+            for name in names:
+                self.rows[name].pack_forget()
+        for title, names in self.groups:
+            here = [name for name in names if name in shown]
+            if here:
+                title.pack(fill="x", padx=4, pady=(8, 2))
+            for name in here:
+                self.rows[name].pack(fill="x")
+        self.status.configure(text="" if shown else "No material has \"%s\" in its name."
+                              % self.find.get().strip(), text_color=DIM)
+
     def tick_all(self, on):
-        for var in self.ticks.values():
-            var.set(bool(on))
+        for name in self.listed():
+            self.ticks[name].set(bool(on))
 
     def tick_worth(self):
-        prices = {}
-        try:
-            prices = self.app.market_prices() or {}
-        except Exception:
-            prices = {}
+        prices = self.prices_now()
         worth = {SV.fold(name) for name in MT.worth_mining(list(self.ticks), prices)}
         for name, var in self.ticks.items():
             var.set(SV.fold(name) in worth)
@@ -23061,7 +31069,7 @@ class MaterialsWindow(ctk.CTkToplevel):
         self.destroy()
 
 
-class ToolShell(ctk.CTkToplevel):
+class ToolShell(Popup):
     """The window a tool sits in when tools open as separate windows."""
 
     def __init__(self, app):
@@ -23111,10 +31119,21 @@ class PoppedShell:
     def geometry(self, spec=None):
         if spec is None:
             return str(self._wm("geometry"))
+        found = re.match(r"^(\d+)x(\d+)(.*)$", str(spec))
+        if found:
+            spec = "%dx%d%s" % (self._fit(int(found.group(1)), int(found.group(2)))
+                                + (found.group(3),))
         self._wm("geometry", spec)
         return ""
 
+    def _fit(self, width, height):
+        """A size written for Small, in the screen's pixels."""
+        most = screen_room(self.tool)
+        return TX.clip(grown(width), most[0]), TX.clip(grown(height), most[1])
+
     def minsize(self, *args):
+        if len(args) == 2:
+            args = self._fit(*args)
         return self._wm("minsize", *args)
 
     def maxsize(self, *args):
@@ -23173,289 +31192,6 @@ class PoppedShell:
         self._dying = True
 
 
-POP_OUT_TIP = ("Opens this tool in a window of its own, as it stands. Dock on "
-               "that window puts it back as a tab.")
-DOCK_TIP = "Puts this window back as a tab of the main window, as it stands."
-
-
-class ToolWindow(ctk.CTkFrame):
-    """Find, My sites, Where to land, Earnings, Powerplay and Leaderboard
-    (1.10036, #147): a tab of the main window, or - with the setting off -
-    a window of its own, the way they all were before.
-
-    The tools were written as windows, so this answers the window calls
-    they make (title, geometry, transient, protocol, deiconify, lift,
-    focus_force, a wheel bound on the window) in both forms: forwarded to
-    the shell window, or turned into "show this tab". The tool code is the
-    same either way."""
-
-    def __init__(self, app, **kwargs):
-        self._tool_app = app
-        self._gone = False
-        self._on_close = None
-        self._tab_title = ""
-        self._wheels = []
-        self._wheel_funcs = []
-        # The size and minimum the tool asks for as a window, kept while it
-        # is a tab for the day it is popped out.
-        self._asked_geometry = None
-        self._asked_minsize = None
-        docked = False
-        try:
-            docked = bool(app.tools_as_tabs())
-        except Exception:
-            docked = False
-        self._shell = None if docked else ToolShell(app)
-        super().__init__(app.tool_host() if docked else self._shell, fg_color=VOID,
-                         corner_radius=0, **kwargs)
-        # Pop out, at the right of the header (1.10038): this tab out to a
-        # window of its own; on that window it reads Dock. Placed over the
-        # header rather than in it, so every tool gets it without its own
-        # header changing, and lifted again once the tool has built its
-        # header under it. A tool opened as a window (the setting off) has
-        # no tab to go back to, so it shows neither.
-        self.dock_button = tip(ctk.CTkButton(
-            self, text="Pop out", width=72, height=24, font=F_SMALL,
-            **BTN_SECONDARY, command=self.toggle_dock), POP_OUT_TIP)
-        self._paint_dock_button()
-        self.after_idle(self._paint_dock_button)
-        if self._shell is not None:
-            self._shell.tool = self
-            self.pack(fill="both", expand=True)
-        else:
-            app.dock_tool(self)
-
-    @property
-    def docked(self):
-        return self._shell is None
-
-    # -- the window calls, in both forms -----------------------------------
-
-    def title(self, text=None):
-        if self._shell is not None:
-            return self._shell.title(text) if text is not None else self._shell.title()
-        if text is None:
-            return self._tab_title
-        self._tab_title = str(text)
-        return None
-
-    def geometry(self, spec=None):
-        if spec is not None and "x" in str(spec):
-            self._asked_geometry = str(spec).split("+")[0].split("-")[0]
-        if self._shell is not None:
-            return self._shell.geometry(spec) if spec is not None else self._shell.geometry()
-        if spec is None:
-            return "%dx%d+0+0" % (self.winfo_width(), self.winfo_height())
-        return ""
-
-    wm_geometry = geometry
-
-    def _shell_call(self, name, *args, **kwargs):
-        if self._shell is None:
-            return None
-        return getattr(self._shell, name)(*args, **kwargs)
-
-    def minsize(self, *args, **kwargs):
-        if len(args) == 2:
-            self._asked_minsize = args
-        return self._shell_call("minsize", *args, **kwargs)
-
-    def maxsize(self, *args, **kwargs):
-        return self._shell_call("maxsize", *args, **kwargs)
-
-    def resizable(self, *args, **kwargs):
-        return self._shell_call("resizable", *args, **kwargs)
-
-    def transient(self, *args, **kwargs):
-        return self._shell_call("transient", *args, **kwargs)
-
-    def attributes(self, *args, **kwargs):
-        return self._shell_call("attributes", *args, **kwargs)
-
-    def protocol(self, name=None, func=None):
-        if name == "WM_DELETE_WINDOW":
-            self._on_close = func
-            return None
-        return self._shell_call("protocol", name, func)
-
-    def wm_deiconify(self):
-        if self._shell is not None:
-            return self._shell.wm_deiconify()
-        return self._tool_app.show_tab(self)
-
-    deiconify = wm_deiconify
-
-    def withdraw(self):
-        if self._shell is not None:
-            return self._shell.withdraw()
-        return self._tool_app.show_map()
-
-    iconify = withdraw
-
-    def lift(self, *args):
-        if self._shell is not None:
-            return self._shell.lift(*args)
-        return self._tool_app.show_tab(self)
-
-    tkraise = lift
-
-    def focus_force(self):
-        if self._shell is not None:
-            return self._shell.focus_force()
-        self._tool_app.show_tab(self)
-        return super().focus_set()
-
-    def state(self, *args):
-        if self._shell is not None:
-            return self._shell.state(*args)
-        return "normal"
-
-    def bind(self, sequence=None, func=None, add=None):
-        # A wheel bound on a window reaches it from every widget inside; a
-        # frame's does not. So the wheel goes on the window holding the tab
-        # - the main window, or the shell. Each table's wheel handler only
-        # acts while its table is on screen.
-        if sequence in WHEEL_EVENTS and func is not None:
-            self._wheel_funcs.append((sequence, func))
-            return self._bind_wheel(sequence, func)
-        return super().bind(sequence, func, add)
-
-    def _bind_wheel(self, sequence, func):
-        if isinstance(self._shell, PoppedShell):
-            # Popped out, the frame is the window: events inside it reach
-            # it, not the main window. Bound on the frame itself - the
-            # toolkit's bind would put it on the frame's canvas.
-            target, ident = self, tk.Misc.bind(self, sequence, func, add="+")
-        else:
-            target = self._shell if self._shell is not None else self._tool_app
-            ident = target.bind(sequence, func, add="+")
-        self._wheels.append((target, sequence, ident))
-        return ident
-
-    def _rebind_wheels(self):
-        """The wheel handlers onto whichever window the tool is in now."""
-        for target, sequence, ident in self._wheels:
-            unbind_one(target, sequence, ident)
-        self._wheels = []
-        for sequence, func in list(self._wheel_funcs):
-            try:
-                self._bind_wheel(sequence, func)
-            except Exception:
-                pass
-
-    # -- Pop out and Dock (1.10038) -----------------------------------------
-
-    @property
-    def popped(self):
-        return isinstance(self._shell, PoppedShell)
-
-    def toggle_dock(self):
-        return self.dock() if self.popped else self.pop_out()
-
-    def pop_out(self):
-        """This tab out to a window of its own, exactly as it stands. The
-        main window goes back to the map if this was the tab on show."""
-        app = self._tool_app
-        if self._shell is not None or self._gone:
-            return False
-        key = app.tool_key(self)
-        was_active = attr(app, "active_tab", "map") == key
-        shell = PoppedShell(self)
-        try:
-            self.grid_remove()
-            shell.manage()
-        except Exception:
-            try:
-                app.show_tab(self)
-            except Exception:
-                pass
-            return False
-        self._shell = shell
-        shell.title(self._tab_title or APP_TITLE)
-        size = self._asked_geometry or "%dx%d" % (max(self.winfo_width(), 400),
-                                                  max(self.winfo_height(), 300))
-        for call in ((shell.geometry, size),
-                     (shell.minsize,) + tuple(self._asked_minsize or ()),
-                     (shell.protocol, "WM_DELETE_WINDOW", shell._close)):
-            try:
-                if len(call) > 1:
-                    call[0](*call[1:])
-            except Exception:
-                pass
-        try:
-            # The app's icon, where the platform lets a window be asked
-            # for the one it wears; the toolkit's default otherwise.
-            icon = app.tk.call("wm", "iconbitmap", app._w)
-            if icon:
-                shell.iconbitmap(icon)
-        except Exception:
-            pass
-        self._rebind_wheels()
-        self._paint_dock_button()
-        if was_active:
-            app.show_map()
-        try:
-            shell.lift()
-        except Exception:
-            pass
-        return True
-
-    def dock(self):
-        """A popped-out window back as the tab on show, as it stands."""
-        if not self.popped or self._gone:
-            return False
-        try:
-            self._shell.forget()
-        except Exception:
-            return False
-        self._shell._dying = True
-        self._shell = None
-        self._rebind_wheels()
-        self._paint_dock_button()
-        self._tool_app.show_tab(self)
-        return True
-
-    def _paint_dock_button(self):
-        """Pop out on a tab, Dock on a popped-out window, nothing on a
-        window opened as one; over the header's right end, above it."""
-        button = attr(self, "dock_button", None)
-        if button is None or self._gone:
-            return
-        try:
-            if self._shell is not None and not self.popped:
-                button.place_forget()
-                return
-            text, note = ("Dock", DOCK_TIP) if self.popped else ("Pop out", POP_OUT_TIP)
-            button.configure(text=text)
-            tooltip = getattr(button, "_edsmt_tooltip", None)
-            if tooltip is not None:
-                tooltip.text = note
-            button.place(relx=1.0, anchor="ne", x=-26, y=22)
-            button.lift()
-        except Exception:
-            pass
-
-    def destroy(self):
-        if self._gone:
-            return
-        self._gone = True
-        for target, sequence, ident in self._wheels:
-            unbind_one(target, sequence, ident)
-        self._wheels = []
-        shell = self._shell
-        if shell is None or isinstance(shell, PoppedShell):
-            try:
-                self._tool_app.undock_tool(self)
-            except Exception:
-                pass
-        super().destroy()
-        if shell is not None and not shell._dying:
-            try:
-                shell.destroy()
-            except Exception:
-                pass
-
-
 # Find's searches (1.10038): what each does, on its segment of the switch and
 # on the status line when it is chosen. finder.MODES has their names.
 FIND_MODE_TIPS = {
@@ -23467,6 +31203,9 @@ FIND_MODE_TIPS = {
               "with the odds for the first ticked commodity on that kind of ground.",
     "powerplay": "Where to mine and where to sell for a Powerplay goal: one row "
                  "for each pair, with what it is worth an hour where that is known.",
+    "wide": "What commanders found on every body - or in every system - within reach "
+            "of a system you name, nearest first. Blank measures from where you are. "
+            "Its filters act when Search is pressed.",
     "due": "Your deposits nobody has confirmed for a while, and worked-out ones that "
            "may be back - nearest first - with other commanders' finds on the bodies "
            "you have been to, each saying whose it is. Press Search to read them.",
@@ -23479,6 +31218,13 @@ PLACE_WORDS = {
     True: ("Near system", "near which system - blank is where you are",
            "Prices near this system. Blank: near the system you are in."),
 }
+# Many systems (1.204): the box is the system the search is measured from.
+WIDE_PLACE = ("From system", "measure from which system - blank is where you are",
+              "The system the distances are measured from. Blank: where you are.")
+ROUTE_PLACE = ("Route to", "a system to head for - blank is the route plotted in the game",
+               "Blank: the route plotted in the galaxy map, from where you are on it. "
+               "With a system typed: a straight line there from where you are.")
+WIDE_POWERS = (WF.ANY,) + tuple(PW.POWERS) + (WF.NO_POWER,)
 
 
 def packed_with(widget):
@@ -23521,6 +31267,36 @@ def export_csv_table(window, what, headers, rows):
     return window.say("Exported %d row(s) to %s" % (count, path), GREEN)
 
 
+def export_table_file(window, what, headers, rows, kind="xlsx"):
+    """Ask where, then write the table as an XLSX workbook or, with
+    kind="html", as one self-contained report page (1.204). Says the result
+    on the window's status line. Never raises."""
+    if not rows:
+        return window.say("Nothing to export yet.", AMBER)
+    html_page = kind == "html"
+    ext = ".html" if html_page else ".xlsx"
+    try:
+        from tkinter import filedialog
+        path = filedialog.asksaveasfilename(
+            parent=window, title="Save %s" % what, defaultextension=ext,
+            initialfile=(SREP.report_name(what) if html_page else SREP.xlsx_name(what)),
+            filetypes=[("Web page", "*.html")] if html_page
+            else [("Excel workbook", "*.xlsx"), ("Any file", "*.*")],
+            initialdir=documents_dir())
+    except Exception:
+        path = ""
+    if not path:
+        return None
+    try:
+        if html_page:
+            count = SREP.write_report(path, "EDSMT - %s" % what, headers, rows)
+        else:
+            count = SREP.write_xlsx(path, headers, rows, what)
+    except OSError as problem:
+        return window.say("Could not write the file: %s" % problem, RED)
+    return window.say("Saved %d row(s) to %s" % (count, path), GREEN)
+
+
 class FindWindow(ToolWindow):
     """Everyone else's finds, ranked with staleness priced in."""
 
@@ -23536,6 +31312,15 @@ class FindWindow(ToolWindow):
         self.configure(fg_color=VOID)
         self.transient(app)
 
+        self._init_results()
+        top = self._build_top()
+        row, row2 = self._build_main_filters(app, top)
+        pp, pp2, row3, wide = self._build_mode_filters()
+        actions = self._build_actions(top)
+        self._build_results(actions, app, pp, pp2, row, row2, row3, wide)
+
+    def _init_results(self):
+        """What is on screen, kept so a sort can redraw it."""
         # What is on screen, so a sort can redraw it without going back to
         # the server. Set before any widget exists, because _paint can be
         # reached from a filter box the moment the window opens.
@@ -23550,6 +31335,8 @@ class FindWindow(ToolWindow):
         # to come when Best sell prices was asked about several (#188).
         self._asked, self._sell_batch = [], None
 
+    def _build_top(self):
+        """The title, the line under it, and which search is on."""
         top = ctk.CTkFrame(self, fg_color=PANEL, corner_radius=0)
         top.pack(fill="x", padx=12, pady=(12, 6))
         bracket(top, colour=ORANGE)
@@ -23586,7 +31373,10 @@ class FindWindow(ToolWindow):
         for key, label in FD.MODES:
             if label in segments:
                 tip(segments[label], FIND_MODE_TIPS[key])
+        return top
 
+    def _build_main_filters(self, app, top):
+        """The first two rows of filters."""
         # The filters, a row at a time. Which are on screen is the mode's
         # (finder.MODE_FILTERS); _show_filters puts them up.
         self.filter_box = ctk.CTkFrame(top, fg_color="transparent")
@@ -23642,6 +31432,17 @@ class FindWindow(ToolWindow):
                                       values=list(DISTANCE_CHOICES)), "Only finds this many light years from where you are.")
         self.within.set(DEFAULT_DISTANCE)
         self.within.pack(side="left", padx=6)
+        # 1.204: the map and scope filter's Ground, the same setting.
+        self._labels["ground"] = ctk.CTkLabel(row, text="Ground", font=F_BODY,
+                                              text_color=DIM)
+        self._labels["ground"].pack(side="left", padx=(8, 0))
+        self.ground_box = filter_combo(
+            row, MF.GROUND_CHOICES, 160,
+            "Leaves out finds on ground you marked worse than this. It is the "
+            "map and scope filter's Ground: changing it here changes it there, "
+            "and Reset leaves it alone. A find with no Terrain marked stays.",
+            self._ground_changed, self._ground())
+        self.ground_box.pack(side="left", padx=6)
 
         # Second row, because eight filters on one line is how a window
         # ends up with controls off the right-hand edge at 1024 wide.
@@ -23672,6 +31473,16 @@ class FindWindow(ToolWindow):
                         fg_color=ORANGE, hover_color=AMBER, text_color=DIM,
                         command=self._paint), "Leaves out sites somebody has reported stripped.")
         self.hide_worked_box.pack(side="right", padx=(12, 0))
+        # 1.204: what is left in a find. The worked-out ones on their own
+        # are a choice here, which the tick box could never give.
+        self.amount_box = tip(ctk.CTkComboBox(row2, width=160, font=F_BODY, state="readonly", **BOX,
+                                          values=list(AF.CHOICES),
+                                          command=lambda _value: self._amount_changed()),
+                              "Only finds with this much left. Worked out only lists the ones reported stripped.")
+        self.amount_box.set(AF.ANY)
+        self.amount_box.pack(side="right", padx=(12, 0))
+        self._labels["amount"] = ctk.CTkLabel(row2, text="Amount", font=F_BODY, text_color=DIM)
+        self._labels["amount"].pack(side="right", padx=(12, 0))
         self.query = tip(ctk.CTkEntry(row2, font=F_BODY, height=30, **ENTRY,
                                   placeholder_text="narrow by system or body "
                                                    "- e.g. Col 285 or Ega 1"), "A system or body to narrow to - the start of the name is enough.")
@@ -23687,7 +31498,10 @@ class FindWindow(ToolWindow):
                 Suggest(box, list(box.cget("values")))
             except Exception:
                 pass
+        return row, row2
 
+    def _build_mode_filters(self):
+        """The rows only some searches use."""
         # Mining bodies' own line: what the odds in its table rest on.
         row3 = self._row_note = ctk.CTkFrame(self.filter_box, fg_color="transparent")
         row3.pack(fill="x", pady=(0, 8))
@@ -23737,6 +31551,49 @@ class FindWindow(ToolWindow):
                                     text_color=DIM, anchor="w", justify="left")
         self.pp_note.pack(side="left", padx=(14, 0))
 
+        # 1.204: Many systems' own filters. They go to the server with the
+        # search, so they act when Search is pressed.
+        wide = self._row_wide = ctk.CTkFrame(self.filter_box, fg_color="transparent")
+        wide.pack(fill="x", pady=(0, 8))
+        self._labels["wide_where"] = filter_label(wide, BTA.tag("Look"), first=True)
+        self.wide_where_box = filter_combo(
+            wide, RTF.CHOICES, 150,
+            "Around one system, nearest first - or along a route, in the order "
+            "you come to them. Along a route, Within is how far off it to look.",
+            self._where_changed)
+        self._labels["wide_ground"] = filter_label(wide, "Body type")
+        self.wide_ground_box = filter_picks(
+            wide, WF.GROUND_NAMES, 170,
+            "Only bodies of these kinds. Tick one or several; Any clears them.",
+            self._wide_changed)
+        self._labels["wide_match"] = filter_label(wide, "Carrying")
+        self.wide_match_box = filter_combo(
+            wide, [name for name, _key in WF.MATCHES], 120,
+            "With several commodities ticked: a row carrying any of them, or "
+            "only rows carrying every one.", self._wide_changed)
+        self._labels["wide_least"] = filter_label(wide, "Min finds")
+        self.wide_least_box = filter_combo(
+            wide, WF.AT_LEAST, 64,
+            "Only rows with at least this many finds of what is ticked.",
+            self._wide_changed)
+        self._labels["wide_group"] = filter_label(wide, "One row per")
+        self.wide_group_box = filter_combo(
+            wide, [name for name, _key in WF.GROUPS], 100,
+            "A row for each body, or one for each system with everything in it.",
+            self._wide_changed)
+        self._labels["wide_power"] = filter_label(wide, "Power")
+        self.wide_power_box = filter_combo(
+            wide, WIDE_POWERS, 170,
+            "Only systems this Power controls, or systems of no Power.",
+            self._wide_changed)
+        self._labels["wide_state"] = filter_label(wide, "State")
+        self.wide_state_box = filter_combo(
+            wide, WF.STATES, 120, "Only systems in this Powerplay state.",
+            self._wide_changed)
+        return pp, pp2, row3, wide
+
+    def _build_actions(self, top):
+        """The buttons, and the way Tab and Enter go."""
         # 1.10035: pad, price age, demand, price, station type, Powerplay
         # and the best five of each commodity. From goes on the first row,
         # beside Within: the two ends of one distance window.
@@ -23762,6 +31619,9 @@ class FindWindow(ToolWindow):
         tip(ctk.CTkButton(actions, text="Export CSV", width=110, height=32,
                       font=F_STRONG, **BTN_SECONDARY,
                       command=self.export_csv), "Saves what is shown as a CSV file Excel opens.").pack(side="right", padx=(0, 6))
+        tip(ctk.CTkButton(actions, text="Export XLSX", width=110, height=32,
+                      font=F_STRONG, **BTN_SECONDARY,
+                      command=self.export_xlsx), "Saves what is shown as an Excel workbook.").pack(side="right", padx=(0, 6))
         self.search_button = tip(ctk.CTkButton(
             actions, text="Search", width=120, height=32, font=F_STRONG,
             **BTN_PRIMARY, command=self.search),
@@ -23779,10 +31639,12 @@ class FindWindow(ToolWindow):
         f = self._filters
         boxes = [self.pp_power_box, self.pp_goal_box, self.pp_contested_box,
                  self.commodity, self.min_rigs, self.min_types, self.max_age,
-                 f.far_box, self.within, self.query, f.pad_box, f.age_box,
+                 f.far_box, self.within, self.ground_box, self.query, f.pad_box, f.age_box,
                  f.price_box, f.demand_low, f.demand_high, f.station_box,
                  f.power_state_box, f.power_side_box, f.show_box,
-                 self.pp_state_box, self.pp_show_box]
+                 self.pp_state_box, self.pp_show_box,
+                 self.wide_ground_box, self.wide_match_box, self.wide_least_box,
+                 self.wide_group_box, self.wide_power_box, self.wide_state_box]
         chain_tab(boxes)
         for box in boxes:
             for sequence in ("<Return>", "<KP_Enter>"):
@@ -23791,13 +31653,17 @@ class FindWindow(ToolWindow):
                 except Exception:
                     pass
         self._layout = self._filter_layout()
+        return actions
 
+    def _build_results(self, actions, app, pp, pp2, row, row2, row3, wide):
+        """The status line and the table."""
         self.status = ctk.CTkLabel(self, text="", font=F_READOUT,
                                    text_color=DIM, anchor="w")
         self.status.pack(fill="x", padx=14, pady=(0, 4))
         # 1.10040 (#308): on the toolkit's tree view, every row in it at once.
         self.scroller = NativeTable(self, copy=self.copy_text)
         self.scroller.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+        self.wrap_rows(row, row2, row3, pp, pp2, wide, actions, *self._filters.rows)
         self.table = self.scroller
         for sequence in ("<MouseWheel>", "<Shift-MouseWheel>",
                          "<Button-4>", "<Button-5>"):
@@ -23822,12 +31688,17 @@ class FindWindow(ToolWindow):
             width = int(getattr(event, "width", 0) or self.winfo_width())
         except Exception:
             return
-        width -= 48
+        width = int(width / text_scale()) - 48
         if width < 240:
             return
         try:
             if int(self.blurb.cget("wraplength")) != width:
                 self.blurb.configure(wraplength=width)
+        except Exception:
+            pass
+        try:
+            # Already in the toolkit's own pixels.
+            self.status.configure(wraplength=FIT.wrap_width(width, 1.0, 16))
         except Exception:
             pass
 
@@ -23872,6 +31743,10 @@ class FindWindow(ToolWindow):
             self._paint()
         else:
             self._forget()
+            # The last search's headings and rows go with it.
+            scroller = attr(self, "scroller")
+            if scroller is not None:
+                scroller.show_empty("Press Search and what it finds shows here.")
             self.say("%s Set the filters and press Search." % FIND_MODE_TIPS[mode])
         return mode
 
@@ -23905,13 +31780,24 @@ class FindWindow(ToolWindow):
                     (labels["min_types"], "min_types"), (self.min_types, "min_types"),
                     (labels["seen"], "seen"), (self.max_age, "seen"),
                     (f.labels["from"], "from"), (f.far_box, "from"),
-                    (labels["within"], "within"), (self.within, "within")]),
+                    (labels["within"], "within"), (self.within, "within"),
+                    (labels["ground"], "ground"), (self.ground_box, "ground")]),
                 # Fixed-width things first, the expanding box last: packed
                 # the other way round it pushes the two toggles off the edge.
                 (self._row_place, [
                     (labels["place"], "place"), (self.verified_box, "verified"),
-                    (self.hide_worked_box, "hide_worked"), (self.query, "place")])]
+                    (self.hide_worked_box, "hide_worked"),
+                    (self.amount_box, "hide_worked"), (labels["amount"], "hide_worked"),
+                    (self.query, "place")])]
         rows += list(zip(f.rows, f.parts))
+        rows.append((self._row_wide, [
+            (labels["wide_where"], "wide_where"), (self.wide_where_box, "wide_where"),
+            (labels["wide_ground"], "wide_ground"), (self.wide_ground_box, "wide_ground"),
+            (labels["wide_match"], "wide_match"), (self.wide_match_box, "wide_match"),
+            (labels["wide_least"], "wide_least"), (self.wide_least_box, "wide_least"),
+            (labels["wide_group"], "wide_group"), (self.wide_group_box, "wide_group"),
+            (labels["wide_power"], "wide_power"), (self.wide_power_box, "wide_power"),
+            (labels["wide_state"], "wide_state"), (self.wide_state_box, "wide_state")]))
         rows.append((self._row_pp2, [
             (labels["pp_state"], "pp_state"), (self.pp_state_box, "pp_state"),
             (labels["pp_show"], "pp_show"), (self.pp_show_box, "pp_show"),
@@ -23931,6 +31817,7 @@ class FindWindow(ToolWindow):
         if mode == "powerplay":
             wanted.add("pp_note")
         layout = attr(self, "_layout", None) or []
+        self.unwrap_rows()
         for row, _row_pack, items in layout:
             for widget, _key, _pack in items:
                 widget.pack_forget()
@@ -23942,7 +31829,8 @@ class FindWindow(ToolWindow):
             row.pack(**row_pack)
             for widget, pack in keep:
                 widget.pack(**pack)
-        label, holder, hint = PLACE_WORDS[mode == "prices"]
+        label, holder, hint = PLACE_WORDS[mode == "prices"] if mode != "wide" \
+            else ROUTE_PLACE if self._along() else WIDE_PLACE
         try:
             self._labels["place"].configure(text=label)
             self.query.configure(placeholder_text=holder)
@@ -23958,7 +31846,7 @@ class FindWindow(ToolWindow):
         return {"sites": self.search_sites, "intact": self.search_intact,
                 "deposits": self.search_deposits, "prices": self.search_prices,
                 "bodies": self.search_bodies, "powerplay": self.search_powerplay,
-                "due": self.search_due}[mode]()
+                "wide": self.search_wide, "due": self.search_due}[mode]()
 
     def _enter_key(self, _event=None):
         self.search()
@@ -24016,6 +31904,44 @@ class FindWindow(ToolWindow):
         except Exception:
             return ""
 
+    def _amount(self):
+        """The Amount choice (1.204); Any amount where there is no box."""
+        box = attr(self, "amount_box", None)
+        try:
+            return AF.choice(box.get()) if box is not None else AF.ANY
+        except Exception:
+            return AF.ANY
+
+    def _amount_changed(self):
+        """Amount was changed. Worked-out finds are only fetched when asked
+        for, so that choice searches again; the rest narrow what is here."""
+        if AF.wants_worked_out(self._amount()) and self._flag(self.hide_worked, True) \
+                and attr(self, "_kind", "") in FIND_KINDS and hasattr(self, "search"):
+            self.search()
+            return
+        self._paint()
+
+    def _ground(self):
+        """The Ground choice (1.204): one setting for the map, the scope and
+        this list."""
+        return MF.ground_choice(getattr(attr(self, "app"), "settings", None))
+
+    def _ground_changed(self):
+        self.app.set_ground_filter(self.ground_box.get())
+
+    def show_ground(self):
+        """The Ground choice, or a Terrain, was changed somewhere."""
+        self._paint()
+
+    def _ground_note(self, hidden=False):
+        """What the status line adds while Ground is narrowing this list: how
+        many of the rows shown have no mark to judge by."""
+        filters = attr(self, "_filters")
+        counts = getattr(filters, "counts", None) or {}
+        lines = [FGR.left_out_line(counts.get("ground", 0)) if hidden else "",
+                 FGR.unmarked_line(getattr(filters, "unmarked", 0))]
+        return "".join("  -  " + line for line in lines if line)
+
     def _flag(self, var, default=False):
         """A toggle's value, without trusting it to exist.
 
@@ -24043,7 +31969,8 @@ class FindWindow(ToolWindow):
         wanted = {
             "system": self._text(),
             # The server's own name for it is the other way round.
-            "include_depleted": not self._flag(self.hide_worked, True),
+            "include_depleted": not self._flag(self.hide_worked, True)
+            or AF.wants_worked_out(self._amount()),
             "verified_only": self._flag(self.only_verified),
             # Every page, not the first 500 (1.10036) - for a client that
             # knows how to ask for them.
@@ -24313,11 +32240,12 @@ class FindWindow(ToolWindow):
         if not rows:
             self.say("Nothing of yours is due a check.", GREEN)
         elif not theirs:
-            self.say("%d of your deposits %s due a check." % (len(rows), "is" if len(rows) == 1 else "are"),
-                     AMBER)
+            self.say("%d of your deposits %s due a check." % (len(rows), "is" if len(rows) == 1 else "are")
+                     + self._ground_note(hidden=True), AMBER)
         else:
             self.say("%d deposit%s due a check: %d of yours, %d other commanders'." % (
-                len(rows), " is" if len(rows) == 1 else "s are", len(rows) - theirs, theirs), AMBER)
+                len(rows), " is" if len(rows) == 1 else "s are", len(rows) - theirs, theirs)
+                + self._ground_note(hidden=True), AMBER)
         return rows
 
     @staticmethod
@@ -24353,6 +32281,170 @@ class FindWindow(ToolWindow):
         self._fire("Looking for mining bodies within %d Ly" % within,
                    lambda: call(near=near, within_ly=within,
                                 commodity=names[0] if names else "", tag=GX.TAG))
+
+    # -- Many systems (1.204) ------------------------------------------------
+
+    def _wide_changed(self):
+        """A Many systems filter changed. They go to the server with the
+        search, so there is nothing to redraw until Search is pressed."""
+
+    def _along(self):
+        """True with Many systems set to look along a route."""
+        box = attr(self, "wide_where_box")
+        return box is not None and box.get() == RTF.ALONG
+
+    def _where_changed(self):
+        """Around a system or along a route: the box beside it asks for
+        something else, and how far off a route is nearer than how far from
+        a system. Going back puts the distance back."""
+        close = "%d Ly" % RTF.DEFAULT_OFF_LY
+        if self._along() and DISTANCE_CHOICES.get(self.within.get(), 0) not in range(1, 201):
+            self._within_was = self.within.get()
+            self.within.set(close)
+        elif not self._along() and attr(self, "_within_was") and self.within.get() == close:
+            self.within.set(self._within_was)
+            self._within_was = None
+        self._show_filters()
+
+    def _wide_state(self):
+        return {"where": self.wide_where_box.get(),
+                "ground": self.wide_ground_box.get(), "power": self.wide_power_box.get(),
+                "state": self.wide_state_box.get(), "group": self.wide_group_box.get(),
+                "match": self.wide_match_box.get(), "least": self.wide_least_box.get()}
+
+    def _wide_restore(self, state):
+        state = state if isinstance(state, dict) else {}
+        defaults = WF.spec()
+        for box, key, fallback in (
+                (self.wide_where_box, "where", RTF.AROUND),
+                (self.wide_ground_box, "ground", WF.ANY),
+                (self.wide_power_box, "power", defaults["power"]),
+                (self.wide_state_box, "state", defaults["state"]),
+                (self.wide_group_box, "group", defaults["group"]),
+                (self.wide_match_box, "match", defaults["match"]),
+                (self.wide_least_box, "least", str(defaults["min_deposits"]))):
+            value = str(state.get(key) or fallback)
+            if box is self.wide_ground_box:
+                set_picks(box, [n.strip() for n in value.split(",")
+                                if n.strip() and n.strip() != WF.ANY])
+            else:
+                box.set(value)
+        if attr(self, "mode") == "wide":
+            self._show_filters()
+
+    def _wide_spec(self):
+        """The Many systems filters on screen, as widefind.query takes them."""
+        grounds = picks_of(self.wide_ground_box)
+        try:
+            reach = DISTANCE_CHOICES.get(self.within.get(), 0)
+        except Exception:
+            reach = 0
+        return WF.spec(
+            within_ly=reach, commodities=self._commodities(), grounds=grounds,
+            power=self.wide_power_box.get(), state=self.wide_state_box.get(),
+            group=self.wide_group_box.get(), match=self.wide_match_box.get(),
+            min_deposits=FD.whole_number(self.wide_least_box.get(), 1),
+            hide_worked=self._flag(self.hide_worked, True),
+            verified=self._flag(self.only_verified))
+
+    def _wide_centre(self):
+        """Where Many systems measures from: the system typed, else where the
+        commander is. None until the game has said."""
+        try:
+            here = self.app.star_position()
+        except Exception:
+            here = None
+        name = str(getattr(attr(self.app, "watcher"), "system", "") or "")
+        return WF.centre(self._text(), name, here)
+
+    def search_wide(self):
+        """What commanders found on every body, or in every system, within
+        the window's distance of the system typed - or of where the commander
+        is - nearest first (1.204)."""
+        if self._along():
+            return self.search_route()
+        near = self._wide_centre()
+        if near is None:
+            return self.say("The game has not said where you are yet - type a "
+                            "system to measure from, or jump or log in.", AMBER)
+        params = WF.query(self._wide_spec())
+        reach = params.pop("within_ly")
+        where = near if isinstance(near, str) else "where you are"
+        call = self.app.community.finder
+        self._fire("Searching every system within %d Ly of %s" % (reach, where),
+                   lambda: call(near=near, within_ly=reach, tag=WF.TAG, **params))
+
+    def search_route(self):
+        """The same along a route: the one plotted in the game, or a straight
+        line to the system typed (1.204)."""
+        spec = self._wide_spec()
+        params = WF.query(spec)
+        params.pop("within_ly")
+        off = RTF.off_ly(spec["within_ly"])
+        to, plotted, start = self._text(), None, None
+        watcher = attr(self.app, "watcher")
+        if to:
+            start = self.app.star_position()
+            if start is None:
+                return self.say("The game has not said where you are yet - jump or "
+                                "log in, then try again.", AMBER)
+        else:
+            plotted = RTF.ahead(RTF.read_plotted(getattr(watcher, "directory", "")),
+                                getattr(watcher, "system", ""))
+            if len(plotted) < 2:
+                return self.say("No route is plotted in the game. Plot one in the "
+                                "galaxy map, or type a system to head for.", AMBER)
+        call = self.app.community.finder_along
+        self._fire("Searching within %d Ly of the route to %s" % (off, to or plotted[-1][0]),
+                   lambda: call(off, plotted=plotted, start=start, to=to, tag=WF.TAG, **params))
+
+    def _wide(self, data):
+        """Draw a Many systems answer, with its headline over it."""
+        self._cut = False
+        system_rows = WF.by_system(data)
+        if RTF.is_route(data):
+            self._render(WF.rows(data), list(RTF.headers(data)),
+                         lambda row, s=system_rows: self._wide_row(row, s, RTF.cells),
+                         RTF.headline(data), kind="wide")
+            return self.say(RTF.headline(data), GREEN if WF.rows(data) else AMBER)
+        self._render(WF.rows(data), list(WF.headers(data)),
+                     lambda row, s=system_rows: self._wide_row(row, s),
+                     WF.headline(data), kind="wide")
+        self.say(WF.headline(data), GREEN if WF.tone(data) == "good" else AMBER)
+
+    @staticmethod
+    def _wide_row(row, system_rows=False, cells=WF.cells):
+        shades = {"good": GREEN, "warn": AMBER, "bad": RED, "dim": DIM}
+        return [(text, shades.get(key), sort)
+                for text, key, sort in cells(row, system_rows)]
+
+    def _wide_buttons(self, row):
+        """A Many systems row's buttons: copy it as a line, open the system's
+        page in the browser, and list its deposits."""
+        system = str(row.get("system") or "").strip()
+        buttons = [("copy as text", lambda r=row: self.copy_text("that row", WF.copy_line(r)), False)]
+        if system:
+            buttons.append(("open in Inara", lambda s=system: self.open_system_page(s), False))
+            buttons.append(("deposits", lambda r=row: self.show_deposits_of(r), True))
+        return buttons
+
+    def open_system_page(self, system):
+        """The system's page, in the browser."""
+        url = WF.system_link(system)
+        if not url or not open_link(url):
+            return self.say("Could not open a page for that system.", AMBER)
+        self.say("Opened %s in your browser." % system, GREEN)
+
+    def show_deposits_of(self, row):
+        """From a Many systems row to every deposit there: the Deposits
+        search, narrowed to that body or system, anywhere."""
+        place = str(row.get("body") or "").strip() or str(row.get("system") or "").strip()
+        if not place:
+            return
+        self.set_mode("deposits")
+        set_entry(self.query, place)
+        self.within.set(NO_DISTANCE_LIMIT)
+        self.search()
 
     # -- Powerplay (1.10040, #231) ------------------------------------------
 
@@ -24541,6 +32633,8 @@ class FindWindow(ToolWindow):
             return self._bodies(data)
         if tag == PPS.TAG:
             return self._powerplay(data)
+        if tag == WF.TAG:
+            return self._wide(data)
         if tag in ("sites", "intact", "search"):
             # What the map says of each site's marks (1.10040, #302).
             try:
@@ -24574,10 +32668,12 @@ class FindWindow(ToolWindow):
             if so_far is not None:
                 rows = list(so_far)
             if rows:
-                self._render(self._nearest_best(rows),
-                             ["Commodity", "Station", "System", "Distance",
-                              "Sell", "Demand", "Seen", "Source"],
-                             self._sell_row, "No prices matched.", kind="sell")
+                headers, builder = SY.column(
+                    ["Commodity", "Station", "System", "Distance",
+                     "Sell", "Demand", "Price age", "Source"],
+                    self._sell_row, rows, self._security)
+                self._render(self._nearest_best(rows), headers, builder,
+                             "No prices matched.", kind="sell")
                 self._batch_note()
             elif so_far is not None and \
                     self._sell_batch["got"] < self._sell_batch["want"]:
@@ -24585,18 +32681,22 @@ class FindWindow(ToolWindow):
             else:
                 return self._published_prices()
         elif tag == "search":
-            self._render(data.get("deposits") or [],
-                         ["System", "Distance", "Body", "Signal",
-                          "Commodity", "Rigs", "Amount", "Density", "Last seen", "Lat",
-                          "Long", "Found by"],
-                         self._deposit_row, "No deposits matched.",
+            found = data.get("deposits") or []
+            headers, builder = ML.column(
+                ["System", "Distance", "Body", "Signal",
+                 "Commodity", "Rigs", "Amount", "Density", "Last seen", "Lat",
+                 "Long", "Found by"],
+                self._deposit_row, found, self._no_map_left)
+            self._render(found, headers, builder, "No deposits matched.",
                          kind="search")
         else:
             rows = data.get("prices") or []
             if rows:
-                self._render(self._nearest_best(rows),
-                             ["Commodity", "Station", "System", "Distance",
-                              "Sell", "Demand", "Seen"], self._price_row,
+                headers, builder = SY.column(
+                    ["Commodity", "Station", "System", "Distance",
+                     "Sell", "Demand", "Price age"],
+                    self._price_row, rows, self._security)
+                self._render(self._nearest_best(rows), headers, builder,
                              "No prices matched.", kind="market")
             else:
                 # An empty table is a dead end, and the community table will
@@ -24674,6 +32774,9 @@ class FindWindow(ToolWindow):
         a half-built table and no message anywhere.
         """
         table = attr(self, "table")
+        box = attr(self, "ground_box")
+        if box is not None and box.get() != self._ground():
+            box.set(self._ground())     # it was changed somewhere else
         if table is None or self._builder is None:
             return
         try:
@@ -24701,6 +32804,8 @@ class FindWindow(ToolWindow):
     def _buttons(self, row):
         """A result row's buttons: its copies, and verify, remove and the
         marks where they belong. [(text, command, primary)]."""
+        if self._kind == "wide":
+            return self._wide_buttons(row)
         buttons = [(label, lambda w=what, t=text: self.copy_text(w, t), False)
                    for label, what, text in self._copies(row)]
         if self._verifiable(row):
@@ -24733,7 +32838,8 @@ class FindWindow(ToolWindow):
         # markets that are not called Sol. Filtering the answer by the word
         # that produced it would throw all of them away. The published
         # figures belong to Sell prices too (1.10038), so the same goes.
-        if text and self._kind not in PRICE_KINDS + ("published", "powerplay"):
+        # Nor Many systems (1.204), where it is the system measured from.
+        if text and self._kind not in PRICE_KINDS + ("published", "powerplay", "wide"):
             hay = " ".join(str(row.get(key) or "") for key in
                            ("system", "planet", "body", "spot", "station",
                             "commodity", "type"))
@@ -24744,7 +32850,11 @@ class FindWindow(ToolWindow):
         # would empty a screen that has nothing to do with the question.
         if self._kind not in FIND_KINDS:
             return True
-        if self._flag(self.hide_worked, True) and row.get("worked_out"):
+        amount = self._amount()
+        if not AF.keeps_find(row, amount):
+            return False
+        if self._flag(self.hide_worked, True) and row.get("worked_out") \
+                and not AF.wants_worked_out(amount):
             return False
         if self._flag(self.only_verified):
             if str(row.get("status") or "").strip().lower() != "verified" \
@@ -24770,6 +32880,10 @@ class FindWindow(ToolWindow):
         """A loaded search's sort order, once, when the column exists."""
         want = attr(self, "_want_sort")
         self._want_sort = None
+        # 1.204: a price table saved sorted on its old Seen date. Oldest date
+        # first is the greatest age first.
+        if want and want[0] == "Seen" and "Seen" not in self._headers:
+            want = ("Price age", not want[1])
         if want and want[0] in self._headers:
             self._sort_column = self._headers.index(want[0])
             self._sort_reverse = bool(want[1])
@@ -25008,12 +33122,16 @@ class FindWindow(ToolWindow):
         if self._builder is None:
             return [], []
         rows = self._sorted(self._visible())
-        return list(self._headers), [[self._cell(c)[0] for c in self._builder(row)]
+        return list(self._headers), [[cell_full(c) for c in self._builder(row)]
                                      for row in rows]
 
     def export_csv(self):
         headers, rows = self.csv_rows()
         return export_csv_table(self, "Find results", headers, rows)
+
+    def export_xlsx(self):
+        headers, rows = self.csv_rows()
+        return export_table_file(self, "Find results", headers, rows)
 
     def as_text(self):
         """What is on screen, as plain lines. Empty when nothing is."""
@@ -25024,7 +33142,7 @@ class FindWindow(ToolWindow):
             return ""
         lines = [" | ".join(self._headers)]
         for row in rows:
-            lines.append(" | ".join(self._cell(c)[0]
+            lines.append(" | ".join(cell_full(c)
                                     for c in self._builder(row)))
         return "\n".join(lines)
 
@@ -25036,8 +33154,11 @@ class FindWindow(ToolWindow):
         if self._text():
             on.append('the system/body box ("%s")' % self._text())
         if self._kind in FIND_KINDS:
-            if self._flag(self.hide_worked, True):
+            amount = self._amount()
+            if self._flag(self.hide_worked, True) and not AF.wants_worked_out(amount):
                 on.append("Hide worked-out")
+            if AF.narrows(amount):
+                on.append("Amount: %s" % amount)
             if self._flag(self.only_verified):
                 on.append("Verified only")
         if self._commodities():
@@ -25057,6 +33178,13 @@ class FindWindow(ToolWindow):
                     "Narrowing it down: %s.\nUntick one, or clear the "
                     "system/body box." % (len(self._rows),
                                           "; ".join(self._active()) or "none"))
+        if self._kind == "due":
+            # Your own records: the commodity box is the one filter that acts.
+            return self._empty + ('\n\nTry again wider: set Commodity to "Any".'
+                                  if self._commodities() else "")
+        if self._kind == "wide":
+            # The line over the table already says what to widen.
+            return self._empty
         if self._kind == "powerplay":
             # Its own filters, not Sites': Min rigs and the rest do not act here.
             return (self._empty + '\n\nTry again wider: set Within to "%s", '
@@ -25104,9 +33232,9 @@ class FindWindow(ToolWindow):
             # very top - tens of thousands - is short, and it says so.
             if attr(self, "_cut", False):
                 return self.say("{:,} result(s) - the first {:,}; narrow it to "
-                                "see past them.".format(total, total), AMBER)
-            return self.say("{:,} result(s).".format(total), GREEN)
-        self.say(self._hidden_line(shown, total), AMBER if shown else RED)
+                                "see past them.".format(total, total) + self._ground_note(), AMBER)
+            return self.say("{:,} result(s).".format(total) + self._ground_note(), GREEN)
+        self.say(self._hidden_line(shown, total) + self._ground_note(), AMBER if shown else RED)
 
     # -- the rows themselves ---------------------------------------------
 
@@ -25129,7 +33257,7 @@ class FindWindow(ToolWindow):
                 # was on the deposits table only - so the commander who
                 # first mapped a site was invisible on every screen that
                 # lists sites. Reported twice before it was believed.
-                (self._found_by(row), DIM),
+                self._found_cell(row),
                 ("%.1f" % (row.get("score") or 0), None)]
 
     def _deposit_row(self, row):
@@ -25147,7 +33275,23 @@ class FindWindow(ToolWindow):
                  DIM if days is None or days < 30 else FAINT,
                  days if days is not None else 1e9),
                 (_round(row.get("lat"), 4), None), (_round(row.get("lon"), 4), None),
-                (self._found_by(row), DIM)]
+                self._found_cell(row)]
+
+    def _no_map_left(self, row):
+        """True when a found row shows no map estimate (1.204): it is worked
+        out, or it is yours and your records already say what is left."""
+        if FD.amount_text(row) == "Depleted":
+            return True
+        find = OF.from_wire(row)
+        app = attr(self, "app")
+        store = attr(app, "store")
+        if find is None or store is None or not OF.is_mine(find, app.my_name()):
+            return False
+        own = OF.beside(find, store.at(find["system"], find["body"]),
+                        app.body_radius(find["system"], find["body"]))
+        return own is not None and any(
+            line.startswith(("left:", "est. left:")) for line in
+            tonnes_lines(own, store.deposits, app.crowd_figures().tonnes))
 
     @staticmethod
     def _found_by(row):
@@ -25160,6 +33304,21 @@ class FindWindow(ToolWindow):
         answer rather than as a column that failed to load.
         """
         return str(row.get("uploader") or "").strip() or ANONYMOUS
+
+    @classmethod
+    def _found_cell(cls, row):
+        """Who found it, and how many more have marked the same one (1.204):
+        "Quill +2", with the sentence as the cell's tip. An older server
+        gives no count and the name stands alone."""
+        name = cls._found_by(row)
+        try:
+            count = int(row.get("confirmed_by") or 0)
+        except (TypeError, ValueError):
+            count = 0
+        if count < 2:
+            return (name, DIM)
+        return ("%s +%d" % (name, count - 1), TEXT, name.lower(),
+                "%s - confirmed by %d commanders" % (name, count))
 
     def _published_prices(self):
         """The published table, while the community one fills up.
@@ -25203,7 +33362,10 @@ class FindWindow(ToolWindow):
                 self._distance(row),
                 ("{:,}".format(int(row.get("sell") or 0)), GREEN),
                 ("{:,}".format(int(row.get("demand") or 0)), None),
-                (str(row.get("seen", ""))[:10], None)]
+                price_age_cell(row.get("seen"))]
+
+    def _security(self, row):
+        return security_of(self.app, row)
 
     def _sell_row(self, row):
         # Which index said so, spelled out rather than blended into the
@@ -25275,7 +33437,7 @@ class FindWindow(ToolWindow):
                 (str(row.get("rigs", "")), None),
                 (", ".join(row.get("types") or []), None),
                 (seen, None, age),
-                (self._found_by(row), DIM)]
+                self._found_cell(row)]
 
 
 # ---------------------------------------------------------------------------
@@ -25287,11 +33449,13 @@ class FindWindow(ToolWindow):
 # was sold. Declared once because the headings, the sort and the Copy all
 # block all have to agree on them or a paste says one thing and the screen
 # says another.
-RUN_HEADERS = ("Started", "Mined at", "Mined", "To ship", "Sold", "Credits",
-               "Cr/hr", "t/hr", "Merits", "Time", "Sold at")
+RUN_HEADERS = ("Started", "Mined at", "Mined", "Raw materials", "To ship", "Sold",
+               "Credits", "Cr/hr", "t/hr", "Merits", "Time", "Sold at")
 
 # The Earnings window's pages (1.10038), in order. The one on show is kept
 # as the setting earnings_page.
+MISSION_HEADERS = ("Material", "Missions", "Asked for", "Delivered", "Aboard",
+                   "Still to mine", "Time left", "Hand in at")
 EARNINGS_PAGES = ("This session", "Where to sell", "Sessions", "System prices")
 EARNINGS_PAGE_TIPS = {
     "This session": "The session you are on: its numbers, the hold, and Start, "
@@ -25377,11 +33541,12 @@ class CardBand:
     def __init__(self, parent, names, tips, label=True):
         self.frame = tk.Frame(parent, bg=PANEL, bd=0, highlightthickness=0, height=72)
         self.names = list(names)
+        self.tips = dict(tips)
         self.cards = {}
         self.caption = None
         if label:
             self.caption = tk.Label(self.frame, text="", bg=PANEL, fg=DIM, anchor="w",
-                                    font=F_SMALL_B, bd=0, padx=2, pady=0)
+                                    font=tk_font(F_SMALL_B, self.frame), bd=0, padx=2, pady=0)
         for name in self.names:
             self.cards[name] = stat_card(self.frame, name, tips.get(name))
         self.compact = False
@@ -25389,6 +33554,9 @@ class CardBand:
         self._key = None
         self._pending = False
         self.rows = []
+        # 1.204: says how many pixels the band may have, where something
+        # under it must keep its height. None: as many as the cards want.
+        self.room = None
         self.frame.bind("<Configure>", self._configured, add="+")
 
     def set_label(self, text):
@@ -25403,12 +33571,31 @@ class CardBand:
                     self.cards[name][1].configure(text=text, text_color=colour)
                 except Exception:
                     pass
+                self._say_fill(name, text == CARD_NONE)
+
+    def _say_fill(self, name, empty):
+        """A card showing a dash says in its tip what fills it (1.204)."""
+        words = self.tips.get(name) or ""
+        if empty and name in CARD_FILLS:
+            words = (words + " " + CARD_FILLS[name]).strip()
+        box = self.cards[name][0]
+        for widget in (box, box.stat_title, box.stat_value):
+            note = getattr(widget, "_edsmt_tooltip", None)
+            if note is not None and note.text != words:
+                note.text = widget._edsmt_tip = words
 
     def _configured(self, event=None):
         if self._pending:
             return
         self._pending = True
         self.frame.after_idle(self.relayout)
+
+    def text_sized(self, _was=1.0):
+        """Another text size: every card measured afresh."""
+        self._floor, self._key = {}, None
+        if self.compact:
+            self._set_compact(False)
+        self._configured()
 
     def _scale(self):
         try:
@@ -25443,19 +33630,25 @@ class CardBand:
             rows = cardflow.flow(wanted, width, gap)
             if len(rows) > cardflow.BAND_FULL_ROWS and not self.compact:
                 self._set_compact(True)
+                gap = BAND_GAP_COMPACT * scale
                 self.frame.update_idletasks()
                 wanted = self._wanted()
                 rows = cardflow.flow(wanted, width, gap)
             elif self.compact and not force:
-                # Back to the full type once it would fit in the rows.
-                trial = self._full_widths()
-                if trial is not None and len(cardflow.flow(trial, width, gap)) <= cardflow.BAND_FULL_ROWS:
+                # Back to the full type once it would fit in the rows, with
+                # the full type's own gaps: tried with the compact ones it
+                # could go back and forth for ever (1.204).
+                trial, wide_gap = self._full_widths(), BAND_GAP * scale
+                if (trial is not None and len(cardflow.flow(trial, width, wide_gap))
+                        <= cardflow.BAND_FULL_ROWS):
                     self._set_compact(False)
+                    gap = wide_gap
                     self.frame.update_idletasks()
                     wanted = self._wanted()
                     rows = cardflow.flow(wanted, width, gap)
             rows = cardflow.balanced(wanted, width, gap)
-            key = (width, tuple(map(tuple, rows)), self.compact, tuple(wanted))
+            room = self.room() if self.room is not None else None
+            key = (width, tuple(map(tuple, rows)), self.compact, tuple(wanted), room)
             if key == self._key:
                 return
             self._key = key
@@ -25471,9 +33664,16 @@ class CardBand:
             for height in heights:
                 tops.append(top + run)
                 run += height + gap
+            shown = len(heights)
+            if room is not None:
+                shown = cardflow.rows_that_fit(heights, gap, room - top)
+                run = sum(heights[:shown]) + gap * shown
             for number, name in enumerate(self.names):
                 x, row, w = put[number]
                 box = self.cards[name][0]
+                if row >= shown:
+                    box.place_forget()
+                    continue
                 box.configure(width=int(round(w / scale)),
                               height=int(round(heights[row] / scale)))
                 box.place(x=int(round(x / scale)), y=int(round(tops[row] / scale)))
@@ -25499,6 +33699,15 @@ class CardBand:
         self._key = None
 
 
+RECORD_TIPS = {
+    "Best session": "The most credits you have kept from one session. Sessions of "
+                    "under ten minutes do not count.",
+    "Most tonnes": "The most tonnes from one session: to the ship, or refined when "
+                   "none went aboard. Sessions of under ten minutes do not count.",
+    "Best Cr/hr": "The best credits an hour over a whole session, pauses left out. "
+                  "Sessions of under ten minutes do not count."}
+
+
 class EarningsWindow(ToolWindow):
     """Every run this commander has banked, and what they add up to.
 
@@ -25518,6 +33727,16 @@ class EarningsWindow(ToolWindow):
         self.configure(fg_color=VOID)
         self.transient(app)
 
+        switch = self._build_top()
+        run_top = self._build_session()
+        buttons = self._build_session_buttons()
+        self._build_sell()
+        self._build_sessions()
+        self._build_prices(app)
+        self._build_results(app, buttons, run_top, switch)
+
+    def _build_top(self):
+        """The title, the session line and the page buttons."""
         # Held rather than drawn and forgotten, for the same reason Find
         # holds its results: sorting a .grid() table means building it
         # again, because there is no reorder.
@@ -25551,7 +33770,10 @@ class EarningsWindow(ToolWindow):
                          EARNINGS_PAGE_TIPS[name])
             button.pack(side="left", padx=(0, 6))
             self.page_buttons[name] = button
+        return switch
 
+    def _build_session(self):
+        """This session: the cards, the Mining run and the hold."""
         # -- This session: the cards, the hold, and the session's controls.
         self.session_page = ctk.CTkFrame(self, fg_color="transparent")
         self.card_row = tk.Frame(self.session_page, bg=VOID, bd=0)
@@ -25567,6 +33789,39 @@ class EarningsWindow(ToolWindow):
         self.session_note = ctk.CTkLabel(self.session_page, text="", font=F_SMALL,
                                          text_color=DIM, anchor="w", justify="left")
         self.session_note.pack(fill="x", anchor="w", padx=2)
+        # -- The Mining run (1.204): what the run is for, and where to sell
+        # for it. One question, two answers; the words under it are the
+        # app's (EDSMT.mining_run), this is only where they are shown.
+        self.run_box = ctk.CTkFrame(self.session_page, fg_color=PANEL, corner_radius=0,
+                                    border_width=1, border_color=RULE)
+        self.run_box.pack(fill="x", pady=(8, 2))
+        hud_header(self.run_box, BTA.tag("Mining run"), padx=10, pady=(8, 2))
+        run_top = ctk.CTkFrame(self.run_box, fg_color="transparent")
+        run_top.pack(fill="x", padx=10, pady=(4, 4))
+        ctk.CTkLabel(run_top, text="Mining for", font=F_BODY,
+                     text_color=DIM).pack(side="left", padx=(0, 6))
+        self.run_goal = tip(ctk.CTkSegmentedButton(
+            run_top, values=list(RUN.GOALS), height=28, font=F_STRONG,
+            fg_color=PANEL, selected_color=ORANGE, selected_hover_color=AMBER,
+            unselected_color=STEEL, unselected_hover_color=RULE, text_color=TEXT,
+            command=self.set_run_goal), SETTING_TIPS[RUN.SETTING])
+        self.run_goal.pack(side="left", padx=(0, 14))
+        self.run_pick_label = ctk.CTkLabel(run_top, text="Sell at", font=F_BODY,
+                                           text_color=DIM)
+        self.run_pick_label.pack(side="left", padx=(0, 6))
+        self.run_pick = tip(ctk.CTkComboBox(
+            run_top, values=[], state="readonly", font=F_BODY, height=28,
+            width=420, **BOX, command=self.pick_run_station),
+            "The market this run sells at. The first on the list is the one "
+            "suggested; choose another and Est. value and Est. merits use "
+            "that one instead.")
+        self.run_pick.pack(side="left", fill="x", expand=True)
+        self.run_words = ctk.CTkLabel(self.run_box, text="", font=F_BODY,
+                                      text_color=TEXT, anchor="w", justify="left")
+        self.run_words.pack(fill="x", anchor="w", padx=10, pady=(0, 8))
+        self.run_rule = ctk.CTkLabel(self.run_box, text="", font=F_SMALL,
+                                     text_color=DIM, anchor="w", justify="left")
+        self._run_labels = {}
         # What is in the hold RIGHT NOW, at the last price seen. The rows
         # on Sessions are history; this line is the run you are still on,
         # and it is the reason to have the window open while the game is
@@ -25575,6 +33830,10 @@ class EarningsWindow(ToolWindow):
                                     text_color=DIM, anchor="w",
                                     justify="left")
         self.holding.pack(fill="x", anchor="w", padx=2, pady=(4, 6))
+        return run_top
+
+    def _build_session_buttons(self):
+        """The buttons under This session, and the hold's table."""
         buttons = ctk.CTkFrame(self.session_page, fg_color="transparent")
         buttons.pack(fill="x", pady=(0, 2))
         # Right-hand one first. Pack order is claim order, and the button
@@ -25593,6 +33852,12 @@ class EarningsWindow(ToolWindow):
             "time mined, with the map - in the pictures folder. The OBS page shows "
             "the latest one.")
         self.card_button.pack(side="right", padx=(0, 6))
+        self.report_button = tip(ctk.CTkButton(
+            buttons, text="Report page", width=120, height=32, font=F_STRONG,
+            **BTN_SECONDARY, command=self.make_report),
+            "Makes this session as one web page - tonnes, credits, Cr/hr, merits and "
+            "time mined, with no position on the body - and opens it in your browser.")
+        self.report_button.pack(side="right", padx=(0, 6))
         # A session opens on the first rig down or the first tonne refined
         # in the Rhino, and closes on every rig up or the Rhino aboard. These
         # are for doing it by hand: Start before anything is down, Pause for
@@ -25622,7 +33887,25 @@ class EarningsWindow(ToolWindow):
             variable=self.multi, font=F_BODY, command=self.set_multi),
             "One session across trips to a station, instead of a new one each time the Rhino comes aboard.")
         self.multi_box.pack(side="left", padx=(14, 6))
+        # 1.204: the hold, a line a commodity, in the room under all that -
+        # packed only while something is aboard.
+        self.hold_box = ctk.CTkFrame(self.session_page, fg_color="transparent")
+        hud_header(self.hold_box, "In the hold", padx=2, pady=(10, 4))
+        self.hold_table = NativeTable(self.hold_box, copy=self.copy_text)
+        self.hold_table.pack(fill="x")
+        self._hold_sort, self._hold_shown = (None, False), None
+        # 1.204: what the mining missions still want - packed only while one
+        # is running.
+        self.missions_box = ctk.CTkFrame(self.session_page, fg_color="transparent")
+        hud_header(self.missions_box, BTA.tag("Mining missions"), padx=2, pady=(10, 4))
+        self.missions_table = NativeTable(self.missions_box, copy=self.copy_text)
+        self.missions_note = ctk.CTkLabel(self.missions_box, text="", font=F_SMALL,
+                                          text_color=DIM, anchor="w", justify="left")
+        self._missions_shown = None
+        return buttons
 
+    def _build_sell(self):
+        """Where to sell what is aboard."""
         # -- Where to sell what is aboard, from the system you are in. The
         # price at the last station seen is not the answer to "where do I
         # take this": the same Sapphire is worth more two jumps away, and
@@ -25651,6 +33934,8 @@ class EarningsWindow(ToolWindow):
         self.sell_scroller = ScrollTable(self)
         self.quote_table = self.sell_scroller.inner
 
+    def _build_sessions(self):
+        """The buttons over the Sessions table."""
         # -- Sessions: the table, the all-time line, Copy all.
         self.sessions_bar = ctk.CTkFrame(self, fg_color="transparent")
         self.sessions_copy = tip(ctk.CTkButton(
@@ -25663,12 +33948,57 @@ class EarningsWindow(ToolWindow):
             font=F_STRONG, **BTN_SECONDARY, command=self.export_csv),
             "Saves the sessions as a CSV file Excel opens.")
         self.sessions_csv.pack(side="right", padx=(0, 6))
+        self.sessions_xlsx = tip(ctk.CTkButton(
+            self.sessions_bar, text="Export XLSX", width=110, height=32,
+            font=F_STRONG, **BTN_SECONDARY, command=self.export_xlsx),
+            "Saves the sessions as an Excel workbook.")
+        self.sessions_xlsx.pack(side="right", padx=(0, 6))
+        self.sessions_report = tip(ctk.CTkButton(
+            self.sessions_bar, text="Session report", width=120, height=32,
+            font=F_STRONG, **BTN_SECONDARY, command=self.export_report),
+            "Saves the sessions as one web page you can open or send on.")
+        self.sessions_report.pack(side="right", padx=(0, 6))
         self.refresh_button = tip(ctk.CTkButton(
             self.sessions_bar, text="Refresh", width=100, height=32,
             font=F_STRONG, **BTN_PRIMARY, command=self.refresh),
             "Reads the sessions again.")
         self.refresh_button.pack(side="left")
+        # 1.204: each session, or a calendar month to a row.
+        self.sessions_by = tip(ctk.CTkSegmentedButton(
+            self.sessions_bar, values=list(MB.VIEWS), height=32, font=F_STRONG,
+            fg_color=PANEL, selected_color=ORANGE, selected_hover_color=AMBER,
+            unselected_color=STEEL, unselected_hover_color=RULE, text_color=TEXT,
+            command=self.show_by), "Every session on a row of its own, or each calendar "
+                                   "month added up. A session counts in the month it "
+                                   "started, in UTC.")
+        self.sessions_by.set(MB.VIEWS[0])
+        self.sessions_by.pack(side="left", padx=(8, 0))
+        # 1.204: your records, in a small box over the all-time line.
+        self.records_box = ctk.CTkFrame(self, fg_color=PANEL, corner_radius=0,
+                                        border_width=1, border_color=RULE)
+        ctk.CTkLabel(self.records_box, text="Personal records", font=F_SMALL_B,
+                     text_color=ORANGE, anchor="w").pack(side="left", padx=(10, 6), pady=6)
+        self.records = {}
+        for name in REC.NAMES:
+            cell = ctk.CTkFrame(self.records_box, fg_color="transparent")
+            cell.pack(side="left", padx=(8, 10), pady=6)
+            head = ctk.CTkFrame(cell, fg_color="transparent")
+            head.pack(fill="x")
+            words = ctk.CTkLabel(head, text=name, font=F_SMALL, text_color=DIM,
+                                 height=16)
+            words.pack(side="left")
+            figure = ctk.CTkLabel(head, text=CARD_NONE, font=F_STRONG,
+                                  text_color=AMBER, height=18)
+            figure.pack(side="left", padx=(6, 0))
+            place = ctk.CTkLabel(cell, text="", font=F_SMALL, text_color=DIM,
+                                 height=16, anchor="w")
+            place.pack(fill="x")
+            self.records[name] = (figure, place)
+            for widget in (words, figure, place):
+                tip(widget, RECORD_TIPS[name])
 
+    def _build_prices(self, app):
+        """System prices."""
         # -- System prices (#187): the last known sell price of each
         # commodity at every market in any system you name - what
         # commanders read off their own markets and what the market index
@@ -25717,6 +34047,8 @@ class EarningsWindow(ToolWindow):
                                                    typed), multi=True)
         chain_tab([self.system_box, self.system_pick])
 
+    def _build_results(self, app, buttons, run_top, switch):
+        """The table the pages share, and what it shows first."""
         # Sessions and System prices share one table: it shows the
         # sessions, or the prices from the last system search.
         self._view = "sessions"
@@ -25737,6 +34069,8 @@ class EarningsWindow(ToolWindow):
             for sequence in ("<MouseWheel>", "<Shift-MouseWheel>",
                              "<Button-4>", "<Button-5>"):
                 self.bind(sequence, scroller.wheel, add="+")
+        self.wrap_rows(switch, run_top, buttons, self.sell_bar, self.sessions_bar,
+                       self.prices_bar)
         settings = attr(app, "settings", None) or {}
         self.show_page(settings.get("earnings_page"), keep=False)
         self.refresh()
@@ -25782,7 +34116,7 @@ class EarningsWindow(ToolWindow):
         controls, the status line, then its table."""
         for widget in (self.session_page, self.sell_bar, self.sell_scroller,
                        self.sessions_bar, self.prices_bar, self.status,
-                       self.summary, self.scroller):
+                       self.summary, self.records_box, self.scroller):
             widget.pack_forget()
         page = self.page
         own = {"This session": self.session_page, "Where to sell": self.sell_bar,
@@ -25797,6 +34131,7 @@ class EarningsWindow(ToolWindow):
                 # squeezes the table and not this line.
                 self.summary.pack(side="bottom", fill="x", anchor="w", padx=14,
                                   pady=(0, 10))
+                self.records_box.pack(side="bottom", anchor="w", padx=12, pady=(2, 6))
             self.scroller.pack(fill="both", expand=True, padx=12, pady=(0, 4))
 
     def _lay_cards(self, event=None):
@@ -25835,9 +34170,13 @@ class EarningsWindow(ToolWindow):
         """The hold line and the note under the cards wrap at the page's
         width, not off the edge of a narrow window. Must not raise."""
         try:
-            wrap = max(300, int(event.width) - 20)
-            for label in (self.holding, self.session_note):
+            width = event.width if event is not None else self.card_row.winfo_width()
+            wrap = max(300, int(int(width) / text_scale()) - 28)
+            for label in (self.current, self.holding, self.session_note):
                 label.configure(wraplength=wrap)
+            for label in (attr(self, "run_words"), attr(self, "run_rule")):
+                if label is not None:
+                    label.configure(wraplength=max(280, wrap - 24))
         except Exception:
             pass
 
@@ -26166,7 +34505,7 @@ class EarningsWindow(ToolWindow):
                         "Best within %d Ly" % self._radius(), "Where",
                         "Price seen", "Worth there")
             for column, text in enumerate(headings):
-                tk.Label(table, text=text, font=F_SMALL_B, fg=ORANGE,
+                tk.Label(table, text=text, font=tk_font(F_SMALL_B, table), fg=ORANGE,
                          bg=PANEL, anchor="w", bd=0).grid(
                              row=0, column=column, padx=(0, 14), sticky="w")
             notes = []
@@ -26196,7 +34535,8 @@ class EarningsWindow(ToolWindow):
                     (here_text, DIM if here is None or here.get("stale") else TEXT),
                     (credits_text(best["sell"]) + price_note(best)
                      if best else "none within range", tone),
-                    (quote_where(best), TEXT),
+                    (quote_where(best) + (" - Criminal" if best and SY.is_criminal(
+                        security_of(self.app, best)) else ""), TEXT),
                     (seen, DIM),
                     (credits_text(best["sell"] * count) + " Cr" + price_note(best)
                      if best else "-", tone),
@@ -26208,9 +34548,9 @@ class EarningsWindow(ToolWindow):
                                                 quote_where(higher),
                                                 price_age(higher.get("seen"))[0]))
                 for column, (text, colour) in enumerate(cells):
-                    tk.Label(table, text=text, font=F_SMALL, fg=colour,
+                    tk.Label(table, text=text, font=tk_font(F_SMALL, table), fg=colour,
                              bg=PANEL, anchor="w", bd=0,
-                             wraplength=CELL_WRAP).grid(
+                             wraplength=grown(CELL_WRAP)).grid(
                                  row=index, column=column, padx=(0, 14),
                                  sticky="w")
             if any(self.app.galactic_average(name)[1] == "table"
@@ -26228,10 +34568,13 @@ class EarningsWindow(ToolWindow):
                 notes.append("Unconfirmed: one market's price, far above every "
                              "other in range - an old or mistaken read until "
                              "someone sees it again.")
+            if any(picked[name]["best"] and SY.is_criminal(
+                    security_of(self.app, picked[name]["best"])) for name in rows):
+                notes.append(SY.SELL_NOTE)
             for extra, text in enumerate(notes, start=1):
-                tk.Label(table, text=text, font=F_SMALL,
+                tk.Label(table, text=text, font=tk_font(F_SMALL, table),
                          fg=DIM, bg=PANEL, anchor="w", bd=0,
-                         wraplength=CELL_WRAP * 6).grid(
+                         wraplength=grown(CELL_WRAP * 6)).grid(
                              row=len(rows) + extra, column=0, columnspan=8,
                              sticky="w", pady=(4 if extra == 1 else 0, 0))
             self._one_stop(table, len(rows) + len(notes) + 1)
@@ -26294,11 +34637,11 @@ class EarningsWindow(ToolWindow):
         except Exception as exc:
             lines = [("One stop for the whole hold: could not work it out (%s)" % exc, DIM)]
         for offset, (text, colour) in enumerate(lines):
-            label = tk.Label(table, text=text, font=F_SMALL,
+            label = tk.Label(table, text=text, font=tk_font(F_SMALL, table),
                              fg=colour, bg=PANEL, anchor="w", bd=0, justify="left",
-                             wraplength=CELL_WRAP * 6)
+                             wraplength=grown(CELL_WRAP * 6))
             if offset == 0:
-                label.configure(font=F_SMALL_B)
+                label.configure(font=tk_font(F_SMALL_B, label))
             label.grid(row=start + offset, column=0, columnspan=8, sticky="w",
                        pady=(8 if offset == 0 else 0, 0))
 
@@ -26335,10 +34678,15 @@ class EarningsWindow(ToolWindow):
             return self._paint_prices()
         try:
             self._summarise()
-            rows = self._sorted(list(self._rows))
+            rows = self._shown_rows()
             if not rows:
                 table.show_empty(self._advice())
                 return self._table_say("No Rhino sessions recorded yet.", AMBER)
+            if self._by_month():
+                table.show(MB.HEADERS, rows, self._month_row, actions=self._month_buttons,
+                           sort=(self._sort_column, self._sort_reverse),
+                           on_sort=self.sort_by)
+                return self._table_say(MB.said(self._rows, rows), GREEN)
             # 1.10040 (#308): every session in the tree view at once.
             table.show(RUN_HEADERS, rows, self._run_row, actions=self._buttons,
                        sort=(self._sort_column, self._sort_reverse),
@@ -26347,12 +34695,66 @@ class EarningsWindow(ToolWindow):
         except Exception as exc:
             self.say("Could not draw the ledger: %s" % exc, RED)
 
+    # -- a month to a row (1.204) -----------------------------------------
+
+    def _by_month(self):
+        return attr(self, "_by") == MB.VIEWS[1]
+
+    def show_by(self, name):
+        """Each session, or each month added up. The sort starts again: the
+        columns are not the same ones."""
+        self._by = name
+        self._sort_column, self._sort_reverse = None, False
+        self._paint()
+        self.scroller.top()
+
+    def _shown_rows(self):
+        """What the Sessions table shows, sorted: sessions or months."""
+        rows = list(self._rows)
+        if self._by_month():
+            rows = MB.months(rows, lambda row: session_merits_earned(self.app, row))
+        return self._sorted(rows)
+
+    def _table_row(self, row):
+        return self._month_row(row) if self._by_month() else self._run_row(row)
+
+    def _table_headers(self):
+        return MB.HEADERS if self._by_month() else RUN_HEADERS
+
+    def _month_row(self, month):
+        """One month as cells, in monthbook.HEADERS order."""
+        def listed(counts):
+            total = sum(counts.values())
+            return (", ".join("%s %d" % pair for pair in
+                              sorted(counts.items(), key=lambda p: (-p[1], p[0]))) or "-",
+                    None, total)
+        kept, hours = month["earned"], month["hours"]
+        return [
+            (month["name"], None, month["month"]),
+            ("%d" % month["sessions"], None, month["sessions"]),
+            (duration_text(hours) if hours else "-", None, hours),
+            listed(month["mined"]),
+            ("%dt" % month["tonnes"], None, month["tonnes"]),
+            listed(month["sold"]),
+            (credits_text(kept), GREEN if kept else DIM, kept),
+            (credits_text(month["cr_hr"]), None, month["cr_hr"]),
+            ("%.1f t" % month["t_hr"] if month["t_hr"] else "-", None, month["t_hr"]),
+            ("{:,}".format(month["merits"]) if month["merits"] else "-", None, month["merits"]),
+            ("%s on %s" % (credits_text(month["best"]), month["best_day"])
+             if month["best"] else "-", None, month["best"]),
+        ]
+
+    def _month_buttons(self, _month):
+        """A month has nothing of its own to open; the table copies the row."""
+        return []
+
     def _buttons(self, row):
         """A session's buttons: the system to copy (the table copies the
         row), its card (1.10040, #151) and delete."""
         buttons = [(label, lambda w=what, t=text: self.copy_text(w, t), False)
                    for label, what, text in self._copies(row) if label != "row"]
         buttons.append(("card", lambda r=row: self.make_card(r), False))
+        buttons.append(("page", lambda r=row: self.make_report(r), False))
         buttons.append(("delete", lambda r=row: self.delete_session(r),
                         BTN_DANGER))
         return buttons
@@ -26364,6 +34766,16 @@ class EarningsWindow(ToolWindow):
         if not made["path"]:
             return self.say(made["why"] or "No session card was made.", AMBER)
         return self.say("Session card saved in the pictures folder: %s" % made["name"], GREEN)
+
+    def make_report(self, row=None):
+        """Report page: the session as a web page, saved in the reports
+        folder and opened in the browser."""
+        made = self.app.session_report(row)
+        if not made["path"]:
+            return self.say(made["why"] or "No session page was made.", AMBER)
+        opened = open_path(made["path"])
+        return self.say("Session page saved in the reports folder: %s%s"
+                        % (made["name"], "" if opened else " (could not open it here)"), GREEN)
 
     def delete_session(self, row):
         """Take a session off the tab and out of sessions.csv.
@@ -26420,15 +34832,39 @@ class EarningsWindow(ToolWindow):
         # wing link is on - labelled as yours, since tonnes are not shared.
         settings = getattr(self.app, "settings", None)
         wing = bool(settings.get("wing_link")) if isinstance(settings, dict) else False
-        rhinos = RT.line(self._rows, wing)
+        # 1.204: what the wing mined together, once the link brings it.
+        together = getattr(self.app, "wing_together", None)
+        together = together() if callable(together) else None
+        rhinos = RT.line(self._rows, wing and not (together and together.has_data()))
         if rhinos:
             text += "\n" + rhinos
+        if together is not None:
+            linked = wing or bool(attr(self.app, "wing_auto_mates", None))
+            both = together.line(self._rows, linked, self.app.wing_cmdr())
+            if both:
+                text += "\n" + both
         self.summary.configure(text=text)
+        self._show_records()
         self._show_current()
         self.holding.configure(text=self._holding() or
                                "Nothing mined in the hold, or the game is not "
                                "running.")
         self._session_buttons()
+
+    def _show_records(self):
+        """Your records, over the all-time line (1.204)."""
+        found = REC.best(self._rows)
+        for name, (figure, place) in (attr(self, "records") or {}).items():
+            got = found.get(name)
+            if got is None:
+                figure.configure(text=CARD_NONE)
+                place.configure(text="none yet")
+                continue
+            figure.configure(text={
+                "Most tonnes": "%s t" % "{:,}".format(int(got["value"])),
+                "Best Cr/hr": credits_text(got["value"]) + " Cr/hr"}.get(
+                    name, credits_text(got["value"]) + " Cr"))
+            place.configure(text=got["where"])
 
     def live(self, now=None):
         """The current session and the hold, redrawn - not the table, which
@@ -26464,6 +34900,194 @@ class EarningsWindow(ToolWindow):
                 note.configure(text=view["note"])
         except Exception:
             pass
+        self._show_run()
+        self._show_hold_table()
+        self._show_missions()
+
+    # -- the hold, a line a commodity (1.204) --------------------------------
+
+    def _hold_price(self, name):
+        """(credits a tonne, row, how) for the hold table: the price the
+        estimate is made with, else the one the hold line is worth at."""
+        price, row, how = self.app.best_price(name)
+        if how in ("fresh", "stale"):
+            return price, row, how
+        prices, where, when = self.app.market_here({name: 1})
+        price = int(SV.hold_value({name: 1}, prices))
+        if price <= 0:
+            return 0, None, ""
+        age = price_age(when)[1]
+        return (price, {"station": where, "seen": when},
+                "stale" if age is None or age > PRICE_STALE_S else "fresh")
+
+    def _hold_cells(self, row):
+        """One commodity as (text, colour, sort key, whole text) cells."""
+        def tonnes(value):
+            return ("%d t" % value if value else "-", None if value else DIM,
+                    value or 0)
+        price, worth = row["price"], row["worth"]
+        stale = " - stale" if row["how"] == "stale" else ""
+        tip_words = ""
+        if price:
+            seen = price_age(row["row"].get("seen"))[0]
+            tip_words = "%s%s Cr a tonne at %s, %s" % (
+                credits_text(price), stale,
+                quote_where(row["row"]), seen)
+        return [(row["commodity"], None), tonnes(row["rhino"]),
+                tonnes(row["ship"]),
+                (credits_text(price) + stale if price else "-",
+                 None if price else DIM, price or 0, tip_words),
+                (credits_text(worth) + " Cr" if worth else "-",
+                 None if worth else DIM, worth or 0)]
+
+    def sort_hold(self, column):
+        column_now, backwards = self._hold_sort
+        self._hold_sort = (column, (not backwards) if column == column_now
+                           else False)
+        self._hold_shown = None
+        self._show_hold_table()
+
+    def _show_hold_table(self):
+        """The table under This session's controls, gone while nothing is
+        aboard. Drawn again only when a line has changed. Must not raise."""
+        box = attr(self, "hold_box")
+        if box is None:
+            return
+        try:
+            rows = SH.hold_rows(self.app.aboard_for_sale(),
+                                getattr(self.app.watcher, "holds", None),
+                                self._hold_price)
+            if not rows:
+                self._hold_shown = None
+                box.pack_forget()
+                return
+            column, backwards = self._hold_sort
+            if column is not None:
+                rows.sort(key=lambda r: self._cell(self._hold_cells(r)[column])[2],
+                          reverse=backwards)
+            shown = [[(str(c[0]),) + tuple(c[3:]) for c in self._hold_cells(r)]
+                     for r in rows]
+            if shown != self._hold_shown:
+                self._hold_shown = shown
+                self.hold_table.tree.configure(height=len(rows))
+                self.hold_table.show(("Commodity", "In the Rhino", "In the ship",
+                                      "Best price", "Worth"), rows,
+                                     self._hold_cells, sort=self._hold_sort,
+                                     on_sort=self.sort_hold, tone_columns=())
+            if not box.winfo_manager():
+                box.pack(fill="x", pady=(0, 6))
+        except Exception:
+            pass
+
+    @staticmethod
+    def _mission_cells(line):
+        """One material's missions as (text, colour, sort key, tip) cells."""
+        where = line["where"]
+        shown = where[0] + (" +%d" % (len(where) - 1) if len(where) > 1 else "") if where else "-"
+        return [(line["commodity"], None), ("%d" % line["missions"], None, line["missions"]),
+                ("%d t" % line["asked"], None, line["asked"]),
+                ("%d t" % line["delivered"] if line["delivered"] else "-",
+                 None if line["delivered"] else DIM, line["delivered"]),
+                ("%d t" % line["aboard"] if line["aboard"] else "-",
+                 None if line["aboard"] else DIM, line["aboard"]),
+                (MMS.left_words(line), ORANGE if line["left"] else GREEN, line["left"]),
+                (MMS.time_left(line["expires"]), None, line["expires"] or "9"),
+                (shown, None, shown.lower(), "\n".join(where))]
+
+    def _show_missions(self):
+        """The mining missions' table, under the hold; gone while none is
+        running. Drawn again only when a line has changed. Must not raise."""
+        box = attr(self, "missions_box")
+        if box is None:
+            return
+        try:
+            lines, note = self.app.mining_missions()
+            if not lines and not note:
+                self._missions_shown = None
+                box.pack_forget()
+                return
+            shown = (note, [[str(c[0]) for c in self._mission_cells(line)] for line in lines])
+            if shown != self._missions_shown:
+                self._missions_shown = shown
+                self.missions_table.pack_forget()
+                self.missions_note.pack_forget()
+                if lines:
+                    self.missions_table.tree.configure(height=len(lines))
+                    self.missions_table.show(MISSION_HEADERS, lines, self._mission_cells,
+                                             tone_columns=(5,))
+                    self.missions_table.pack(fill="x")
+                self.missions_note.configure(text=note)
+                if note:
+                    self.missions_note.pack(fill="x", padx=2, pady=(2, 0))
+            if not box.winfo_manager():
+                box.pack(fill="x", pady=(0, 6))
+        except Exception:
+            pass
+
+    # -- the Mining run section (1.204) --------------------------------------
+
+    def run_plan(self):
+        """What the section shows: the app's answer (EDSMT.mining_run)."""
+        return self.app.mining_run()
+
+    def _show_run(self):
+        """The Mining run section, redrawn from the app's answer: the goal
+        on its switch, the markets on the list, the words under them. Must
+        not raise."""
+        try:
+            if attr(self, "run_words") is None:
+                return
+            plan = self.run_plan() or {}
+            goal = plan.get("goal") or ""
+            if goal and self.run_goal.get() != goal:
+                self.run_goal.set(goal)
+            labels = {RUN.label(option): RUN.key_of(option)
+                      for option in plan.get("options") or ()}
+            if list(labels) != list(self._run_labels):
+                self.run_pick.configure(values=list(labels))
+            self._run_labels = labels
+            pick = RUN.label(plan.get("pick")) if plan.get("pick") else ""
+            if self.run_pick.get() != pick:
+                self.run_pick.set(pick)
+            # The list is only worth showing when there is one to pick from.
+            shown = bool(self.run_pick_label.winfo_manager())
+            if bool(labels) != shown:
+                self.unwrap_rows()
+            if labels and not shown:
+                self.run_pick_label.pack(side="left", padx=(0, 6))
+                self.run_pick.pack(side="left", fill="x", expand=True)
+            elif not labels and shown:
+                self.run_pick_label.pack_forget()
+                self.run_pick.pack_forget()
+            lines = [line for line in plan.get("lines") or () if line]
+            words = "\n".join(line for line in lines if line != RUN.RULE_NOTE)
+            rule = RUN.RULE_NOTE if RUN.RULE_NOTE in lines else ""
+            if self.run_words.cget("text") != words:
+                self.run_words.configure(text=words)
+            if self.run_rule.cget("text") != rule:
+                self.run_rule.configure(text=rule)
+            # The rule's line takes no room while there is nothing in it.
+            ruled = bool(self.run_rule.winfo_manager())
+            if rule and not ruled:
+                self.run_rule.pack(fill="x", anchor="w", padx=10, pady=(0, 8))
+            elif not rule and ruled:
+                self.run_rule.pack_forget()
+        except Exception:
+            pass
+
+    def set_run_goal(self, goal):
+        """Profit or Merits was pressed: remembered, and the figures follow."""
+        self.app.set_mining_goal(goal)
+        self._show_current()
+
+    def pick_run_station(self, label):
+        """A market was chosen from the list. The first is the suggestion,
+        so choosing it lets the suggestion lead again."""
+        labels = attr(self, "_run_labels", None) or {}
+        key = labels.get(label)
+        first = next(iter(labels), None)
+        self.app.pick_run_station(None if label == first else key)
+        self._show_current()
 
     def _holding(self):
         """The live line: what is aboard, and what it would fetch.
@@ -26606,6 +35230,8 @@ class EarningsWindow(ToolWindow):
              AMBER if live else TEXT, started),
             (where, None),
             (mined, None, mined_t),
+            # Raw materials picked up in the session (1.204).
+            self._raw_cell(row),
             moved_cell,
             (sold, None, sold_t),
             (credits_text(kept), GREEN if kept else DIM, kept),
@@ -26642,6 +35268,21 @@ class EarningsWindow(ToolWindow):
         return ((station + "\n" + short[-1]) if short else station, colour, station,
                 station + ": " + " ".join(w[1] for w in words))
 
+    def _raw_cell(self, row):
+        """How many of each raw material the session picked up, most first;
+        sorted by how many in all."""
+        app = attr(self, "app", None)
+        ledger = attr(app, "extras", None) if app is not None else None
+        try:
+            have = ledger.for_session(row.get("id")).get("raw") or {}
+        except Exception:
+            have = {}
+        total = sum(have.values())
+        if not total:
+            return ("-", DIM, 0)
+        ordered = sorted(have.items(), key=lambda pair: (-pair[1], pair[0]))
+        return (", ".join("%s %d" % pair for pair in ordered), None, total)
+
     def _merits_cell(self, row):
         merits = session_merits_earned(self.app, row)
         if not merits:
@@ -26671,7 +35312,7 @@ class EarningsWindow(ToolWindow):
             return rows
 
         def key(row):
-            cells = self._run_row(row)
+            cells = self._table_row(row)
             if column >= len(cells):
                 return _sortable("")
             return self._cell(cells[column])[2]
@@ -26729,23 +35370,30 @@ class EarningsWindow(ToolWindow):
     def csv_rows(self):
         """(headers, rows of cell text) for the sessions as sorted on
         screen - what Export CSV writes."""
-        rows = self._sorted(list(self._rows))
-        return list(RUN_HEADERS), [[self._cell(c)[0] for c in self._run_row(row)]
-                                   for row in rows]
+        return list(self._table_headers()), [[self._cell(c)[0] for c in self._table_row(row)]
+                                             for row in self._shown_rows()]
 
     def export_csv(self):
         headers, rows = self.csv_rows()
         return export_csv_table(self, "Rhino sessions", headers, rows)
 
+    def export_xlsx(self):
+        headers, rows = self.csv_rows()
+        return export_table_file(self, "Rhino sessions", headers, rows)
+
+    def export_report(self):
+        headers, rows = self.csv_rows()
+        return export_table_file(self, "Session report", headers, rows, "html")
+
     def as_text(self):
         """What is on screen, as plain lines. Empty when nothing is."""
-        rows = self._sorted(list(self._rows))
+        rows = self._shown_rows()
         if not rows:
             return ""
-        lines = [" | ".join(RUN_HEADERS)]
+        lines = [" | ".join(self._table_headers())]
         for row in rows:
             lines.append(" | ".join(self._cell(c)[0]
-                                    for c in self._run_row(row)))
+                                    for c in self._table_row(row)))
         return "\n".join(lines)
 
     def say(self, text, colour=None):
@@ -26759,7 +35407,8 @@ LAND_HEADERS = ("Body", "Est. value", "Why", "Ls", "Locations", "Best bets",
                 "Known sites", "Yours", "Swept", "Ground")
 # Wrap widths per column, so the prose columns share the width instead of
 # each taking the full CELL_WRAP and pushing the table off the screen.
-LAND_WRAP = {"Why": 250, "Best bets": 230, "Known sites": 200, "Ground": 170}
+LAND_WRAP = {"Why": 250, "Best bets": 230, "Known sites": 200, "Yours": 200,
+             "Ground": 170}
 
 LAND_FOOTNOTE = (
     "Est. value is an estimate, not a promise. It is the known sites still "
@@ -26823,6 +35472,7 @@ class LandWindow(ToolWindow):
 
         buttons = ctk.CTkFrame(top, fg_color="transparent")
         buttons.pack(fill="x", padx=12, pady=(0, 10))
+        self.wrap_rows(buttons)
         tip(ctk.CTkButton(buttons, text="Copy all", width=100, height=32,
                       font=F_STRONG, **BTN_SECONDARY,
                       command=self.copy_all), "Copies the table as text, ready to paste into Discord.").pack(side="right")
@@ -26848,6 +35498,19 @@ class LandWindow(ToolWindow):
                 lambda typed: ["Any"] + SV.matches(material_names(self.app.settings)[1:],
                                                    typed),
                 on_pick=lambda _value: self._paint(), multi=True)
+        # 1.204: your own bodies - the starred, and the ones you have mined.
+        self.star_only = tk.BooleanVar(value=False)
+        self.mined_only = tk.BooleanVar(value=False)
+        for text, var, hint in (
+                ("Starred only", self.star_only,
+                 "Shows only the bodies you have starred. With Body filters set to look "
+                 "further, that is every one the journals remember."),
+                ("Only where I have mined", self.mined_only,
+                 "Shows only the bodies you have taken tonnes from, by your own "
+                 "deposits and sessions.")):
+            tip(ctk.CTkSwitch(buttons, text=text, variable=var, font=F_BODY,
+                              command=self._paint, **SWITCH), hint).pack(
+                                  side="left", padx=(16, 0))
 
         # 1.10035: body and signal search, over this system or every one
         # the journals remember.
@@ -26920,9 +35583,7 @@ class LandWindow(ToolWindow):
     def _rewrap(self, event=None):
         """Long lines follow the window's width instead of a fixed one."""
         try:
-            if event is not None and event.widget is not self:
-                return
-            wrap = max(400, self.winfo_width() - 60)
+            wrap = self.words_width()
             for label in (self.heading, self.summary, self.footnote,
                           attr(self, "best_text")):
                 if label is not None:
@@ -26962,6 +35623,7 @@ class LandWindow(ToolWindow):
             self._rows = land_carrying(every, self._carrying())
             if bar is not None:
                 self._rows = bar.narrow_here(self._rows)
+            self._rows = self._own(self._rows, system)
             self._summarise(system)
             rows = self._sorted(list(self._rows))
             if not rows:
@@ -26970,7 +35632,8 @@ class LandWindow(ToolWindow):
             # A body is coloured by how good a bet it is: green, then amber.
             table.show(LAND_HEADERS, rows, self._land_row, actions=self._buttons,
                        sort=(self._sort_column, self._sort_reverse),
-                       on_sort=self.sort_by, widths=LAND_WRAP, tone_columns=(0,))
+                       on_sort=self.sort_by, widths=LAND_WRAP, tone_columns=(0,),
+                       note=getattr(self, "_picked_note", None))
             if not attr(self, "_ranked_said", False):
                 # 1.202: the list is ready - said once for this window.
                 self._ranked_said = True
@@ -26991,6 +35654,9 @@ class LandWindow(ToolWindow):
         parts = ["%d bod%s known" % (len(bodies), "y" if len(bodies) == 1 else "ies"),
                  "%d landable" % landable,
                  "%d mapped with the DSS" % mapped]
+        security = security_of(self.app, system)
+        if security:
+            parts.insert(0, "security %s" % security)
         public = self.app.public_body_count(system)
         if public:
             # Said, not hidden: these came from other commanders' scans
@@ -27022,7 +35688,71 @@ class LandWindow(ToolWindow):
         box = attr(self, "carrying", None)
         return picks_of(box) if box is not None else []
 
+    # -- 1.204: your star and note on a body ----------------------------------
+
+    def _ticked(self, name):
+        var = attr(self, name)
+        return bool(var.get()) if var is not None else False
+
+    def _own(self, rows, system=""):
+        """The rows with your star and note on them, and only the starred or
+        only the mined when that is asked for."""
+        book = self._book()
+        rows = BMK.marked(rows, book.bodies() if book is not None else {}, system)
+        where = None
+        if self._ticked("mined_only"):
+            where = BMK.mined(self.app.store.deposits, self.app.earnings.recent())
+        return BMK.narrow(rows, system, self._ticked("star_only"), where)
+
+    def _book(self):
+        """Where stars and notes are kept, or None over a stand-in app."""
+        if getattr(type(self.app), "site_book", None) is None:
+            return None
+        return self.app.site_book()
+
+    def _own_buttons(self, row):
+        """The star and the note, for either table."""
+        if self._book() is None:
+            return []
+        starred = bool(row.get("starred"))
+        return [("\u2605" if starred else "\u2606", lambda r=row: self.toggle_star(r), starred),
+                ("note", lambda r=row: self.write_note(r), bool(row.get("own_note")))]
+
+    def _mark(self, row, **change):
+        """Keep a star or a note, and draw it. False when it was not saved."""
+        kept = self._book().mark_body(
+            BMK.key(row.get("system") or self._system(), row.get("body")), **change)
+        self._paint()
+        return kept
+
+    def toggle_star(self, row):
+        on = not row.get("starred")
+        if not self._mark(row, star=on):
+            return self.say("Could not save that star.", RED)
+        return self.say("%s %s." % ("Starred" if on else "Unstarred", row["body"]), GREEN)
+
+    def write_note(self, row, text=None):
+        """Your own words on a body, asked for in a small box unless `text`
+        is handed in. Only you see them: they are not shared or copied."""
+        had = row.get("own_note") or ""
+        if text is None:
+            text = EDSMT._ask_words(
+                "EDSMT - Note on %s" % (row.get("short") or row["body"]),
+                "Your note on %s. Only you see it.%s" % (
+                    row["body"], "\nNow: %s\nOK with nothing typed takes it off." % had if had else ""))
+        text = None if text is None else BMK.tidy(text)
+        if text is None or text == had:
+            return None
+        if not self._mark(row, note=text):
+            return self.say("Could not save that note.", RED)
+        return self.say(("Saved the note on %s." if text else "Took the note off %s.")
+                        % row["body"], GREEN)
+
     def _advice(self, system):
+        if system and (self._ticked("star_only") or self._ticked("mined_only")):
+            return ("No body here is one you have starred or mined, as the switches "
+                    "above ask.\n\nSwitch Starred only and Only where I have mined off "
+                    "to see them all.")
         if system and self._carrying():
             return ("No body scanned here is known or expected to carry %s.\n\n"
                     "Set Carrying back to Any to see them all."
@@ -27031,7 +35761,7 @@ class LandWindow(ToolWindow):
             return ("Waiting for the journal to say which system you are in.\n\n"
                     "This list fills itself in: jump in, honk, and every body "
                     "the scanner resolves appears here. Map one with the DSS "
-                    "and its mining locations are counted.")
+                    "and its mining signals are counted.")
         reading = self.app.backfill_note()
         return ("No landable body in %s is known yet.\n\n"
                 "EDSMT remembers every body your journals have ever described "
@@ -27053,7 +35783,7 @@ class LandWindow(ToolWindow):
         if not far:
             self._far_rows = []
             return False
-        rows = bar.narrow_far()
+        rows = self._own(bar.narrow_far())
         self._far_rows, self._rows = rows, []
         self.heading.configure(text="Where to land - bodies your journals remember")
         self.summary.configure(text="%d bod%s listed." % (
@@ -27062,11 +35792,12 @@ class LandWindow(ToolWindow):
         rows = self._sorted_far(rows)
         if not rows:
             self.table.show_empty(
-                "No remembered body matches. Loosen a filter, or widen Look in "
+                "No remembered body matches. Loosen a filter, switch off Starred "
+                "only or Only where I have mined, or widen Look in "
                 "- bodies are remembered from every journal EDSMT has read.")
             return True
         self.table.show(LAND_FAR_HEADERS, rows, land_far_cells,
-                        actions=lambda row: [
+                        actions=lambda row: self._own_buttons(row) + [
                             ("system", lambda s=row["system"]: self.copy_text(
                                 "the system name", s), False),
                             ("body", lambda b=row["body"]: self.copy_text(
@@ -27092,18 +35823,25 @@ class LandWindow(ToolWindow):
                  " | ".join(LAND_FAR_HEADERS)]
         for row in self._sorted_far(rows):
             lines.append(" | ".join(EarningsWindow._cell(c)[0].replace("\n", " ")
-                                    for c in land_far_cells(row)))
+                                    for c in land_far_cells(BMK.bare(row))))
         return "\n".join(lines)
 
     def _buttons(self, row):
-        """A body's buttons: its name to copy (the table copies the row),
+        """A body's buttons: your star and note, its name to copy (the table copies the row),
         and the body's site card when the map knows sites there (#325)."""
-        buttons = [(label, lambda w=what, t=text: self.copy_text(w, t), False)
-                   for label, what, text in self._copies(row) if label != "row"]
+        buttons = self._own_buttons(row) + [
+            (label, lambda w=what, t=text: self.copy_text(w, t), False)
+            for label, what, text in self._copies(row) if label != "row"]
         if row.get("known"):
             buttons.append(("card", lambda r=row: self.app.site_card(
                 str(r.get("system") or ""), str(r.get("body") or ""), ""), False))
         return buttons
+
+    def _picked_note(self, row):
+        """Known sites and Yours for the line under the table: the two
+        columns furthest off the edge of a narrow window."""
+        return TV.picked_line(LAND_HEADERS, [cell_full(c) for c in self._land_row(row)],
+                              ("Known sites", "Yours"), join="\n")
 
     @staticmethod
     def _land_row(row):
@@ -27133,14 +35871,21 @@ class LandWindow(ToolWindow):
                 known += ", %d verified" % row["verified"]
             if row.get("known_types"):
                 known += "\n" + ", ".join(row["known_types"][:4])
+        if row.get("seen_types"):
+            # 1.204: noted by other commanders with no deposit marked.
+            seen = "seen: " + ", ".join(row["seen_types"][:4])
+            known = seen if known == "-" else known + "\n" + seen
         yours = "-"
         if row.get("yours") or row.get("your_deposits"):
             yours = "%d location(s), %d find(s)" % (row["yours"], row["your_deposits"])
             if row.get("your_worked"):
                 yours += ", %d depleted" % row["your_worked"]
+        if row.get("own_note"):
+            yours = row["own_note"] if yours == "-" else row["own_note"] + "\n" + yours
         swept = row.get("swept")
         return [
-            (row["short"] or row["body"], tier_colour, row["short"].lower()),
+            (("\u2605 " if row.get("starred") else "") + (row["short"] or row["body"]),
+             tier_colour, row["short"].lower()),
             (credits_text(row["value"]) + " Cr" if row.get("value") else "-",
              tier_colour, row.get("value") or 0),
             # A few words; the sentence is the tooltip and the copy (1.10038).
@@ -27159,7 +35904,8 @@ class LandWindow(ToolWindow):
             # and over the high-gravity line it says so, in red.
             ((row.get("ground") or "-")
              + ("\n%s%.2f g" % ("/!\\ HIGH G " if is_high_g(gravity) else "",
-                                gravity) if gravity else ""),
+                                gravity) if gravity else "")
+             + ("\nringed" if row.get("ringed") else ""),
              RED if is_high_g(gravity) else None),
         ]
 
@@ -27167,7 +35913,7 @@ class LandWindow(ToolWindow):
         return [("body", "the body name", row["body"]),
                 ("row", "this body",
                  " | ".join(cell_full(c).replace("\n", " ")
-                            for c in self._land_row(row)))]
+                            for c in self._land_row(BMK.bare(row))))]
 
     # -- sorting and copying --------------------------------------------------
 
@@ -27210,7 +35956,7 @@ class LandWindow(ToolWindow):
         lines = ["Where to land - %s" % self._system(), " | ".join(LAND_HEADERS)]
         for row in rows:
             lines.append(" | ".join(cell_full(c).replace("\n", " ")
-                                    for c in self._land_row(row)))
+                                    for c in self._land_row(BMK.bare(row))))
         return "\n".join(lines)
 
     def copy_all(self):
@@ -27483,6 +36229,17 @@ def price_age(seen, now=None):
                                   str(seen)[:10]), age
 
 
+def price_age_cell(seen, now=None):
+    """Find's age column: (how old, colour, seconds, how old and the date).
+    The date is the whole text - the cell's tip, and what a copy takes."""
+    words, age = price_age(seen, now)
+    if age is None:
+        return (words, DIM, 1e12, words)
+    words = words.split(" (")[0]
+    return (words, GREEN if age < PRICE_STALE_S else AMBER, age,
+            "%s (%s)" % (words, str(seen)[:10]))
+
+
 def judge_prices(rows, now=None):
     """Price rows fit to act on, highest first, each marked.
 
@@ -27551,6 +36308,12 @@ def pick_prices(judged, system=""):
             "stale_pick": stale_pick, "higher_stale": higher}
 
 
+def security_of(app, row_or_system):
+    """EDSMT.security_of, or "" for an app that keeps no journal."""
+    ask = getattr(app, "security_of", None)
+    return ask(row_or_system) if ask is not None else ""
+
+
 def price_note(row):
     """" - stale", " - unconfirmed", both, or nothing, after a price. A lone
     high price is flagged whether or not it is also old."""
@@ -27573,13 +36336,16 @@ SESSION_CARD_TIPS = {
     "Mined": "Tonnes the Rhino has refined this session.",
     "t/hr": "Tonnes refined an hour: what the digging itself is doing.",
     "Est. value": "What is sold, plus what is still aboard at the best price "
-                  "that can be trusted. The line under the cards says which.",
+                  "that can be trusted - or, once the Mining run says where it "
+                  "sells, at that market's prices. The line under the cards "
+                  "says which.",
     "Cr/hr": "The estimated value, an hour.",
     "Merits earned": "The Powerplay merits the game paid for this session's sales.",
     "Merits/hr": MERITS_TIP,
     "Est. merits": "The merits this session should end on: what the game has paid "
                    "so far, and an estimate for every tonne not yet sold from what "
-                   "your own sales have been paid.",
+                   "your own sales have been paid - at the market the Mining run "
+                   "sells at, once it names one.",
     "Rhino full": "When the Rhino will be full, at the rate you are mining, and "
                   "what it holds of its 72 tonnes.",
     "Ship full": "When the ship's hold will be full, at the rate you are mining, "
@@ -27605,6 +36371,27 @@ MAP_CARD_TIPS.update({
     "Coverage": "How much of the survey area you have swept. Set an area by "
                 "logging a signal and its border.",
 })
+# What fills each card that can show a dash, added to its tip while it does
+# (1.204).
+CARD_FILLS = {
+    "Time": "Starts with a session: the first rig down, the first tonne "
+            "refined, or Start session.",
+    "Mined": "Fills with the first tonne the Rhino refines.",
+    "t/hr": "Fills once tonnes are mined, a minute or more into the session.",
+    "Est. value": "Fills once something mined has a price: open a commodity "
+                  "market, or Check prices.",
+    "Cr/hr": "Fills once something mined has a price, a minute or more into "
+             "the session.",
+    "Est. merits": "Fills once your own sales of mined cargo have shown what "
+                   "merits they pay.",
+    "Merits/hr": "Fills once your own sales of mined cargo have shown what "
+                 "merits they pay.",
+    "Rhino full": "Fills while you are mining, once there is a rate to go by.",
+    "Ship full": "Fills while you are mining, once there is a rate to go by.",
+    "Rhino load": "Fills when one Rhino load has been mined this session, "
+                  "from its first tonne to full.",
+    "Coverage": "It needs both for the signal you are working.",
+}
 # The cards page for OBS (streamout.py): a switch for each card, on or off as
 # streamout.CARDS_ON_BY_DEFAULT says, and its note.
 DEFAULT_SETTINGS.update({SO.card_key(name): SO.card_default(name) for name in MAP_CARDS})
@@ -27744,6 +36531,21 @@ def session_cards(est, earned, to_come, fill, worth):
     ]
 
 
+def trip_rate_words(est):
+    """The whole-trip rate beside the mining one (1.204, row 798): from
+    leaving the station, search and flight included. Said only when the trip
+    is longer than the mining by a minute or more and there is a value."""
+    trip, hours = est.get("trip_hours") or 0.0, est.get("hours") or 0.0
+    if est.get("value", 0) <= 0 or trip * 3600.0 < hours * 3600.0 + 60:
+        return ""
+    words = "   Whole trip %s: %s Cr/hr" % (duration_text(trip),
+                                           credits_text(est.get("trip_cr_hr") or 0.0))
+    merits = est.get("trip_merits_hr")
+    if merits:
+        words += ", ~%s merits/hr" % "{:,}".format(int(round(merits)))
+    return words
+
+
 def current_session(app, rows=(), now=None):
     """The Rhino session Earnings leads with: the one in progress or, with
     none open, the last one (1.10038). A dict:
@@ -27784,13 +36586,15 @@ def current_session(app, rows=(), now=None):
         credits_text(est["earned"]))
     kinds = est["kinds"]
     if est["value"] > 0:
-        basis = ("as sold" if not kinds else
+        basis = (RUN.basis(est.get("run_pick"), kinds) if "run" in kinds else
+                 "as sold" if not kinds else
                  "partly at the galactic average - no market price known"
                  if "average" in kinds else
                  "partly at prices more than a day old" if "stale" in kinds
                  else "at the best price seen in the last day")
         value = "Estimated %s Cr   %s Cr/hr   (%s)" % (
             credits_text(est["value"]), credits_text(est["cr_hr"]), basis)
+        value += trip_rate_words(est)
     elif est["tonnes"]:
         value = ("No price known for what is mined yet - open a commodity "
                  "market, or Check prices.")
@@ -27861,12 +36665,13 @@ def session_merits_earned(app, row):
 SYSTEM_PRICE_TAG = "system-prices"
 TOOL_KEYS = {"FindWindow": "find", "SitesWindow": "sites", "LandWindow": "land",
              "EarningsWindow": "earnings", "PowerplayWindow": "powerplay",
-             "LeaderboardWindow": "leaderboard"}
+             "LeaderboardWindow": "leaderboard", "SettingsWindow": "settings"}
 LB_TAG = "leaderboard"
 LB_OPTIN_TAG = "leaderboard-optin"
 LB_MERITS_TAG = "leaderboard-merits"
 TB_MADE_TAG = "support-bundle-made"
 LB_STANDING_TAG = "leaderboard-standing"
+LB_HIDE_TAG = "leaderboard-standing-off"
 
 # Its columns, in reading order: what, what it pays, where, then the detail.
 # Markets is how many in the system buy it - with Best market only ticked,
@@ -28041,6 +36846,9 @@ def _round(value, places=1):
 SITES_HEADERS = ("System", "Body", "Signal", "What is there", "Finds", "Rigs",
                  "Mined", "Last there")
 SITES_WRAP = {"What is there": 300}
+# 1.204 (row 822): one line under the window; the rest is its tip.
+SITES_FOOTNOTE_SHORT = ("Your own records, on this PC. Paste a system name into the "
+                        "galaxy map to plot a route back. Hover here for more.")
 SITES_FOOTNOTE = ("Your own records, on this PC - every body, not just the one "
                   "you are on. Copy a system name and paste it into the "
                   "galaxy map to plot a route back. Rigs counts the rigs still "
@@ -28117,6 +36925,7 @@ def mark_tone(mark):
     change is followed: up green, down red, none none."""
     return {OM.UP: GREEN, OM.DOWN: RED}.get(mark)
 DEPOSITS_HINT = "Pick a site in the list to see its deposits here."
+DEPOSITS_NO_SITE = "No site to show. A picked site's deposits are listed here."
 DEPOSITS_NONE = ("No deposit marked in this location yet. A signal you logged is "
                  "listed with what it offers; its deposits appear as you mark them.")
 DEPOSITS_FILTERED = "None of this site's deposits is one of the commodities ticked."
@@ -28191,6 +37000,21 @@ def sites_matching(sites, text, commodities=()):
     return out
 
 
+class TerrainChoice:
+    """My sites' terrain button: its press opens the choices at the pointer,
+    and in the right-click menu they are a list of their own."""
+
+    def __init__(self, window, deposit):
+        self.window, self.deposit = window, deposit
+
+    def submenu(self, parent):
+        return self.window.app.terrain_menu(parent, self.deposit, self.window.refresh)
+
+    def __call__(self):
+        window = self.window
+        self.submenu(window).tk_popup(window.winfo_pointerx(), window.winfo_pointery())
+
+
 class SitesWindow(ToolWindow):
     """Everywhere you have logged a signal or marked a find, on any body.
 
@@ -28224,36 +37048,41 @@ class SitesWindow(ToolWindow):
         self.summary.pack(fill="x", anchor="w", padx=12, pady=(2, 6))
         row = ctk.CTkFrame(top, fg_color="transparent")
         row.pack(fill="x", padx=12, pady=(0, 10))
-        tip(ctk.CTkButton(row, text="Copy all", width=100, height=32,
-                      font=F_STRONG, **BTN_SECONDARY,
-                      command=self.copy_all), "Copies the list as text, ready to paste into Discord.").pack(side="right")
-        self.refresh_button = tip(ctk.CTkButton(row, text="Refresh", width=100, height=32,
-                                  font=F_STRONG, **BTN_PRIMARY,
-                                  command=self.refresh), "Reads your finds again.")
-        self.refresh_button.pack(side="left")
+        self._top_row = row
+        # 1.204 (row 822): "My sites page is very complicated". One row of
+        # controls: find on the left, Refresh, Import and More on the
+        # right. Tidy my finds, Copy all, the bin, the body filters and the
+        # systems list are under More.
+        self.more_button = tip(ctk.CTkButton(
+            row, text="More  \u25be", width=90, height=32, font=F_STRONG,
+            **BTN_SECONDARY, command=self.open_more),
+            "Tidy my finds, Copy all, the bin, body filters and the systems list.")
+        self.more_button.pack(side="right")
         # 1.10042 (C8): Import in sight, on the top row.
         self.import_button = tip(ctk.CTkButton(
             row, text="Import...", width=100, height=32, font=F_STRONG,
             **BTN_SECONDARY, command=self.open_import),
             "Brings in a bookmark database, share lines, a survey CSV or a map file from another tool.")
-        self.import_button.pack(side="left", padx=(8, 0))
-        # 1.202: your own doubles, merged into one.
+        self.import_button.pack(side="right", padx=(8, 8))
+        self.refresh_button = tip(ctk.CTkButton(row, text="Refresh", width=100, height=32,
+                                  font=F_STRONG, **BTN_PRIMARY,
+                                  command=self.refresh), "Reads your finds again.")
+        self.refresh_button.pack(side="right")
+        # 1.202: your own doubles, merged into one. Under More since 1.204.
         self.tidy_button = tip(ctk.CTkButton(
             row, text="Tidy my finds", width=120, height=32, font=F_STRONG,
             **BTN_SECONDARY, command=lambda: self.app.open_tidy()),
             "Lists your own doubles - the same commodity on one spot - and merges each set into one, "
             "in your records and on the community map.")
-        self.tidy_button.pack(side="left", padx=(8, 0))
-        ctk.CTkLabel(row, text="Filter", font=F_BODY,
-                     text_color=DIM).pack(side="left", padx=(14, 6))
-        self.filter_box = tip(ctk.CTkEntry(row, width=260, height=32, font=F_BODY,
-                                   placeholder_text="system, body or commodity",
+        self.filter_box = tip(ctk.CTkEntry(row, width=300, height=32, font=F_BODY,
+                                   placeholder_text="Find: system, body or commodity",
                                    **ENTRY), "Narrows the list to a system, body or commodity.")
         self.filter_box.pack(side="left")
-        self.filter_box.bind("<KeyRelease>", lambda _e: self._paint(), add="+")
+        # The typed filter is the sites list's: the systems list stays put.
+        self.filter_box.bind("<KeyRelease>", lambda _e: self._paint(places=False), add="+")
         # Tick as many as you like; a site carrying any of them stays (#188).
         ctk.CTkLabel(row, text="Commodity", font=F_BODY,
-                     text_color=DIM).pack(side="left", padx=(14, 6))
+                     text_color=DIM).pack(side="left", padx=(12, 6))
         self.commodity = tip(ctk.CTkComboBox(
             row, width=240, height=32, font=F_BODY, **BOX,
             values=material_names(app.settings),
@@ -28265,22 +37094,24 @@ class SitesWindow(ToolWindow):
                                                    typed),
                 on_pick=lambda _value: self._paint(), multi=True)
 
-        # 1.10035: stars, the bin and the importer.
-        extra = ctk.CTkFrame(top, fg_color="transparent")
-        extra.pack(fill="x", padx=12, pady=(0, 8))
+        # 1.10035: stars, the bin and the importer. 1.204: Favourites on
+        # the top row; the bin under More, and on the top row only while
+        # you are looking in it.
         self.fav_only = ctk.BooleanVar(value=False)
-        tip(ctk.CTkCheckBox(extra, text="Favourites only", variable=self.fav_only,
+        tip(ctk.CTkCheckBox(row, text="Favourites only", variable=self.fav_only,
                             font=F_BODY, command=self._paint),
-            "Shows only the sites you have starred.").pack(side="left")
+            "Shows only the sites you have starred.").pack(side="left", padx=(12, 0))
         self.bin_button = tip(ctk.CTkButton(
-            extra, text="Bin", width=120, height=30, font=F_STRONG,
+            row, text="Bin", width=120, height=30, font=F_STRONG,
             **BTN_SECONDARY, command=self.toggle_bin),
             "Sites you removed wait here until they are deleted for good. Restore puts one back.")
-        self.bin_button.pack(side="left", padx=(14, 0))
         self.empty_button = tip(ctk.CTkButton(
-            extra, text="Empty bin", width=100, height=30, font=F_STRONG,
+            row, text="Empty bin", width=100, height=30, font=F_STRONG,
             **BTN_DANGER, command=self.empty_bin),
             "Deletes everything in the bin for good, after asking.")
+        # The guiding line: its own row, only while there is something to say.
+        extra = ctk.CTkFrame(top, fg_color="transparent")
+        self._guide_row = extra
         # 1.10042 (C10): where guiding to a deposit stands, and Stop guiding.
         self.stop_button = tip(ctk.CTkButton(
             extra, text="Stop guiding", width=110, height=30, font=F_STRONG,
@@ -28293,10 +37124,13 @@ class SitesWindow(ToolWindow):
         # 1.10035: the same body and signal filters as Where to land, judged
         # on the body each site is on.
         self._bodies = BodyFilterBar(self, top, "sites")
+        # 1.204: the body filters are under More until one is on.
+        self._body_panel = self._bodies.panel
+        self._body_panel.pack_forget()
 
-        self.footnote = ctk.CTkLabel(self, text=SITES_FOOTNOTE, font=F_SMALL,
-                                     text_color=DIM, anchor="w",
-                                     justify="left", wraplength=900)
+        self.footnote = tip(ctk.CTkLabel(self, text=SITES_FOOTNOTE_SHORT, font=F_SMALL,
+                                         text_color=DIM, anchor="w",
+                                         justify="left", wraplength=900), SITES_FOOTNOTE)
         self.footnote.pack(side="bottom", fill="x", padx=14, pady=(0, 10))
         self.status = ctk.CTkLabel(self, text="", font=F_READOUT,
                                    text_color=DIM, anchor="w")
@@ -28307,22 +37141,31 @@ class SitesWindow(ToolWindow):
         self._deposit_sort, self._deposit_reverse = None, False
         self._place, self._from_places = None, False
         self._open, self._card_row = set(), None
+        # 1.204: the bodies opened because you were there, and the last one.
+        self._opened_here, self._last_here = set(), None
         self.detail = ctk.CTkFrame(self, fg_color=PANEL, corner_radius=0,
                                    height=DEPOSITS_PANE_PX)
         self.detail.pack(side="bottom", fill="x", padx=12, pady=(0, 6))
         self.detail.pack_propagate(False)
         self.detail_title = ctk.CTkLabel(self.detail, text="", font=F_STRONG,
-                                         text_color=ORANGE, anchor="w")
+                                         text_color=ORANGE, anchor="w", justify="left")
         self.detail_title.pack(fill="x", padx=12, pady=(8, 2))
         # 1.10042 (C6): the location's map picture, at the right.
         # A plain label: the picture is made for this window's own Tk.
-        mapbox = tk.Frame(self.detail, bg=VOID, width=MAP_VIEW_PX[0], height=MAP_VIEW_PX[1])
+        mapbox = tk.Frame(self.detail, bg=VOID, width=grown(MAP_VIEW_PX[0]),
+                          height=grown(MAP_VIEW_PX[1]))
+        self.map_box = mapbox
         mapbox.pack(side="right", padx=(4, 8), pady=(0, 8))
         mapbox.pack_propagate(False)
-        self.map_view = tk.Label(mapbox, text="", font=F_SMALL, fg=DIM, bg=VOID,
-                                 wraplength=MAP_VIEW_PX[0] - 20, justify="left")
+        self.map_view = tk.Label(mapbox, text="", font=tk_font(F_SMALL, mapbox), fg=DIM, bg=VOID,
+                                 wraplength=grown(MAP_VIEW_PX[0] - 20), justify="left")
         self.map_view.pack(fill="both", expand=True)
         self._map_image, self._map_key = None, None
+        # 1.204: what is under the pointer on that picture, as on the map.
+        self._map_read, self.map_words = None, tk.Label(
+            self.map_view, font=tk_font(F_MICRO, self), fg=DIM, bg=VOID, justify="left")
+        self.map_view.bind("<Motion>", self._map_pointed, add="+")
+        self.map_view.bind("<Leave>", self._map_left, add="+")
         # 1.10042 (C5): the deposit card, between the deposits and the map.
         cardbox = ctk.CTkFrame(self.detail, fg_color="transparent", width=CARD_PX)
         cardbox.pack(side="right", fill="y", padx=4, pady=(0, 8))
@@ -28347,25 +37190,151 @@ class SitesWindow(ToolWindow):
         self.deposits = NativeTable(self.detail, copy=self.copy_text)
         self.deposits.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         self.deposits.on_pick = self._card_for
+        # >>> 1.204 Y row 453
+        self.edit_in_table()
+        # <<< 1.204 Y row 453
         # 1.10042 (C1-C3): systems, bodies by ground, locations, beside the list.
         middle = ctk.CTkFrame(self, fg_color="transparent")
         middle.pack(fill="both", expand=True, padx=12, pady=(0, 6))
         side = ctk.CTkFrame(middle, fg_color="transparent", width=PLACES_PX)
-        side.pack(side="left", fill="y", padx=(0, 6))
         side.pack_propagate(False)
+        # 1.204 (row 822): the systems list beside the sites is under More;
+        # the sites list says the same in one table.
+        self._places_side = side
+        if app.settings.get("sites_show_places", False):
+            side.pack(side="left", fill="y", padx=(0, 6))
+        # 1.204: the whole list opened or folded in one press.
+        folds = ctk.CTkFrame(side, fg_color="transparent")
+        folds.pack(fill="x", pady=(0, 4))
+        self.open_all_button = tip(ctk.CTkButton(
+            folds, text="Open all", width=90, height=26, font=F_SMALL_B,
+            **BTN_SECONDARY, command=self.open_all),
+            "Opens every system and body in this list, so every location shows.")
+        self.open_all_button.pack(side="left")
+        self.fold_all_button = tip(ctk.CTkButton(
+            folds, text="Fold all", width=90, height=26, font=F_SMALL_B,
+            **BTN_SECONDARY, command=self.fold_all),
+            "Folds this list back to one row a system.")
+        self.fold_all_button.pack(side="left", padx=(6, 0))
         self.places = NativeTable(side, copy=self.copy_text)
         self.places.pack(fill="both", expand=True)
         self.places.on_pick = self._place_picked
         # 1.10040 (#308): on the toolkit's tree view.
         self.scroller = NativeTable(middle, copy=self.copy_text)
-        self.scroller.pack(side="left", fill="both", expand=True)
+        self.scroller.pack(side="right", fill="both", expand=True)
         self.table = self.scroller
+        self.wrap_rows(row)
         self.scroller.on_pick = self._site_picked
         for sequence in ("<MouseWheel>", "<Shift-MouseWheel>",
                          "<Button-4>", "<Button-5>"):
             self.bind(sequence, self.scroller.wheel, add="+")
         self.bind("<Configure>", self._rewrap, add="+")
         self.refresh()
+
+    def open_more(self):
+        """More: everything the top row no longer shows (1.204, row 822)."""
+        in_bin = attr(self, "_view", "sites") == "bin"
+        menu = tk.Menu(self, tearoff=0, bg=PANEL, fg=TEXT, activebackground=ORANGE,
+                       activeforeground=VOID, font=tk_font(F_MENU, self))
+        menu.add_command(label="Add a location...", command=self.add_location)
+        menu.add_command(label="Tidy my finds...", command=lambda: self.app.open_tidy())
+        menu.add_command(label="Copy all (for Discord)", command=self.copy_all)
+        menu.add_command(label="Tonnes table...", command=self.open_tonnes_table)
+        menu.add_separator()
+        menu.add_command(label="Back to sites" if in_bin else self.bin_button.cget("text"),
+                         command=self.toggle_bin)
+        menu.add_separator()
+        menu.add_checkbutton(label="Body filters", onvalue=True, offvalue=False,
+                             variable=self._more_var("bodies", bool(self._body_panel.winfo_manager())),
+                             command=self.toggle_body_filters)
+        menu.add_checkbutton(label="Systems list beside the sites", onvalue=True, offvalue=False,
+                             variable=self._more_var("places", bool(self._places_side.winfo_manager())),
+                             command=self.toggle_places)
+        # 1.204: the picked site's deposits by what is left in them.
+        menu.add_separator()
+        amount = self._more_amount_var()
+        for name in AF.CHOICES:
+            menu.add_radiobutton(label="Deposits: %s" % name, value=name, variable=amount,
+                                 command=lambda name=name: self.set_amount(name))
+        try:
+            button = self.more_button
+            menu.tk_popup(button.winfo_rootx(), button.winfo_rooty() + button.winfo_height())
+        finally:
+            menu.grab_release()
+        return menu
+
+    def add_location(self):
+        """Add a location without being there, and show it (1.204)."""
+        return self.app.open_add_site(self.location_added)
+
+    def location_added(self, row):
+        self.refresh()
+        self.show_place(row["system"], row["body"], row["location"])
+        self.say(SAD.words(row, "new"), GREEN)
+
+    def _more_amount_var(self):
+        var = getattr(self, "_more_amount", None)
+        if var is None:
+            var = self._more_amount = tk.StringVar(master=self)
+        var.set(self.amount_choice())
+        return var
+
+    def amount_choice(self):
+        """Which deposits the detail table lists, by what is left (1.204)."""
+        return AF.choice(attr(self, "_amount_pick", None))
+
+    def set_amount(self, name):
+        self._amount_pick = AF.choice(name)
+        self._paint_deposits()
+
+    def _amount_kept(self, rows):
+        value = self.amount_choice()
+        return [row for row in rows or [] if AF.keeps_deposit(row, value)]
+
+    def _more_var(self, name, value):
+        holder = getattr(self, "_more_vars", None)
+        if holder is None:
+            holder = self._more_vars = {}
+        if name not in holder:
+            holder[name] = tk.BooleanVar(master=self)
+        holder[name].set(value)
+        return holder[name]
+
+    def toggle_body_filters(self):
+        """Show or hide the body filters, opened, under the top row."""
+        panel = self._body_panel
+        if panel.winfo_manager():
+            panel.pack_forget()
+        else:
+            panel.pack(fill="x", padx=12, pady=(0, 8))
+            if not self._bodies.expanded:
+                self._bodies.toggle()
+
+    def open_tonnes_table(self):
+        """What deposits of each Amount and Density gave (1.204). One window."""
+        window = attr(self, "_tonnes_window")
+        try:
+            if window is not None and window.winfo_exists():
+                window.destroy()
+        except Exception:
+            pass
+        self._tonnes_window = TonnesTableWindow(
+            self, attr(self.app.store, "deposits", None))
+        return self._tonnes_window
+
+    def toggle_places(self):
+        """The systems list beside the sites, kept in Settings."""
+        side = self._places_side
+        if side.winfo_manager():
+            side.pack_forget()
+            self.app.settings["sites_show_places"] = False
+        else:
+            side.pack(side="left", fill="y", padx=(0, 6))
+            self.app.settings["sites_show_places"] = True
+        try:
+            self.app.save_settings()
+        except Exception:
+            pass
 
     def refresh(self):
         """Read the records again - a find marked since opening shows up."""
@@ -28391,16 +37360,15 @@ class SitesWindow(ToolWindow):
 
     def _rewrap(self, event=None):
         try:
-            if event is not None and event.widget is not self:
-                return
-            wrap = max(400, self.winfo_width() - 60)
+            wrap = self.words_width()
             for label in (self.summary, self.footnote):
                 label.configure(wraplength=wrap)
         except Exception:
             pass
 
-    def _paint(self):
-        """Draw what is in hand. Must not raise."""
+    def _paint(self, places=True):
+        """Draw what is in hand; not the systems list with `places` False.
+        Must not raise."""
         table = attr(self, "table")
         if table is None:
             return
@@ -28416,7 +37384,8 @@ class SitesWindow(ToolWindow):
             shown = self._starred(shown)
             self._rows = self._sorted(shown)
             self._summarise(shown)
-            self.refresh_places()
+            if places:
+                self.refresh_places()
             self._paint_guide()
             if not self._rows:
                 table.show_empty(self._advice())
@@ -28463,9 +37432,14 @@ class SitesWindow(ToolWindow):
         try:
             if attr(self, "_view", "sites") == "bin":
                 return places.show_empty("")
-            store, picks, rows = self.app.store, self._picks(), []
+            # 1.204: the records read once for the whole list, not once a body.
+            store, picks, rows = STR.Shelf(self.app.store), self._picks(), []
             opened = attr(self, "_open", None) or set()
             prices = attr(self, "_prices_now", None)
+            here, wide, folds = self._you(), self.app.golden_radius(), {}
+            for key in opened:
+                if key[0] == "l":
+                    folds.setdefault(key[1:3], []).append(key[3])
             for system in STR.systems(store, picks):
                 rows.append(dict(system, kind="system"))
                 if ("s", SV.fold(system["system"])) not in opened:
@@ -28476,10 +37450,9 @@ class SitesWindow(ToolWindow):
                     if row["kind"] != "body" or ("b", SV.fold(row["system"]),
                                                  SV.fold(row["body"])) not in opened:
                         continue
-                    open_here = [key[3] for key in opened if key[0] == "l"
-                                 and key[1:3] == (SV.fold(row["system"]), SV.fold(row["body"]))]
+                    open_here = folds.get((SV.fold(row["system"]), SV.fold(row["body"])), ())
                     rows += STR.fold_rows(store, row["system"], row["body"], open_here, picks,
-                                          self._you(), prices, self.app.golden_radius())
+                                          here, prices, wide)
                     maps = []
                     try:
                         maps = self.app.survey_book.maps_on(row["system"], row["body"])
@@ -28569,6 +37542,70 @@ class SitesWindow(ToolWindow):
         else:
             self._open.add(key)
         self.refresh_places()
+
+    def open_here(self):
+        """On opening: the body you are on, when you have sites there, open
+        in the places list and in view, and its first site picked in the
+        sites list (1.204). Each body is opened once: folded since, it stays
+        folded. Anywhere else, and with the switch in Settings off, nothing
+        is touched. Must not raise."""
+        try:
+            if not self.app.settings.get("sites_open_here", True) \
+                    or attr(self, "_view", "sites") == "bin":
+                return
+            at = tuple(SV.fold(name) for name in self._here())
+
+            def there(row):
+                return (SV.fold(row.get("system")), SV.fold(row.get("body"))) == at
+            if not all(at) or not any(there(site) for site in self._sites):
+                return
+            table = self.table
+            index = next((n for n, site in enumerate(self._rows) if there(site)), None)
+            if index:
+                table.pick(index)
+                table.lead(index)
+            if at == self._last_here:
+                return
+            self._last_here = at
+            if at not in self._opened_here:
+                self._opened_here.add(at)
+                self._open.update((("s", at[0]), ("b",) + at))
+                self.refresh_places()
+            places = self.places
+            rows = [places.payload(n) for n in range(places.row_count())]
+            system = next((n for n, row in enumerate(rows) if row["kind"] == "system"
+                           and SV.fold(row["system"]) == at[0]), None)
+            if system is None:
+                return              # the commodity filter leaves it out
+            body = next((n for n, row in enumerate(rows)
+                         if row["kind"] == "body" and there(row)), system)
+            places.pick(body)
+            # A short list shows the body and its locations before the
+            # rows above it.
+            last = body
+            while last + 1 < len(rows) and rows[last + 1]["kind"] not in ("system", "body"):
+                last += 1
+            places.lead(max(system, body - 2), keep=(body, last))
+        except Exception as exc:
+            self.say("Could not open the body you are on: %s" % exc, RED)
+
+    def open_all(self):
+        """Every system and body in the places list opened, so every location
+        shows; a location's own deposits stay as they are (1.204)."""
+        try:
+            for _key, site in STR.Shelf(self.app.store).places(self._picks())[0].items():
+                self._open.add(self._key_of(dict(site, kind="system")))
+                self._open.add(self._key_of(dict(site, kind="body")))
+        except Exception as exc:
+            return self.say("Could not list your systems: %s" % exc, RED)
+        self.refresh_places()
+        self.places.top()
+
+    def fold_all(self):
+        """The places list back to a row a system (1.204)."""
+        self._open.clear()
+        self.refresh_places()
+        self.places.top()
 
     def _place_picked(self, row):
         """A location or deposit picked in the places list: its deposits below."""
@@ -28711,12 +37748,69 @@ class SitesWindow(ToolWindow):
         except Exception:
             state, text = "off", ""
         try:
-            self.guide_line.configure(text=words if words and state == "off" else text)
+            said = words if words and state == "off" else text
+            self.guide_line.configure(text=said)
             self.stop_button.pack_forget()
             if state != "off":
                 self.stop_button.pack(side="right", before=self.guide_line)
+            # 1.204: the row only while guiding or saying why not.
+            row = attr(self, "_guide_row")
+            if row is not None:
+                if state != "off" or words:
+                    if not row.winfo_manager():
+                        row.pack(fill="x", padx=12, pady=(0, 8),
+                                 after=attr(self, "_top_row"))
+                else:
+                    row.pack_forget()
         except Exception:
             pass
+
+    def map_cursor_text(self, x, y):
+        """The readout for the point (x, y) of the picture's label (1.204):
+        distance and bearing from what the picture is measured from, and the
+        latitude and longitude. "" off the map or with the readout off."""
+        read = attr(self, "_map_read", None)
+        view, image = attr(self, "map_view"), attr(self, "_map_image")
+        if read is None or view is None or image is None \
+                or not self.app.settings.get("map_cursor_readout", True):
+            return ""
+        scene, inputs = read
+        across = (x - (view.winfo_width() - image.width()) / 2.0) / image.width()
+        down = (y - (view.winfo_height() - image.height()) / 2.0) / image.height()
+        at = MI.ground_at(scene, across * scene["size"][0], down * scene["size"][1])
+        if at is None:
+            return ""
+        return PV.cursor_readout(at[0], at[1], inputs["origin"], inputs["radius_m"],
+                                 origin=inputs["measured_from"])
+
+    def _map_pointed(self, event):
+        try:
+            text = self.map_cursor_text(event.x, event.y)
+            if text:
+                self.map_words.configure(text=text.replace("  lat ", "\nlat "))
+                self.map_words.place(x=2, rely=1.0, y=-2, anchor="sw")
+            else:
+                self.map_words.place_forget()
+        except tk.TclError:
+            pass
+
+    def _map_left(self, event):
+        # Moving onto the words themselves also "leaves" the picture.
+        view = attr(self, "map_view")
+        if view is not None and not (0 <= event.x < view.winfo_width()
+                                     and 0 <= event.y < view.winfo_height()):
+            self.map_words.place_forget()
+
+    def text_sized(self, _was):
+        """Another text size: the map picture's box, and the picture again."""
+        super().text_sized(_was)
+        if attr(self, "map_box") is None:
+            return
+        self.map_box.configure(width=grown(MAP_VIEW_PX[0]), height=grown(MAP_VIEW_PX[1]))
+        self.map_view.configure(wraplength=grown(MAP_VIEW_PX[0] - 20))
+        key, self._map_key = self._map_key, None
+        if key is not None:
+            self._paint_map(attr(self, "_site"))
 
     def _paint_map(self, place):
         """The location's map picture beside the card (C6). Must not raise."""
@@ -28727,6 +37821,7 @@ class SitesWindow(ToolWindow):
             if place is None:
                 self._map_key = None
                 self._map_image = None
+                self._map_read = None
                 return view.configure(image="", text="")
             store = self.app.store
             key = (place["system"], place["body"], place["signal"], len(store.deposits),
@@ -28734,6 +37829,9 @@ class SitesWindow(ToolWindow):
             if key == self._map_key:
                 return
             self._map_key = key
+            self._map_read = None
+            if attr(self, "map_words") is not None:
+                self.map_words.place_forget()
             ok, why = MI.pillow_status()
             inputs = STR.picture_inputs(store, place["system"], place["body"],
                                         place["signal"] or None) if ok else None
@@ -28743,15 +37841,16 @@ class SitesWindow(ToolWindow):
                                "No map to draw: nothing here has a position, or the body's "
                                "size is not known yet.")
                 return
-            image, _scene = MI.render_map(
+            image, scene = MI.render_map(
                 inputs["rows"], system=place["system"], body=place["body"],
                 signal=inputs["signal"], anchor=inputs["anchor"], survey=inputs["survey"],
                 version=SHOWN_VERSION, colour=colour_for, golden_m=self.app.golden_radius())
             from PIL import ImageTk
             image = image.copy()
-            image.thumbnail(MAP_VIEW_PX)
+            image.thumbnail(tuple(grown(side) for side in MAP_VIEW_PX))
             self._map_image = ImageTk.PhotoImage(image, master=view)
             view.configure(image=self._map_image, text="")
+            self._map_read = (scene, inputs)
         except Exception as exc:
             self._map_image = None
             try:
@@ -28776,7 +37875,7 @@ class SitesWindow(ToolWindow):
             if attr(self, "_view", "sites") == "bin" or site is None:
                 self._deposit_rows = []
                 title.configure(text="")
-                table.show_empty("" if not listed else DEPOSITS_HINT)
+                table.show_empty(DEPOSITS_HINT if listed else DEPOSITS_NO_SITE)
                 self._card_for(None)
                 self._paint_map(None)
                 return
@@ -28787,11 +37886,20 @@ class SitesWindow(ToolWindow):
                                  radius_m=wide, crowd=tonnes)
             rows = STR.deposits(store, site["system"], site["body"], site["signal"],
                                 self._picks(), radius_m=wide, crowd=tonnes)
+            ticked = len(rows)
+            rows = self._amount_kept(rows)
             self._deposit_rows = self._deposits_sorted(rows)
-            title.configure(text=deposits_heading(site, rows, len(every)))
+            gave = STR.given_text(STR.given(store, site["system"], site["body"],
+                                            site["signal"]))
+            logged = store.location(site["system"], site["body"], site["signal"])
+            unplaced = logged is not None and not SAD.placed(logged)
+            title.configure(text=deposits_heading(site, rows, len(every))
+                            + (", " + SAD.NO_POSITION if unplaced else "")
+                            + ("\n" + gave if gave else ""))
             self._paint_map(site)
             if not rows:
-                table.show_empty(DEPOSITS_FILTERED if every else DEPOSITS_NONE)
+                table.show_empty((AF.none_match(self.amount_choice()) if ticked
+                                  else DEPOSITS_FILTERED) if every else DEPOSITS_NONE)
                 self._card_for(None)
                 return
             table.show(DEPOSIT_HEADERS, self._deposit_rows, deposit_cells,
@@ -28829,6 +37937,7 @@ class SitesWindow(ToolWindow):
             buttons.append(("guide me there", lambda d=deposit: self.guide_far(d), True))
         buttons += [
             ("edit", lambda d=deposit: self.edit_deposit(d), False),
+            ("terrain...", TerrainChoice(self, deposit), False),
             ("copy to share", lambda d=deposit: self.copy_text(
                 "the share line", share_line(d)), False),
             ("copy position", lambda d=deposit: self.copy_text(
@@ -28842,6 +37951,54 @@ class SitesWindow(ToolWindow):
             self.app.show_map()
         except Exception as exc:
             self.say("Could not guide you there: %s" % exc, RED)
+
+    # >>> 1.204 Y row 453
+    def edit_in_table(self):
+        """Rigs, Amount and Density are changed where they are shown, by a
+        double-click; Commodity, whose double-click still guides or edits,
+        from the row's menu."""
+        columns = {}
+        for header, field, choices, double in (
+                ("Commodity", "commodity", list(SV.KNOWN_COMMODITIES), False),
+                ("Rigs", "rigs", None, True),
+                ("Amount", "amount", AMOUNT_LEVELS, True),
+                ("Density", "density", DENSITY_LEVELS, True)):
+            columns[DEPOSIT_HEADERS.index(header)] = (header, field, choices, double)
+        self.deposits.cell_edit = CellEdit(
+            self.deposits, columns, key=lambda row: row["id"],
+            value=lambda row, field: row["deposit"].get(field) or "",
+            save=self._save_cell, say=self.say)
+        note = getattr(self.deposits.bar_label, "_edsmt_tooltip", None)
+        if note is not None:
+            note.text = (TABLE_NOTE + " Here a double-click on Rigs, Amount or "
+                         "Density changes that value in the table: Enter or "
+                         "clicking away saves, Escape does not.")
+
+    def _save_cell(self, row, field, text):
+        """One value from the table, saved as the Edit window saves it."""
+        deposit = row["deposit"]
+        changes, why = DE.check({field: text}, SITE_RIGS, SV.remember)
+        if why:
+            return why
+        from_places, site = attr(self, "_from_places", False), attr(self, "_site", None)
+        if not self.app.deposit_edited(deposit["id"], changes):
+            return "That deposit is no longer there."
+        # Read again, with the same site and deposit still picked.
+        self.refresh()
+        if from_places:
+            self._from_places = True
+            self._paint_deposits()
+        elif site is not None:
+            for index, other in enumerate(self._rows):
+                if SBK.key_of(other) == SBK.key_of(site):
+                    self.scroller.pick(index)
+                    break
+        for index in range(self.deposits.row_count()):
+            if self.deposits.payload(index)["id"] == deposit["id"]:
+                self.deposits.pick(index)
+                break
+        return ""
+    # <<< 1.204 Y row 453
 
     def edit_deposit(self, deposit):
         """The app's own editor on that deposit; the lists are read again
@@ -29083,8 +38240,11 @@ class SitesWindow(ToolWindow):
         try:
             self.bin_button.configure(text="Back to sites" if in_bin
                                       else "Bin (%d)" % count)
+            self.unwrap_rows()
             self.empty_button.pack_forget()
+            self.bin_button.pack_forget()
             if in_bin:
+                self.bin_button.pack(side="left", padx=(12, 0))
                 self.empty_button.pack(side="left", padx=(8, 0))
         except Exception:
             pass
@@ -29174,7 +38334,7 @@ def confirm(window, title, text):
         return False
 
 
-class ImportWindow(ctk.CTkToplevel):
+class ImportWindow(Popup):
     """Bringing finds in from another tool, with a preview first (1.10035)."""
 
     def __init__(self, app):
@@ -29270,7 +38430,7 @@ class ImportWindow(ctk.CTkToplevel):
         try:
             if event is not None and event.widget is not self:
                 return
-            wrap = max(360, self.winfo_width() - 70)
+            wrap = max(360, int(self.winfo_width() / text_scale()) - 70)
             for label in (self.intro, self.result):
                 label.configure(wraplength=wrap)
         except Exception:
@@ -29384,7 +38544,7 @@ class ImportWindow(ctk.CTkToplevel):
         return result
 
 
-class MapFilterWindow(ctk.CTkToplevel):
+class MapFilterWindow(Popup):
     """Which deposits the map and the scope draw (1.10035). What is chosen
     is written to the settings, so it is there next time."""
 
@@ -29392,8 +38552,8 @@ class MapFilterWindow(ctk.CTkToplevel):
         super().__init__(app)
         self.app = app
         self.title("EDSMT - Map and scope filters")
-        self.geometry("520x330")
-        self.minsize(460, 300)
+        self.geometry("520x384")
+        self.minsize(460, 356)
         self.configure(fg_color=VOID)
         self.transient(app)
         flt = MF.from_settings(getattr(app, "settings", None) or {})
@@ -29403,7 +38563,8 @@ class MapFilterWindow(ctk.CTkToplevel):
         bracket(top, colour=ORANGE)
         hud_header(top, "Map and scope filters", padx=12, pady=(12, 4))
         ctk.CTkLabel(top, text="A deposit whose amount or density has not been "
-                               "read stays on the map.", font=F_SMALL,
+                               "read, or whose ground is not marked, stays on "
+                               "the map.", font=F_SMALL, wraplength=470,
                      text_color=DIM, anchor="w", justify="left").pack(
                          fill="x", padx=12, pady=(0, 6))
         row = ctk.CTkFrame(top, fg_color="transparent")
@@ -29422,6 +38583,11 @@ class MapFilterWindow(ctk.CTkToplevel):
                 multi=True)
         self.amount = self._choice(top, "Amount", MF.AMOUNT_CHOICES, flt["amount"])
         self.density = self._choice(top, "Density", MF.DENSITY_CHOICES, flt["density"])
+        # 1.204: by the Terrain marked on a deposit when it was edited.
+        self.ground = tip(self._choice(top, "Ground", MF.GROUND_CHOICES, flt["ground"]),
+                          "Leaves off deposits whose Terrain you marked worse than "
+                          "this. Hide rough hides Rough and Not drivable. Find "
+                          "uses the same choice.")
         self.labels = ctk.BooleanVar(value=flt["labels"])
         tip(ctk.CTkCheckBox(top, text="Write names beside the deposits",
                             variable=self.labels, font=F_BODY),
@@ -29453,19 +38619,25 @@ class MapFilterWindow(ctk.CTkToplevel):
 
     def apply(self):
         values = MF.to_settings(picks_of(self.commodity), self.amount.get(),
-                                self.density.get(), self.labels.get())
+                                self.density.get(), self.labels.get(),
+                                self.ground.get())
         self.app.settings.update(values)
         try:
             save_settings(self.app.settings)
         except Exception as exc:
             return self.say("Could not save these: %s" % exc, RED)
-        self.app.redraw()
+        self.app.ground_filter_changed()
         return self.say(MF.describe(MF.from_settings(values)), GREEN)
+
+    def show_ground(self):
+        """Ground was changed in Find."""
+        self.ground.set(MF.ground_choice(self.app.settings))
 
     def clear(self):
         self.commodity.set("Any")
         self.amount.set(MF.AMOUNT_CHOICES[0])
         self.density.set(MF.DENSITY_CHOICES[0])
+        self.ground.set(MF.GROUND_CHOICES[0])
         self.labels.set(True)
         return self.apply()
 
@@ -29481,7 +38653,6 @@ class MapFilterWindow(ctk.CTkToplevel):
 
 FROM_CHOICES = (("Any", None), ("25 Ly", 25.0), ("50 Ly", 50.0),
                 ("100 Ly", 100.0), ("200 Ly", 200.0), ("500 Ly", 500.0))
-POWER_ROW_CAP = 400
 POWER_TABLE_WRAP = {"Why": 380}
 # 1.10042: the Powerplay page's search runs on a thread of its own. This is
 # how often the window looks for its answer, in milliseconds, and what the
@@ -29571,6 +38742,7 @@ class SavedRow:
         self.snapshot, self.restore, self.reset = snapshot, restore, reset
         row = ctk.CTkFrame(parent, fg_color="transparent")
         row.pack(fill="x", pady=(0, 4))
+        self.row = row              # 1.204: wraps when narrow
         filter_label(row, "Saved", first=True)
         self.pick_box = tip(ctk.CTkComboBox(
             row, width=220, font=F_BODY, **BOX, values=[SAVED_PLACEHOLDER],
@@ -29675,7 +38847,7 @@ class SavedMenu:
             except Exception:
                 pass
         style = dict(tearoff=0, bg=PANEL, fg=TEXT, activebackground=ORANGE,
-                     activeforeground=VOID, disabledforeground=DIM, font=F_BODY)
+                     activeforeground=VOID, disabledforeground=DIM, font=tk_font(F_BODY, self.button))
         menu = self.menu = tk.Menu(self.button, **style)
         menu.add_command(label="Save these filters...", command=self.save)
         self.delete_menu = tk.Menu(menu, **style)
@@ -29756,6 +38928,7 @@ class FindFilters:
     def __init__(self, window, parent, lead=None, actions=None):
         self.window = window
         self.counts = {}
+        self.unmarked = 0       # shown, with no ground mark to judge (1.204)
         self._building = True
         # 1.10038: the two rows go straight into Find's filter box, so the
         # window can show them for Sell prices only, and From goes on the
@@ -29879,6 +39052,8 @@ class FindFilters:
             else self.power_state_box.get(),
             power=dict(FD.POWER_SIDES).get(self.power_side_box.get(), ""),
             show=dict(FD.SHOW_CHOICES).get(self.show_box.get(), ""))
+        ground = self.window._ground()
+        spec["ground"] = "" if ground == MF.GROUND_CHOICES[0] else ground
         return FD.mode_spec(spec, mode) if mode else spec
 
     def active(self):
@@ -29897,8 +39072,16 @@ class FindFilters:
         mine = book.power if book is not None else ""
         now = time.time()
         self.counts, kept = {}, []
+        self.unmarked = 0
+        # 1.204: by the Terrain marked on them, where there is one.
+        grounds = FGR.Grounds(getattr(attr(app, "store"), "deposits", None),
+                             getattr(app, "body_radius", None)) if spec.get("ground") else None
         for row in rows:
             why = FD.why_hidden(row, spec, kind, now, power_of, mine)
+            if not why and grounds is not None:
+                ground = grounds.verdict(row, spec["ground"], kind)
+                why = "ground" if ground == FGR.HIDDEN else ""
+                self.unmarked += ground == FGR.UNMARKED
             if why:
                 self.counts[why] = self.counts.get(why, 0) + 1
             else:
@@ -29917,7 +39100,7 @@ class FindFilters:
         added after the ones the table already had."""
         extra_heads, extra_cells = [], []
         if kind in PRICE_KINDS:
-            extra_heads += ["Pad", "Station type", "Price age"]
+            extra_heads += ["Pad", "Station type"]
             extra_cells.append(self._price_cells)
         book = attr(self.window.app, "powerbook")
         if kind in PRICE_KINDS + FIND_KINDS and book is not None \
@@ -29956,11 +39139,8 @@ class FindFilters:
         kind = station_kind(row.get("station_type"))
         if kind == "-" and group == "carrier":
             kind = "Fleet carrier"
-        words, age = price_age(row.get("seen"))
-        shade = DIM if age is None else GREEN if age < PRICE_STALE_S else AMBER
         return [(pad_size(row.get("pad")), None, rank),
-                (kind, RED if group == "carrier" else None, kind.lower()),
-                (words, shade, age if age is not None else 1e12)]
+                (kind, RED if group == "carrier" else None, kind.lower())]
 
     def _power_cells(self, row):
         book = attr(self.window.app, "powerbook")
@@ -29993,11 +39173,14 @@ class FindFilters:
             "max_age": win.max_age.get(), "within": win.within.get(),
             "text": win._text(),
             "hide_worked": win._flag(win.hide_worked, True),
+            "amount": win._amount(),
             "only_verified": win._flag(win.only_verified), "sort": sort,
             # The search it was saved on (1.10038).
             "mode": attr(win, "mode", None) or FD.DEFAULT_MODE,
             # Powerplay's own filters (1.10040).
-            "pp": win._pp_state() if hasattr(win, "_pp_state") else {}}
+            "pp": win._pp_state() if hasattr(win, "_pp_state") else {},
+            # Many systems' own filters (1.204).
+            "wide": win._wide_state() if hasattr(win, "_wide_state") else {}}
 
     def restore(self, state):
         """Put the window back as a saved search had it. Anything the saved
@@ -30029,10 +39212,14 @@ class FindFilters:
                 set_entry(box, state.get(key))
             self.carriers_off.set(bool(state.get("carriers_off", True)))
             win.hide_worked.set(bool(state.get("hide_worked", True)))
+            if attr(win, "amount_box", None) is not None:
+                win.amount_box.set(AF.choice(state.get("amount")))
             win.only_verified.set(bool(state.get("only_verified", False)))
             set_picks(win.commodity, state.get("commodity") or [])
             if hasattr(win, "_pp_restore"):
                 win._pp_restore(state.get("pp"))
+            if hasattr(win, "_wide_restore"):
+                win._wide_restore(state.get("wide"))
         finally:
             self._building = False
         sort = state.get("sort")
@@ -30149,6 +39336,7 @@ class BodyFilterBar:
         self._building = True
         self.scopes = FD.SCOPES if kind == "land" else FD.SITE_SCOPES
         panel = ctk.CTkFrame(parent, fg_color="transparent")
+        self.panel = panel          # 1.204: My sites hides it until asked
         panel.pack(fill="x", padx=12, pady=(0, 8))
         head = ctk.CTkFrame(panel, fg_color="transparent")
         head.pack(fill="x")
@@ -30224,6 +39412,9 @@ class BodyFilterBar:
                 hint).pack(side="left", padx=(12, 0))
         self.saved = SavedRow(self.detail, window.app, kind, self.snapshot,
                               self.restore, self.reset)
+        # 1.204: each of these goes onto a second line when narrow.
+        getattr(window, "wrap_rows", lambda *_rows: None)(head, one, two, three,
+                                                          self.saved.row)
         self._building = False
 
     def toggle(self):
@@ -30298,20 +39489,18 @@ class BodyFilterBar:
 
     def narrow_far(self):
         """Remembered bodies from the body book, past the body filters,
-        nearest first, at most FD.BODY_ROW_CAP."""
+        nearest first. Every one of them (1.204): the table draws only the
+        rows on screen."""
         spec = self.spec()
         rows = self.window.app.remembered_bodies(spec)
         kept, self.counts = FD.filter_bodies(rows, spec)
         kept.sort(key=lambda r: (r["distance_ly"] is None, r["distance_ly"] or 0.0,
                                  r["distance_ls"] is None, r["distance_ls"] or 0.0,
                                  r["system"].lower(), r["body"].lower()))
-        note = ""
-        if len(kept) > FD.BODY_ROW_CAP:
-            note = "  The nearest %d are listed." % FD.BODY_ROW_CAP
         total = len(rows)
         shown = len(kept)
-        self.report(shown, total, spec, note)
-        return kept[:FD.BODY_ROW_CAP]
+        self.report(shown, total, spec)
+        return kept
 
     def narrow_sites(self, sites):
         """My sites past the body filters - each site is judged on the body
@@ -30385,8 +39574,10 @@ def land_far_cells(row):
                         if n) or ("none" if row.get("mapped") else "not scanned")
     landable = row.get("landable")
     volcano = row.get("volcanism") or "unknown"
+    name = row.get("short") or row["body"]
     return [
-        (row.get("short") or row["body"], None, (row.get("short") or row["body"]).lower()),
+        (("\u2605 " if row.get("starred") else "") + name
+         + ("\n" + row["own_note"] if row.get("own_note") else ""), None, name.lower()),
         (row["system"], None, row["system"].lower()),
         ("%.1f" % far if far is not None else "-", None,
          far if far is not None else ""),
@@ -30486,7 +39677,7 @@ class PagedTable:
 
     def listed(self):
         """Every row there is to page through, in the order on show."""
-        return self.ordered()[:POWER_ROW_CAP]
+        return self.ordered()
 
     def shown(self):
         """The rows of the page on show: twenty at most."""
@@ -30545,7 +39736,9 @@ class PowerplayWindow(ToolWindow):
     system the journals have been in, whether the cargo will count at all,
     and the merits the hold should earn. Where to sell: for each commodity
     aboard, the five best payers or the five nearest buyers from the prices
-    already in hand. No server is asked for either.
+    already in hand. No server is needed for either; 1.204: the community
+    map's Powerplay systems near here are added when it can be reached,
+    each flagged, and never over a newer reading of the commander's own.
 
     1.10042: both tables are a page of twenty rows on the tree view
     (PagedTable). Where it counts searches the record on a thread of its
@@ -30606,6 +39799,7 @@ class PowerplayWindow(ToolWindow):
         # Page one: where it counts.
         self.count_page = ctk.CTkFrame(self, fg_color="transparent")
         controls = ctk.CTkFrame(self.count_page, fg_color="transparent")
+        count_controls = controls
         controls.pack(fill="x", padx=12, pady=(0, 6))
         filter_label(controls, "Mined in", first=True)
         self.mined_box = filter_entry(
@@ -30642,7 +39836,7 @@ class PowerplayWindow(ToolWindow):
         self.warning = ctk.CTkLabel(self.count_page, text="", font=F_BODY,
                                     text_color=AMBER, anchor="w", justify="left",
                                     wraplength=900)
-        self.warning.pack(fill="x", padx=14, pady=(0, 2))
+        # Packed by paint_counts, and only when there is a warning.
         self.hold_line = ctk.CTkLabel(self.count_page, text="", font=F_SMALL,
                                       text_color=DIM, anchor="w", justify="left",
                                       wraplength=900)
@@ -30654,6 +39848,7 @@ class PowerplayWindow(ToolWindow):
         # Page two: where to sell.
         self.sell_page = ctk.CTkFrame(self, fg_color="transparent")
         controls = ctk.CTkFrame(self.sell_page, fg_color="transparent")
+        sell_controls = controls
         controls.pack(fill="x", padx=12, pady=(0, 6))
         filter_label(controls, "Order", first=True)
         self.order_box = filter_combo(
@@ -30677,13 +39872,12 @@ class PowerplayWindow(ToolWindow):
                              "<Button-4>", "<Button-5>"):
                 self.bind(sequence, grid.table.wheel, add="+")
         self.bind("<Configure>", self._rewrap, add="+")
+        self.wrap_rows(bar, count_controls, sell_controls)
         self.show_page(0)
 
     def _rewrap(self, event=None):
         try:
-            if event is not None and event.widget is not self:
-                return
-            wrap = max(400, self.winfo_width() - 60)
+            wrap = self.words_width()
             for label in (self.pledge, self.headline, self.warning,
                           self.hold_line, self.sell_note, self.status):
                 label.configure(wraplength=wrap)
@@ -30866,8 +40060,13 @@ class PowerplayWindow(ToolWindow):
                               self.mined_box.get().strip() or None)
         self.headline.configure(
             text=view["headline"], text_color=self._goal_colour(view["goal"]))
-        self.warning.configure(text="  ".join(
-            i["text"] for i in view["risk"] + view.get("elsewhere", [])))
+        warning = "  ".join(
+            i["text"] for i in view["risk"] + view.get("elsewhere", []))
+        self.warning.configure(text=warning)
+        if warning:
+            self.warning.pack(fill="x", padx=14, pady=(0, 2), before=self.hold_line)
+        else:
+            self.warning.pack_forget()
         lines = []
         merits = view["merits"]
         for item in merits["lines"]:
@@ -30890,6 +40089,7 @@ class PowerplayWindow(ToolWindow):
         # 1.10042: an answer still out is for what was asked before, so it
         # is ignored when it comes and this search is run in its place.
         self._fresh = bool(fresh) or self._fresh
+        app.ask_power_server()
         if self._search.ask_again(book, view["origin"], app.star_position()):
             self.say(POWER_SEARCHING, DIM)
             self._watch()
@@ -30908,7 +40108,8 @@ class PowerplayWindow(ToolWindow):
         now = time.time()
         for r in rows:
             mine = book.power and r["power"].lower() == book.power.lower()
-            old = PW.seen_words(r.get("seen"), now)
+            old = PW.row_note(r, now) if PW.is_server(r) else \
+                PW.seen_words(r.get("seen"), now)
             if old:
                 r = dict(r, brief="%s - %s" % (r.get("brief") or r["why"], old),
                          why="%s (State %s.)" % (r["why"], old))
@@ -30918,7 +40119,7 @@ class PowerplayWindow(ToolWindow):
                  r["ly"] if r["ly"] is not None else ""),
                 (r["power"] or "-", GREEN if mine else None, r["power"].lower()),
                 (r["state"] or "-", None, r["state"]),
-                (r["goal"], self._goal_colour(r["goal"]),
+                (PW.goal_words(r["goal"]), self._goal_colour(r["goal"]),
                  PW.COUNTS.index(r["goal"]) if r["goal"] in PW.COUNTS else 9),
                 # A few words; the sentence is the tooltip and the copy.
                 (r.get("brief") or r["why"], DIM,
@@ -30933,7 +40134,15 @@ class PowerplayWindow(ToolWindow):
         listed = "%d of %d systems listed." % (len(cells), len(book.systems)) \
             if book.systems else ""
         stale = PW.stale_line(PW.stale_count(rows, now), len(rows))
-        self.say((listed + "  " + stale).strip(), AMBER if stale else DIM)
+        mapped = PW.server_line(rows)
+        self.say("  ".join(t for t in (listed, stale, mapped) if t), AMBER if stale else DIM)
+
+    def _system_cell(self, row):
+        """A buyer's system, and that it is a Criminal one (1.204)."""
+        name = str(row.get("system") or "-")
+        if not SY.is_criminal(security_of(self.app, row)):
+            return (name, None, name.lower())
+        return (name + " - Criminal", None, name.lower(), "%s. %s" % (name, SY.CRIMINAL_TIP))
 
     def paint_sell(self, fresh=True):
         app = self.app
@@ -30957,8 +40166,7 @@ class PowerplayWindow(ToolWindow):
                     (str(group["tonnes"]) + " t", None, group["tonnes"]),
                     (str(row.get("station") or "-"), None,
                      str(row.get("station") or "").lower()),
-                    (str(row.get("system") or "-"), None,
-                     str(row.get("system") or "").lower()),
+                    self._system_cell(row),
                     FindWindow._distance(row),
                     ("{:,}".format(row["sell"]), GREEN, row["sell"]),
                     ("{:,}".format(row["demand"]) if row.get("demand") else "-",
@@ -30968,7 +40176,7 @@ class PowerplayWindow(ToolWindow):
                     (pad_size(row.get("pad")), None, FD.pad_rank(row.get("pad"))),
                     (station_kind(row.get("station_type")), None,
                      str(row.get("station_type") or "").lower()),
-                    (goal, self._goal_colour(goal),
+                    (PW.goal_words(goal), self._goal_colour(goal),
                      PW.COUNTS.index(goal) if goal in PW.COUNTS else 9)])
         self.sell_grid.show(
             SELL_HEADERS, cells,
@@ -31076,7 +40284,7 @@ class LeaderboardWindow(ToolWindow):
         tip(ctk.CTkButton(bar, text="Copy all", width=100, height=32,
                           font=F_STRONG, **BTN_SECONDARY, command=self.copy_all),
             "Copies the board as text, ready to paste into Discord."
-            ).pack(side="right")
+            ).pack(side="right", padx=(8, 0))
         tip(ctk.CTkButton(bar, text="On the web", width=110, height=32,
                           font=F_STRONG, **BTN_SECONDARY, command=self.open_web),
             "The board, and what the community map took in lately, in your "
@@ -31109,14 +40317,13 @@ class LeaderboardWindow(ToolWindow):
                          "<Button-4>", "<Button-5>"):
             self.bind(sequence, self.grid_table.table.wheel, add="+")
         self.bind("<Configure>", self._rewrap, add="+")
+        self.wrap_rows(bar, views)
         self.paint_you()
         self.ask()
 
     def _rewrap(self, event=None):
         try:
-            if event is not None and event.widget is not self:
-                return
-            wrap = max(400, self.winfo_width() - 60)
+            wrap = self.words_width()
             for label in (self.headline, self.you, self.points, self.powers,
                           self.status):
                 label.configure(wraplength=wrap)
@@ -31154,19 +40361,31 @@ class LeaderboardWindow(ToolWindow):
                 limit=LB.ROW_LIMIT, tag=LB_TAG, sort=dict(LB.VIEWS)[self.view]))
         except Exception as exc:
             asked = False
+            self.not_waiting()
             self.say("Could not ask the community map: %s" % exc, RED)
             return False
         if not asked:
+            self.not_waiting()
             self.say("The community map cannot be reached from this copy.", AMBER)
             return False
-        self.say("Asking the community map...")
+        # Said once, in the headline (1.204).
+        self.headline.configure(text="Asking the community map...")
+        self.say("")
         return True
+
+    def not_waiting(self):
+        """No answer is on its way: the headline goes back to the board on
+        show, or says nothing when there is none."""
+        self.headline.configure(
+            text=LB.board_words(self.answer) if self.answer else "")
 
     def results(self, ok, message):
         if not ok:
+            self.not_waiting()
             return self.say("The leaderboard did not come: %s" % message, RED)
         data = LB.parse(message)
         if data is None:
+            self.not_waiting()
             return self.say("The leaderboard answer was not readable.", RED)
         self.answer = data
         self.headline.configure(text=LB.board_words(data))
@@ -31356,23 +40575,75 @@ def report_crash(exc):
     try:
         from tkinter import messagebox
         root = tk.Tk(); root.withdraw()
-        messagebox.showerror(APP_TITLE,
-                             "%s: %s\n\nDetails written to:\n%s"
-                             % (type(exc).__name__, SB.scrub(exc, home=""), log))
+        words = ("%s: %s\n\nDetails written to:\n%s"
+                 % (type(exc).__name__, SB.scrub(exc, home=""), log))
+        shown = []
+
+        def ask():
+            shown.append(True)
+            return messagebox.askyesno(
+                APP_TITLE, words + "\n\nSend a crash report to the Radio Raxxla "
+                "team? It holds the kind of fault, where in EDSMT it was and the "
+                "versions, nothing about you.", default="no")
+
+        # 1.204 (row 592): sent only on a yes, and asked once for a fault.
+        CRP.offer(DATA_DIR, exc, APP_VERSION, build_kind(), ask, send_crash_report)
+        if not shown:
+            messagebox.showerror(APP_TITLE, words)
         root.destroy()
     except Exception:
         print(detail)
 
 
+def note_ended_badly(reports, folder=None):
+    """What the runs that died without a word left behind, into crash.log.
+    True when all of it was written. Never raises."""
+    folder = DATA_DIR if folder is None else folder
+    try:
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "crash.log"), "a", encoding="utf-8") as handle:
+            for words in reports:
+                handle.write("\n--- found by %s %s ---\n%s"
+                             % (APP_VERSION, SV.utc_now(), SB.scrub(words)))
+        return True
+    except OSError:
+        return False
+
+
+def send_crash_report(path):
+    """One crash report to the team, now: the app is closing."""
+    answered = []
+
+    class Now:
+        def submit(self, _tag, job):
+            answered.append(job())
+
+    client = EDO.CommunityClient(Now())
+    client.configure("", load_settings().get("community_token", ""))
+    client.install_key = IK.load(DATA_DIR)
+    return bool(client.send_support_bundle(path, "anonymous", note="crash") and answered)
+
+
 if __name__ == "__main__":
     if not claim_single_instance():
+        _START.close()
         already_running()
         raise SystemExit(0)
+    _START.stage("loaded, version %s %s" % (APP_VERSION, build_kind() or "from source"))
+    _ended = startmark.leftovers(own=_START.path)
+    if _ended:
+        note_ended_badly(_ended)
+    RL.mend_library_path()
     tidy_after_update()
+    _START.stage("opening the window")
     try:
         # The window puts its own icon on (wear_icon).
         window = EDSMT()
+        window.ended_badly = _ended
+        window.after(0, _START.stage, startmark.OPEN)
         window.mainloop()
     except Exception as exc:
         report_crash(exc)
+        _START.close()
         raise SystemExit(1)
+    _START.close()

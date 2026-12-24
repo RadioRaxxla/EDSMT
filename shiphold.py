@@ -265,3 +265,30 @@ def hold_card(reader, book=None):
         bits.append("RHINO %d/%d t" % (rhino, RHINO_HOLD_T))
     card["line"] = " - ".join(bits)
     return card
+
+
+# -- the hold, one line a commodity (This session) ---------------------------
+
+def hold_rows(aboard, holds, price_of):
+    """What is aboard, a row a commodity, the most valuable first.
+
+    `aboard` is {commodity: tonnes}; `holds` the reader's hold for each
+    vessel; price_of(name) answers (credits a tonne, price row, how). Only
+    a price seen at a market counts, "fresh" or "stale". A figure that is
+    not known is None."""
+    holds = dict(holds or {})
+    out = []
+    for name, count in dict(aboard or {}).items():
+        count = _whole(count)
+        if count <= 0:
+            continue
+        price, row, how = price_of(name)
+        price = _whole(price) if how in ("fresh", "stale") else 0
+        line = {"commodity": name, "tonnes": count,
+                "rhino": _whole(dict(holds.get("SRV") or {}).get(name)) or None,
+                "ship": _whole(dict(holds.get("Ship") or {}).get(name)) or None,
+                "price": price or None, "worth": price * count or None,
+                "row": row if price else None, "how": how if price else ""}
+        out.append(line)
+    out.sort(key=lambda r: (-(r["worth"] or 0), -r["tonnes"], r["commodity"]))
+    return out

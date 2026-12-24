@@ -27,6 +27,10 @@ os.environ["HOME"] = TMP
 import ppsearch as PPS    # noqa: E402
 import finder as FD       # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from waitlib import settled   # noqa: E402
+
+
 fails = []
 
 
@@ -418,9 +422,7 @@ if HAVE_DISPLAY:
     app.powerbook.me["power"] = P1
 
     def pump(times=4):
-        for _ in range(times):
-            app.update_idletasks()
-            app.update()
+        settled(app, times)
 
     def settle_until(cond, seconds=15.0):
         end = time.time() + seconds
@@ -498,8 +500,8 @@ def _mode():
     pump(4)
     check("six searches on the switch, Powerplay last",
           segments(win) == ["Sites", "Still there", "Deposits", "Sell prices",
-                            "Mining bodies", "Powerplay", "Due a check"], segments(win))  # 1.10042 adds Due a check after it
-    check("finder knows it as the sixth mode", [k for k, _l in FD.MODES][5] == "powerplay"
+                            "Mining bodies", "Many systems", "Powerplay", "Due a check"], segments(win))  # 1.10042 adds Due a check after it
+    check("finder knows it as the sixth mode", [k for k, _l in FD.MODES][6] == "powerplay"
           and FD.mode_of_kind("powerplay") == "powerplay")
     pick_mode(win, "Powerplay")
     every = parts(win)
@@ -641,7 +643,7 @@ def _older():
     check("Find goes back to Sites, and says why", win.mode == "sites"
           and "Powerplay" in win.status.cget("text"), (win.mode, win.status.cget("text")))
     check("the other five are still there", segments(win) == [
-        "Sites", "Still there", "Deposits", "Sell prices", "Mining bodies", "Due a check"], segments(win))  # 1.10042: Due a check
+        "Sites", "Still there", "Deposits", "Sell prices", "Mining bodies", "Many systems", "Due a check"], segments(win))  # 1.10042: Due a check
     win.set_mode("powerplay")
     check("and it cannot be chosen while hidden", win.mode == "sites", win.mode)
     win.destroy()

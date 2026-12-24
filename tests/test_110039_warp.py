@@ -414,24 +414,32 @@ print("== no shape: exactly what 1.10038 drew ==")
 # the commander's chevron is a quarter larger, as a new install draws it.
 # Checked call for call against the tree before: the same 56 and 63 calls in
 # the same order, nothing added, nothing moved - re-pinned for those two.
+# 1.204: words no longer sit on top of each other. On the tape a compass
+# letter under a rig's label and a rig's words under a nearer rig's are left
+# off (three calls fewer); in the targets and deposit boxes the names under
+# the value bars are drawn a little higher, inside the box (the same calls,
+# one coordinate each). Re-pinned for those three. The tape again when a rig's
+# words moved up to the edge of its square: the same calls, a higher line.
 FLAT_1_10038 = {
-    "deposit locked": "fd370cc7ecdb9a6fadc3/61",
-    "deposit unlocked": "1a92922b2968b1ccc710/68",
+    "deposit locked": "aaadeffabea864cac563/61",
+    "deposit unlocked": "976aa79f08f5ecc6799b/68",
     "guide locked": "a4000a57e1baee0472bb/21",
     "guide unlocked": "d7c3349cd219719969a4/28",
     "radar locked": "fcf7eecebbc13a04a17e/56",
     "radar unlocked": "29c2a3d2e8310dbbd0f4/63",
     "status locked": "3d277aa62b142048f927/37",
     "status unlocked": "bf5d0f2fe66effa81e02/41",
-    "strip locked": "bb034b37f3cbc48db4fa/27",
-    "strip unlocked": "06c74e831b63589be55d/35",
-    "targets locked": "4265df40758b9aa9dd8d/43",
-    "targets unlocked": "29de01032e7e9678056a/50",
+    "strip locked": "7a67e496bc20cfcb1a1d/24",
+    "strip unlocked": "4f130e6fbbef776329f6/32",
+    "targets locked": "6a3d9b2426c00b7f75af/43",
+    "targets unlocked": "ddd3d152fbdee4b0b8fc/50",
 }
 FLAT_SCENES = {True: scene(True), False: scene(False)}
 for _locked in (True, False):
     for _key in OV.PANEL_ORDER:
         _name = "%s %s" % (_key, "locked" if _locked else "unlocked")
+        if _name not in FLAT_1_10038:
+            continue        # a box added since 1.10038 has no marks from then
         _calls = FLAT_SCENES[_locked][_key]
         check("%s: the same marks as 1.10038, call for call" % _name,
               fingerprint(without_shape_calls(_calls)) == FLAT_1_10038[_name],
@@ -453,7 +461,9 @@ BOXES = dict(zip(OV.PANEL_ORDER, (
     {"corners": [[0.0, 0.0], [0.9, 0.05], [0.95, 0.95], [0.0, 1.0]], "bend": -0.3},
     {"corners": [[0.1, 0.0], [0.9, 0.0], [1.0, 1.0], [0.0, 1.0]], "bend": 0.25},
     {"corners": [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]], "bend": -0.5},
-    {"corners": [[0.05, 0.05], [1.0, 0.0], [0.97, 1.0], [0.0, 0.95]], "bend": 0.0})))
+    {"corners": [[0.05, 0.05], [1.0, 0.0], [0.97, 1.0], [0.0, 0.95]], "bend": 0.0},
+    # 1.204: the reference card.
+    {"corners": [[0.0, 0.04], [0.95, 0.0], [1.0, 0.96], [0.03, 1.0]], "bend": 0.2})))
 SHAPED = scene(True, {"overlay_shape_%s" % k: v for k, v in BOXES.items()})
 _sizes = {key: OV.panel_pixels(OV.DEFAULT_LAYOUT[key], 1920, 1080, key)[:2]
           for key in OV.PANEL_ORDER}
@@ -739,7 +749,7 @@ if _tkroot is not None:
         _drawn, _trouble = {}, exc
     check("every shaped box is drawn on a real canvas, handles and all, "
           "without a word from Tk",
-          _trouble is None and len(_drawn) == 6 and all(n > 10 for n in _drawn.values()),
+          _trouble is None and len(_drawn) == len(OV.PANEL_ORDER) and all(n > 10 for n in _drawn.values()),
           (repr(_trouble), _drawn))
     _box = over.panels[OV.STATUS]
     _bbox = _box.canvas.bbox("all") if _trouble is None else None
